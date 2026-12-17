@@ -125,6 +125,12 @@ public final class ReactorCore {
      */
     private void loadFuel(Inputs in, Params p) {
         double dN = in.fuelledRods - loadedRods, dK = in.fuelKSum - loadedK;
+        if (dN <= 0 && dK <= 0) {
+            // Fuel taken out (or burnt) is gone at once: an emptied channel must not go on making fission heat.
+            loadedRods = in.fuelledRods;
+            loadedK = in.fuelKSum;
+            return;
+        }
         double f = 1;
         if (Math.abs(dN) > p.fuelLoadRate * DT) f = p.fuelLoadRate * DT / Math.abs(dN);
         double rhoNow = fuelReactivity(loadedRods, loadedK, p);

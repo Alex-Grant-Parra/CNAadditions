@@ -383,7 +383,8 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
     /**
      * 100% power gives the whole reactor CNA's normal heat for every channel, so a controlled reactor at full power
      * makes as much heat as the same reactor did before. Rods next to inserted control rods see less flux and get
-     * less of it; empty rods get none unless all are empty (then decay heat goes to all).
+     * less of it. Channels with no assembly never get heat. With no fuel left, the decay heat goes to the channels
+     * still holding spent assemblies; with none, it left the core with them.
      */
     private void addHeatAndBurnFuel(List<ControlRod> rods, int fuelled, Params p) {
         double total = baseRodHeat() * type.heatMultiplier(p) * core.thermalPower() * fuelRods.size();
@@ -391,7 +392,9 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         double[] shape = new double[fuelRods.size()];
         double shapeSum = 0;
         for (int i = 0; i < fuelRods.size(); i++) {
-            if (fuelled > 0 && ((FuelChannel) fuelRods.get(i)).cnaadditions$remaining() <= 0) continue;
+            FuelChannel channel = (FuelChannel) fuelRods.get(i);
+            if (!channel.cnaadditions$hasAssembly()) continue;
+            if (fuelled > 0 && channel.cnaadditions$remaining() <= 0) continue;
             double shadow = 0;
             for (int j : fuelNeighbours[i]) shadow += ControlRod.integralWorth(rods.get(j).insertion);
             shape[i] = 1 / (1 + 0.5 * shadow);

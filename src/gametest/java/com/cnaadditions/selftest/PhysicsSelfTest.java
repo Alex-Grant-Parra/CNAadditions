@@ -68,7 +68,10 @@ final class PhysicsSelfTest {
         boolean noTrip = runFor(5 * 60) && Math.abs(core.power() - 1) < 0.01;
         check.accept("refuelling 4 rods at full power: no trip, stays at 100% (" + pct(core.power()) + ")", noTrip);
         fuel(0);
-        runFor(120);
+        runFor(1);
+        check.accept("all fuel pulled at full power: counted out at once, fission below 5% within 1 s (" + pct(core.power()) + ")",
+                core.loadedRods() == 0 && core.power() < 0.05);
+        runFor(119);
         check.accept("all rods dry: control rods driven fully in (" + rods.getFirst().insertion + ")", rods.getFirst().insertion > 0.999);
         fuel(16);
         reached = runUntil(15 * 60, () -> Math.abs(core.power() - 1) < 0.01);
