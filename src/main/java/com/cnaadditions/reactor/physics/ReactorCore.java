@@ -44,6 +44,8 @@ public final class ReactorCore {
          * hot coolant. Only read for coolant-cooled types.
          */
         public double coolantMargin = 1;
+        /** True when the coolant margin is set by the hot side: no room left for steam or hot CO2. */
+        public boolean hotSideFull;
         /** Share of last tick's wanted heat removal the coolant could not supply (0 = enough coolant, 1 = none). */
         public double coolantShortfall;
     }
@@ -328,8 +330,12 @@ public final class ReactorCore {
         if (power > 1e-4 && omega > 1 / p.tripPeriod) return TripReason.SHORT_PERIOD;
         if (in.hottestFraction > p.tripFuelTemp) return TripReason.HIGH_FUEL_TEMP;
         if (failedWindows >= p.coolingWindowsToTrip) return TripReason.LOW_COOLING;
-        if (in.type.coolantCooled() && in.coolantMargin < p.tripCoolantLevel) return TripReason.LOW_COOLANT;
+        if (in.type.coolantCooled() && in.coolantMargin < p.tripCoolantLevel) return coolantReason(in);
         return TripReason.NONE;
+    }
+
+    private static TripReason coolantReason(Inputs in) {
+        return in.hotSideFull ? TripReason.HOT_COOLANT_BACKUP : TripReason.LOW_COOLANT;
     }
 
     private void trip(TripReason reason) {
@@ -344,7 +350,7 @@ public final class ReactorCore {
         if (in.hottestFraction > p.tripFuelTemp * 0.75) return TripReason.HIGH_FUEL_TEMP;
         if (failedWindows > 0) return TripReason.LOW_COOLING;
         // Twice the trip level, so a reset does not trip again at once as the ports drain a little.
-        if (in.type.coolantCooled() && in.coolantMargin < Math.min(1, 2 * p.tripCoolantLevel)) return TripReason.LOW_COOLANT;
+        if (in.type.coolantCooled() && in.coolantMargin < Math.min(1, 2 * p.tripCoolantLevel)) return coolantReason(in);
         return null;
     }
 

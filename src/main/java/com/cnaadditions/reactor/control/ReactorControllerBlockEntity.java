@@ -356,6 +356,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         in.autoRestart = autoRestart;
         in.type = type;
         in.coolantMargin = coolantMargin();
+        in.hotSideFull = hotSideFull();
         in.coolantShortfall = coolantShortfall;
 
         core.step(in, p);
@@ -474,6 +475,16 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         return Math.min(cold, room) / (double) (coolantPorts.size() * CoolantPortBlockEntity.CAPACITY);
     }
 
+    /** True when the hot side sets the margin: hot coolant is backing up because too little of it is taken away. */
+    private boolean hotSideFull() {
+        int cold = 0, room = 0;
+        for (CoolantPortBlockEntity port : coolantPorts) {
+            cold += port.coldAmount();
+            room += port.hotRoom();
+        }
+        return room < cold;
+    }
+
     private static double baseRodHeat() {
         return CNAConfig.getServer().nuclearReactorRodHeat.get();
     }
@@ -589,6 +600,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         readout.putString("Coolant", rememberedCoolant.name());
         readout.putInt("CoolantPorts", coolantPorts.size());
         readout.putDouble("CoolantLevel", type.coolantCooled() ? coolantMargin() : -1);
+        readout.putBoolean("HotBackup", type.coolantCooled() && hotSideFull());
         readout.putDouble("Void", core.voidFraction());
         readout.putBoolean("Voids", type.voidDollars(p) > 0);
         readout.putDouble("Restart", autoRestart && core.tripped() ? Math.max(0, p.restartDelay - core.restartTimer()) : -1);

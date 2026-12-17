@@ -129,7 +129,11 @@ public final class ReactorReadout {
         lines.add(line("rod_insertion", value(Stat.ROD_INSERTION)));
         if (type().coolantCooled()) {
             Component coolant = line("coolant_level", value(Stat.COOLANT_LEVEL));
-            lines.add(r.getDouble("CoolantLevel") < 0.5 ? coolant.copy().withStyle(ChatFormatting.GOLD) : coolant);
+            boolean low = r.getDouble("CoolantLevel") < 0.5;
+            lines.add(low ? coolant.copy().withStyle(ChatFormatting.GOLD) : coolant);
+            if (low && r.getBoolean("HotBackup"))
+                lines.add(Component.translatable("cnaadditions.goggles.hot_backup", Component.translatable(
+                        "cnaadditions.goggles.hot_backup." + r.getString("Coolant").toLowerCase(java.util.Locale.ROOT))).withStyle(ChatFormatting.GOLD));
         }
         if (r.getBoolean("Voids")) lines.add(line("steam_void", value(Stat.STEAM_VOID)));
         if (!Double.isNaN(r.getDouble("Orm"))) {

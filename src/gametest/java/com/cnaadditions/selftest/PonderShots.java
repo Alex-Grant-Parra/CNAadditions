@@ -18,7 +18,8 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 /**
  * Dev-only: with -Dcnaadditions.pondershots=true (gradle runPonderShots, which opens a copy of the self-test world,
  * as Ponder needs a world loaded), opens each Ponder scene, saves a screenshot every few seconds of scene time into
- * run/screenshots/ponder, then closes the game.
+ * run/screenshots/ponder, then closes the game. First it checks JEI (see {@link JeiSelfTest}) and screenshots this mod's
+ * own JEI pages into run/screenshots/jei.
  */
 @EventBusSubscriber(modid = CnaAdditions.MOD_ID, value = Dist.CLIENT)
 public final class PonderShots {
@@ -29,10 +30,32 @@ public final class PonderShots {
     private static int inWorld;
     private static int subject, time, wait;
     private static PonderUI ui;
+    /** JEI pages to screenshot before the Ponder scenes: the fluid each page makes, and the file name. */
+    private static final List<Object[]> JEI_PAGES = new ArrayList<>();
+    private static int jeiPage = -1, jeiWait;
 
     private PonderShots() {}
 
     private static void start() {
+        JeiSelfTest.run();
+        JEI_PAGES.add(new Object[] {com.cnaadditions.fuel.ProcessFluids.FLUORINE.get(), "electrolysis"});
+        JEI_PAGES.add(new Object[] {com.cnaadditions.fuel.ProcessFluids.LEU2_UF6.get(), "gas_centrifuge"});
+        nextJeiPage();
+    }
+
+    /** Opens the next JEI page, or starts the Ponder scenes when there are none left. */
+    private static void nextJeiPage() {
+        jeiPage++;
+        if (jeiPage < JEI_PAGES.size()
+                && JeiSelfTest.showMaking((net.minecraft.world.level.material.Fluid) JEI_PAGES.get(jeiPage)[0])) {
+            jeiWait = 40;
+            return;
+        }
+        jeiPage = JEI_PAGES.size();
+        startPonder();
+    }
+
+    private static void startPonder() {
         SUBJECTS.addAll(List.of(Registration.REACTOR_CONTROLLER.get(), Registration.BORON_CARBIDE_CONTROL_ROD.get(),
                 Registration.NEUTRON_DETECTOR.get(), Registration.LEGACY_FUEL_ASSEMBLY.get(), Registration.GRAPHITE_BLOCK.get(),
                 Registration.HEAT_EXCHANGER.get(), Registration.ELECTROLYSIS_CELL.get(), Registration.GAS_CENTRIFUGE.get()));
@@ -62,9 +85,16 @@ public final class PonderShots {
             started = true;
             start();
         }
+        Minecraft mc = Minecraft.getInstance();
+        if (jeiPage >= 0 && jeiPage < JEI_PAGES.size()) {
+            if (--jeiWait > 0) return;
+            new File(mc.gameDirectory, "screenshots/jei").mkdirs();
+            Screenshot.grab(mc.gameDirectory, "jei/" + JEI_PAGES.get(jeiPage)[1] + ".png", mc.getMainRenderTarget(), msg -> {});
+            nextJeiPage();
+            return;
+        }
         if (!running) return;
         if (--wait > 0) return;
-        Minecraft mc = Minecraft.getInstance();
         if (time > 0) {
             String name = "ponder/" + ui.getActiveScene().getId().getPath() + "_" + String.format("%04d", time) + ".png";
             new File(mc.gameDirectory, "screenshots/ponder").mkdirs();

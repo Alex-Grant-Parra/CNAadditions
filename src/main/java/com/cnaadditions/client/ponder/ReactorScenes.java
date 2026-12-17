@@ -472,14 +472,14 @@ final class ReactorScenes {
         scene.world().showSection(util.select().fromTo(0, 1, 2, 1, 1, 2), Direction.EAST);
         scene.idle(15);
         scene.overlay().showText(80)
-                .text("The heat goes to heat pipes on any face, the same as from a heat vent")
+                .text("Heat pipes on any face take its heat. It keeps every CNA Heater on those pipes seething, so add heaters to use more")
                 .pointAt(util.vector().topOf(1, 1, 2))
                 .placeNearTarget()
                 .attachKeyFrame();
         scene.idle(90);
         scene.overlay().showText(100)
                 .colored(PonderPalette.RED)
-                .text("If nothing takes the heat away, the exchanger stops. Hot coolant backs up and the reactor trips on low coolant")
+                .text("If nothing takes the heat away, the exchanger stops. Hot coolant backs up and the reactor trips")
                 .pointAt(util.vector().topOf(EXCHANGER))
                 .placeNearTarget();
         scene.idle(110);
@@ -562,7 +562,7 @@ final class ReactorScenes {
         scene.idle(100);
         scene.overlay().showText(90)
                 .colored(PonderPalette.RED)
-                .text("If the heat is not used, the exchanger stops, steam backs up and the reactor trips on low coolant")
+                .text("If the heat is not used, the exchanger stops, steam backs up and the reactor trips")
                 .pointAt(util.vector().topOf(LOOP_EXCHANGER))
                 .placeNearTarget();
         scene.idle(100);
