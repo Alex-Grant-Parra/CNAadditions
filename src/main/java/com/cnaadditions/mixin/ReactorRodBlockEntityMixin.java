@@ -71,6 +71,13 @@ public abstract class ReactorRodBlockEntityMixin extends BlockEntity implements 
         cnaadditions$controller = controller == null ? null : controller.immutable();
     }
 
+    @Override
+    public boolean cnaadditions$coolantCooled() {
+        BlockPos owner = cnaadditions$controller;
+        if (owner == null || level == null || !level.isLoaded(owner)) return false;
+        return level.getBlockEntity(owner) instanceof ReactorControllerBlockEntity c && c.controls(worldPosition) && c.reactorType().coolantCooled();
+    }
+
     // ------------------------------------------------------------------ fuel channel
 
     @Override

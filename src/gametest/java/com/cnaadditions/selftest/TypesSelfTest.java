@@ -1,0 +1,234 @@
+package com.cnaadditions.selftest;
+
+import com.cnaadditions.CnaConfig;
+import com.cnaadditions.Registration;
+import com.cnaadditions.coolant.CoolantFluids;
+import com.cnaadditions.coolant.CoolantPortBlockEntity;
+import com.cnaadditions.coolant.HeatExchangerBlockEntity;
+import com.cnaadditions.fuel.FuelChannel;
+import com.cnaadditions.reactor.control.ReactorControllerBlock;
+import com.cnaadditions.reactor.control.ReactorControllerBlockEntity;
+import com.cnaadditions.reactor.control.ReactorReadout;
+import com.cnaadditions.reactor.physics.Params;
+import com.cnaadditions.reactor.physics.ReactorType;
+import com.cnaadditions.reactor.physics.TripReason;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiConsumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
+import org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntity;
+import org.antarcticgardens.cna.content.nuclear.reactor.vent.ReactorHeatVentBlockEntity;
+
+/**
+ * In-world checks of reactor types and coolant, run from {@link SelfTest}. Two graphite cores, seen from above
+ * (y = 0..1), one with water (RBMK-style) and one with TFMG carbon dioxide (Magnox-style):
+ * <pre>
+ *   x: -1  0  1  2  3  4  5
+ *   z0     G  F  G  F  G        F = CNA reactor rod (fuel channel), G = graphite block
+ *   z1  P  F  C  F  C  F  K     C = boron carbide control rod, K = controller
+ *   z2     G  F  G  F  G        P = coolant port (y 0), V = CNA heat vent (y 1, above P)
+ * </pre>
+ * Every channel touches graphite on two faces. A lone Heat Exchanger stands beside them.
+ */
+final class TypesSelfTest {
+    private static final int FUEL = 200_000;
+    private static final Core rbmk = new Core(), magnox = new Core();
+    private static BlockPos exchanger;
+    private static Fluid co2 = Fluids.EMPTY;
+
+    private static final class Core {
+        BlockPos o, port, vent, controller;
+        final List<BlockPos> fuel = new ArrayList<>();
+        double fuelBefore;
+        double powerTicks;
+    }
+
+    private TypesSelfTest() {}
+
+    static void tick(ServerLevel level, int tick, BlockPos origin, BiConsumer<String, Boolean> check) {
+        if (tick > 140 && tick <= 160) {
+            sumPower(level, rbmk);
+            sumPower(level, magnox);
+        }
+        switch (tick) {
+            case 20 -> {
+                for (int cx = -1; cx <= 1; cx++)
+                    for (int cz = -1; cz <= 2; cz++)
+                        level.setChunkForced((origin.getX() >> 4) + cx, (origin.getZ() >> 4) + cz, true);
+                co2 = BuiltInRegistries.FLUID.get(ResourceLocation.fromNamespaceAndPath("tfmg", "carbon_dioxide"));
+                build(level, rbmk, origin, new FluidStack(Fluids.WATER, 8000));
+                build(level, magnox, origin.offset(0, 0, 8), co2 == Fluids.EMPTY ? FluidStack.EMPTY : new FluidStack(co2, 8000));
+                exchanger = origin.offset(10, 0, 4);
+                level.setBlock(exchanger, Blocks.AIR.defaultBlockState(), 3); // the test world is kept between runs
+                level.setBlock(exchanger, Registration.HEAT_EXCHANGER.get().defaultBlockState(), 3);
+                fluidRules(level, check);
+                for (String id : List.of("graphite", "graphite_block", "graphite_from_block", "coolant_port", "heat_exchanger"))
+                    check.accept("recipe cnaadditions:" + id + " is loaded", level.getRecipeManager()
+                            .byKey(ResourceLocation.fromNamespaceAndPath("cnaadditions", id)).isPresent());
+            }
+            case 100 -> {
+                check.accept("TFMG carbon dioxide is in the coolant tag: " + BuiltInRegistries.FLUID.getKey(co2),
+                        co2 != Fluids.EMPTY && CoolantFluids.cold(ReactorType.Coolant.CARBON_DIOXIDE) == co2);
+                classified(level, check, rbmk, ReactorType.RBMK);
+                classified(level, check, magnox, ReactorType.MAGNOX);
+                // Heat the rods: only the coolant may take it away (the vent above the port must not).
+                for (BlockPos pos : rbmk.fuel) rod(level, pos).heat = 5000;
+            }
+            case 120 -> {
+                double mean = 0;
+                for (BlockPos pos : rbmk.fuel) mean += rod(level, pos).heat;
+                mean /= rbmk.fuel.size();
+                CoolantPortBlockEntity port = port(level, rbmk);
+                check.accept(String.format("RBMK: coolant carries rod heat away (mean 5000 -> %.0f in 1 s)", mean), mean < 4500);
+                check.accept(String.format("... boiling water to steam in the port: %d mB water, %d mB steam", port.coldAmount(), port.hotAmount()),
+                        port.coldAmount() < 8000 && port.hotAmount() > 0 && port.fluidHandler().getFluidInTank(1).getFluid().isSame(CoolantFluids.STEAM.get()));
+                float vent = ((ReactorHeatVentBlockEntity) level.getBlockEntity(rbmk.vent)).getHeat();
+                check.accept("a heat vent takes no heat from coolant-cooled rods: vent heat " + vent, vent == 0);
+                String goggles = String.join(" | ", new ReactorReadout(controller(level, rbmk).readout(), false).goggleLines(true).stream()
+                        .map(c -> c.getString()).toList());
+                check.accept("goggles show type, coolant and steam void: " + goggles,
+                        goggles.contains("RBMK") && goggles.contains("Coolant") && goggles.contains("void"));
+            }
+            case 140 -> {
+                for (Core c : new Core[] {rbmk, magnox}) {
+                    c.fuelBefore = totalFuel(level, c);
+                    c.powerTicks = 0;
+                }
+            }
+            case 160 -> {
+                Params p = CnaConfig.params();
+                double rb = (rbmk.fuelBefore - totalFuel(level, rbmk)) / Math.max(rbmk.powerTicks, 1e-12) / rbmk.fuel.size();
+                double mx = (magnox.fuelBefore - totalFuel(level, magnox)) / Math.max(magnox.powerTicks, 1e-12) / magnox.fuel.size();
+                check.accept(String.format("RBMK burns %.2f ticks of fuel per channel per full-power tick (rated life x%.1f)", rb, p.rbmkLife),
+                        Math.abs(rb - 1 / p.rbmkLife) < 0.01);
+                check.accept(String.format("MAGNOX burns %.2f (fuel lasts x%.1f)", mx, p.magnoxLife), Math.abs(mx - 1 / p.magnoxLife) < 0.01);
+                // Coolant pump failure: the RBMK's port runs dry.
+                port(level, rbmk).takeCold(8000);
+            }
+            case 165 -> {
+                ReactorControllerBlockEntity c = controller(level, rbmk);
+                check.accept("empty coolant port trips the RBMK on low coolant: " + c.core().tripReason(),
+                        c.core().tripped() && c.core().tripReason() == TripReason.LOW_COOLANT);
+                check.accept("... and a reset is refused: " + c.interact(false).getString(), c.core().tripped());
+                // A second port holding the other coolant makes the reactor's coolant ambiguous.
+                BlockPos second = rbmk.o.offset(5, 1, 1);
+                level.setBlock(second, Registration.COOLANT_PORT.get().defaultBlockState(), 3);
+                if (co2 != Fluids.EMPTY) ((CoolantPortBlockEntity) level.getBlockEntity(second)).fluidHandler().fill(new FluidStack(co2, 1000), FluidAction.EXECUTE);
+                exchangerRun(level);
+            }
+            case 175 -> exchangerChecks(level, check);
+            case 250 -> {
+                ReactorControllerBlockEntity c = controller(level, rbmk);
+                check.accept("ports holding water and CO2 in one reactor: " + c.status(), c.status() == ReactorControllerBlockEntity.Status.MIXED_COOLANT);
+            }
+            default -> {}
+        }
+    }
+
+    private static void build(ServerLevel level, Core c, BlockPos o, FluidStack coolant) {
+        c.o = o;
+        c.fuel.clear();
+        for (int x = -2; x <= 7; x++)
+            for (int y = -1; y <= 3; y++)
+                for (int z = -1; z <= 3; z++)
+                    level.setBlock(o.offset(x, y, z), Blocks.AIR.defaultBlockState(), 3);
+        Block rodBlock = cna("reactor_rod");
+        for (int y = 0; y <= 1; y++) {
+            for (int x = 0; x <= 4; x++) {
+                for (int z = 0; z <= 2; z++) {
+                    BlockPos pos = o.offset(x, y, z);
+                    boolean fuel = (x + z) % 2 == 1;
+                    if (fuel) {
+                        level.setBlock(pos, rodBlock.defaultBlockState(), 3);
+                        rod(level, pos).fuel = FUEL;
+                        c.fuel.add(pos);
+                    } else if (z == 1) {
+                        level.setBlock(pos, Registration.BORON_CARBIDE_CONTROL_ROD.get().defaultBlockState(), 3);
+                    } else {
+                        level.setBlock(pos, Registration.GRAPHITE_BLOCK.get().defaultBlockState(), 3);
+                    }
+                }
+            }
+        }
+        c.port = o.offset(-1, 0, 1);
+        c.vent = o.offset(-1, 1, 1);
+        level.setBlock(c.port, Registration.COOLANT_PORT.get().defaultBlockState(), 3);
+        level.setBlock(c.vent, cna("reactor_heat_vent").defaultBlockState(), 3);
+        if (!coolant.isEmpty()) ((CoolantPortBlockEntity) level.getBlockEntity(c.port)).fluidHandler().fill(coolant, FluidAction.EXECUTE);
+        c.controller = o.offset(5, 0, 1);
+        level.setBlock(c.controller, Registration.REACTOR_CONTROLLER.get().defaultBlockState().setValue(ReactorControllerBlock.FACING, Direction.EAST), 3);
+    }
+
+    private static void classified(ServerLevel level, BiConsumer<String, Boolean> check, Core c, ReactorType expected) {
+        ReactorControllerBlockEntity ctl = controller(level, c);
+        check.accept(String.format("graphite core with %s coolant is recognised as %s: %s, %.0f%% moderated, %s", expected.coolant, expected,
+                ctl.reactorType(), ctl.moderation() * 100, ctl.status()), ctl.reactorType() == expected && ctl.status().operating);
+    }
+
+    private static void fluidRules(ServerLevel level, BiConsumer<String, Boolean> check) {
+        var port = ((CoolantPortBlockEntity) level.getBlockEntity(rbmk.port)).fluidHandler();
+        check.accept("a coolant port refuses lava", port.fill(new FluidStack(Fluids.LAVA, 100), FluidAction.SIMULATE) == 0);
+        check.accept("a water-filled port refuses steam from pipes", port.fill(new FluidStack(CoolantFluids.STEAM.get(), 100), FluidAction.SIMULATE) == 0);
+        if (co2 != Fluids.EMPTY)
+            check.accept("a water-filled port refuses carbon dioxide", port.fill(new FluidStack(co2, 100), FluidAction.SIMULATE) == 0);
+        check.accept("pipes cannot pull cold water back out of a port", port.drain(100, FluidAction.SIMULATE).isEmpty());
+        var ex = ((HeatExchangerBlockEntity) level.getBlockEntity(exchanger)).fluidHandler();
+        check.accept("a heat exchanger refuses cold water", ex.fill(new FluidStack(Fluids.WATER, 100), FluidAction.SIMULATE) == 0);
+    }
+
+    private static void exchangerRun(ServerLevel level) {
+        HeatExchangerBlockEntity ex = (HeatExchangerBlockEntity) level.getBlockEntity(exchanger);
+        ex.fluidHandler().fill(new FluidStack(CoolantFluids.STEAM.get(), 1000), FluidAction.EXECUTE);
+    }
+
+    private static void exchangerChecks(ServerLevel level, BiConsumer<String, Boolean> check) {
+        HeatExchangerBlockEntity ex = (HeatExchangerBlockEntity) level.getBlockEntity(exchanger);
+        FluidStack water = ex.fluidHandler().getFluidInTank(1);
+        FluidStack steam = ex.fluidHandler().getFluidInTank(0);
+        double perMb = CnaConfig.params().waterHeatPerMb;
+        int expected = (int) Math.floor(HeatExchangerBlockEntity.HEAT_LIMIT / perMb);
+        check.accept(String.format("heat exchanger turns steam into water until its heat store is full: %d mB water, %d mB steam left, heat %.0f",
+                        water.getAmount(), steam.getAmount(), ex.getHeat()),
+                water.getFluid() == Fluids.WATER && Math.abs(water.getAmount() - expected) <= 1 && steam.getAmount() == 1000 - water.getAmount()
+                        && ex.getHeat() > HeatExchangerBlockEntity.HEAT_LIMIT - perMb);
+        FluidStack out = ex.fluidHandler().drain(50, FluidAction.EXECUTE);
+        check.accept("pipes drain the cold water from the exchanger: " + out.getAmount() + " mB", out.getAmount() == 50 && out.getFluid() == Fluids.WATER);
+    }
+
+    private static void sumPower(ServerLevel level, Core c) {
+        if (level.getBlockEntity(c.controller) instanceof ReactorControllerBlockEntity ctl) c.powerTicks += ctl.core().power();
+    }
+
+    /** Fuel left in all channels, exact to the fraction of a tick (whole ticks less the burn carried over). */
+    private static double totalFuel(ServerLevel level, Core c) {
+        double total = 0;
+        for (BlockPos pos : c.fuel) total += rod(level, pos).fuel - ((FuelChannel) rod(level, pos)).cnaadditions$burnCarry();
+        return total;
+    }
+
+    private static ReactorControllerBlockEntity controller(ServerLevel level, Core c) {
+        return (ReactorControllerBlockEntity) level.getBlockEntity(c.controller);
+    }
+
+    private static CoolantPortBlockEntity port(ServerLevel level, Core c) {
+        return (CoolantPortBlockEntity) level.getBlockEntity(c.port);
+    }
+
+    private static ReactorRodBlockEntity rod(ServerLevel level, BlockPos pos) {
+        return (ReactorRodBlockEntity) level.getBlockEntity(pos);
+    }
+
+    private static Block cna(String id) {
+        return BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("create_new_age", id));
+    }
+}

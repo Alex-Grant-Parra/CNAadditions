@@ -3,6 +3,9 @@
     "cnaadditions:reactor_controller",
     "cnaadditions:graphite_tipped_control_rod",
     "cnaadditions:boron_carbide_control_rod",
-    "cnaadditions:neutron_detector"
+    "cnaadditions:neutron_detector",
+    "cnaadditions:graphite_block",
+    "cnaadditions:coolant_port",
+    "cnaadditions:heat_exchanger"
   ]
 }

@@ -18,7 +18,9 @@ public final class CnaConfig {
     private static final DoubleValue GRAPHITE_STROKE, GRAPHITE_SCRAM, BORON_STROKE, BORON_SCRAM;
     private static final DoubleValue REG_MIN_PERIOD, REG_TAU;
     private static final DoubleValue DECAY_TIME_SCALE;
-    private static final DoubleValue TRIP_POWER, TRIP_PERIOD, TRIP_FUEL_TEMP, TRIP_COOLING, RESTART_DELAY;
+    private static final DoubleValue TRIP_POWER, TRIP_PERIOD, TRIP_FUEL_TEMP, TRIP_COOLING, TRIP_COOLANT, RESTART_DELAY;
+    private static final DoubleValue MODERATED_SHARE, RBMK_HEAT, RBMK_LIFE, MAGNOX_HEAT, MAGNOX_LIFE, RATED_HEAT, WATER_HEAT, CO2_HEAT, VOID_DOLLARS, NOMINAL_VOID;
+    private static final IntValue GRAPHITE_FACES;
 
     private static volatile Params params = Params.defaults();
 
@@ -57,6 +59,27 @@ public final class CnaConfig {
                 .defineInRange("portSwapInterval", d.portSwapInterval, 0.05, 3600.0);
         b.pop();
 
+        b.comment("Reactor types, recognised from the build. A core is graphite moderated when enough of its fuel channels touch graphite;",
+                "its Coolant Ports' coolant then sets the type: water for RBMK-style, carbon dioxide for Magnox-style.").push("reactorTypes");
+        GRAPHITE_FACES = b.comment("Faces of a fuel channel that must touch graphite blocks for it to count as moderated.")
+                .defineInRange("graphiteFacesPerChannel", d.graphiteFacesPerChannel, 1, 6);
+        MODERATED_SHARE = b.comment("Share of the fuel channels that must be moderated for a graphite core.")
+                .defineInRange("moderatedShare", d.moderatedShare, 0.01, 1.0);
+        RBMK_HEAT = b.comment("Heat per fuel channel at 100% power in an RBMK-style core, relative to Create: New Age's rod heat.")
+                .defineInRange("rbmkHeat", d.rbmkHeat, 0.01, 100.0);
+        RBMK_LIFE = b.comment("Fuel life in an RBMK-style core, relative to the assembly's rated life.").defineInRange("rbmkFuelLife", d.rbmkLife, 0.01, 100.0);
+        MAGNOX_HEAT = b.comment("Heat per fuel channel at 100% power in a Magnox-style core.").defineInRange("magnoxHeat", d.magnoxHeat, 0.01, 100.0);
+        MAGNOX_LIFE = b.comment("Fuel life in a Magnox-style core.").defineInRange("magnoxFuelLife", d.magnoxLife, 0.01, 100.0);
+        RATED_HEAT = b.comment("Rod heat at 100% power with full coolant flow, as a share of the meltdown heat (26000). Coolant-cooled cores only.")
+                .defineInRange("coolantRatedHeat", d.coolantRatedHeat, 0.01, 0.9);
+        WATER_HEAT = b.comment("Heat carried by 1 mB of water boiled to steam. Lower needs more coolant flow.")
+                .defineInRange("waterHeatPerMb", d.waterHeatPerMb, 0.1, 100000.0);
+        CO2_HEAT = b.comment("Heat carried by 1 mB of carbon dioxide.").defineInRange("co2HeatPerMb", d.co2HeatPerMb, 0.1, 100000.0);
+        VOID_DOLLARS = b.comment("Reactivity of a fully voided RBMK-style core, in dollars. Positive: boiling and loss of coolant raise power.")
+                .defineInRange("rbmkVoidDollars", d.rbmkVoidDollars, -100.0, 100.0);
+        NOMINAL_VOID = b.comment("Steam void fraction of an RBMK-style core at 100% power.").defineInRange("rbmkNominalVoid", d.rbmkNominalVoid, 0.0, 1.0);
+        b.pop();
+
         b.comment("Control rods. Worth is reactivity of a fully inserted rod with four or more neighbouring fuel rods.").push("controlRods");
         GRAPHITE_WORTH = b.defineInRange("graphiteTippedWorth", d.graphiteWorth, 0.0, 1.0);
         BORON_WORTH = b.defineInRange("boronCarbideWorth", d.boronWorth, 0.0, 1.0);
@@ -84,6 +107,8 @@ public final class CnaConfig {
         TRIP_FUEL_TEMP = b.comment("Trip when the hottest rod passes this share of the meltdown heat.").defineInRange("highFuelTemperature", d.tripFuelTemp, 0.05, 1.0);
         TRIP_COOLING = b.comment("Trip when less than this share of the heat made is carried away for several seconds (low coolant flow).")
                 .defineInRange("lowCooling", d.tripCooling, 0.0, 1.0);
+        TRIP_COOLANT = b.comment("Coolant-cooled cores: trip when the Coolant Ports hold less than this share of cold coolant, or of room for hot coolant.")
+                .defineInRange("lowCoolantLevel", d.tripCoolantLevel, 0.0, 1.0);
         RESTART_DELAY = b.comment("Seconds every condition must stay safe before an automatic restart.").defineInRange("restartDelay", d.restartDelay, 0.0, 3600.0);
         b.pop();
 
@@ -129,6 +154,18 @@ public final class CnaConfig {
         p.tripFuelTemp = TRIP_FUEL_TEMP.get();
         p.tripCooling = TRIP_COOLING.get();
         p.restartDelay = RESTART_DELAY.get();
+        p.tripCoolantLevel = TRIP_COOLANT.get();
+        p.graphiteFacesPerChannel = GRAPHITE_FACES.get();
+        p.moderatedShare = MODERATED_SHARE.get();
+        p.rbmkHeat = RBMK_HEAT.get();
+        p.rbmkLife = RBMK_LIFE.get();
+        p.magnoxHeat = MAGNOX_HEAT.get();
+        p.magnoxLife = MAGNOX_LIFE.get();
+        p.coolantRatedHeat = RATED_HEAT.get();
+        p.waterHeatPerMb = WATER_HEAT.get();
+        p.co2HeatPerMb = CO2_HEAT.get();
+        p.rbmkVoidDollars = VOID_DOLLARS.get();
+        p.rbmkNominalVoid = NOMINAL_VOID.get();
         params = p;
     }
 

@@ -3,6 +3,7 @@ package com.cnaadditions.selftest;
 import com.cnaadditions.reactor.physics.ControlRod;
 import com.cnaadditions.reactor.physics.Params;
 import com.cnaadditions.reactor.physics.ReactorCore;
+import com.cnaadditions.reactor.physics.ReactorType;
 import com.cnaadditions.reactor.physics.RodType;
 import com.cnaadditions.reactor.physics.TripReason;
 import java.util.ArrayList;
@@ -31,6 +32,10 @@ final class PhysicsSelfTest {
     private double storedHeat;
     private boolean coolingLost;
     private double minPeriod;
+    // Coolant-cooled types: one lumped rod heat, and the coolant ports' cold and hot tanks (two ports of 8000 mB).
+    private ReactorType type = ReactorType.UNCLASSIFIED;
+    private double rodHeat, cold, hot, inflow, outflow;
+    private static final double TANKS = 16_000;
 
     private PhysicsSelfTest() {}
 
@@ -139,6 +144,108 @@ final class PhysicsSelfTest {
                 twoBoron >= p.minShutdownMargin);
 
         fuelCycle(check);
+        reactorTypes(check);
+    }
+
+    // ------------------------------------------------------------------ reactor types
+
+    private void reactorTypes(BiConsumer<String, Boolean> check) {
+        for (ReactorType t : new ReactorType[] {ReactorType.RBMK, ReactorType.MAGNOX}) {
+            String name = t.name();
+            buildTyped(t);
+            int reached = runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+            check.accept(String.format("%s: start-up from cold reaches 100%% in %d s, shortest period %.1f s, no trip", name, reached, minPeriod),
+                    reached >= 0 && !core.tripped() && minPeriod > p.tripPeriod);
+            runFor(120);
+            double[] range = holdRange(3600, false);
+            check.accept(String.format("%s: holds 100%% (+-0.5%%) for an hour on coolant alone: %.2f%%..%.2f%%", name, range[0] * 100, range[1] * 100),
+                    range[0] > 0.995 && range[1] < 1.005 && !core.tripped());
+            double share = rodHeat / p.rodMeltdownHeat;
+            check.accept(String.format("%s: rods settle at %.0f%% of meltdown heat at full power", name, share * 100), Math.abs(share - p.coolantRatedHeat) < 0.02);
+            if (t == ReactorType.RBMK)
+                check.accept(String.format("RBMK: steam void %.0f%% at full power", core.voidFraction() * 100), Math.abs(core.voidFraction() - p.rbmkNominalVoid) < 0.03);
+            else
+                check.accept("MAGNOX: CO2 never voids", core.voidFraction() == 0);
+            inflow = 0; // the coolant pump stops
+            double peak = peakDuring(120);
+            check.accept(String.format("%s: coolant pump failure trips on low coolant (%s), peak power %.1f%%", name, core.tripReason(), peak * 100),
+                    core.tripReason() == TripReason.LOW_COOLANT && peak < 1.02);
+            TripReason blocked = core.reset(in, p);
+            check.accept(name + ": reset refused while the coolant ports are low", blocked == TripReason.LOW_COOLANT);
+        }
+
+        // Power coefficient: at 20% power, with the rods held still, add 0.1 dollars.
+        double[] peaks = new double[2];
+        for (int i = 0; i < 2; i++) {
+            buildTyped(i == 0 ? ReactorType.RBMK : ReactorType.MAGNOX);
+            in.targetPower = 0.2;
+            runUntil(10 * 60, () -> Math.abs(core.power() - 0.2) < 0.002);
+            runFor(600);
+            for (ControlRod r : rods) r.manualTarget = r.insertion;
+            in.fuelKSum += 0.1 * p.beta * (16 + p.leakageRods);
+            peaks[i] = peakDuring(180);
+        }
+        check.accept(String.format("RBMK at 20%% with rods held: +0.1 $ runs away to %.0f%% (positive power coefficient at low power)", peaks[0] * 100),
+                peaks[0] > 0.6);
+        check.accept(String.format("MAGNOX at 20%% with rods held: the same +0.1 $ settles at %.0f%% (negative power coefficient)", peaks[1] * 100),
+                peaks[1] < 0.35);
+
+        // Loss of coolant with protection and regulator off: rods held where they were at full power.
+        double[] saved = {p.tripPower, p.tripPeriod, p.tripFuelTemp, p.tripCooling, p.tripCoolantLevel};
+        p.tripPower = 1e9;
+        p.tripPeriod = 1e-9;
+        p.tripFuelTemp = 1e9;
+        p.tripCooling = -1;
+        p.tripCoolantLevel = -1;
+        for (int i = 0; i < 2; i++) {
+            buildTyped(i == 0 ? ReactorType.RBMK : ReactorType.MAGNOX);
+            runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+            runFor(300);
+            for (ControlRod r : rods) r.manualTarget = r.insertion;
+            inflow = 0;
+            peaks[i] = peakDuring(240);
+        }
+        double magnoxEnd = core.power();
+        check.accept(String.format("RBMK, protection off, coolant lost: the core voids and power surges to %.0f%%", peaks[0] * 100), peaks[0] > 10);
+        check.accept(String.format("MAGNOX, protection off, coolant lost: no surge (peak %.0f%%), Doppler alone brings power down to %.0f%%",
+                peaks[1] * 100, magnoxEnd * 100), peaks[1] < 1.02 && magnoxEnd < 0.5);
+        p.tripPower = saved[0];
+        p.tripPeriod = saved[1];
+        p.tripFuelTemp = saved[2];
+        p.tripCooling = saved[3];
+        p.tripCoolantLevel = saved[4];
+        type = ReactorType.UNCLASSIFIED;
+    }
+
+    private void buildTyped(ReactorType t) {
+        type = t;
+        rodHeat = 0;
+        cold = TANKS;
+        hot = 0;
+        inflow = outflow = 1000; // pumps far faster than the core needs
+        build(16, RodType.BORON_CARBIDE, 2);
+    }
+
+    /** One tick of rod heat and coolant for a coolant-cooled type: the same rules as the controller's. */
+    private void coolantTick() {
+        double perRodFull = ROD_HEAT * type.heatMultiplier(p);
+        double add = core.thermalPower() * perRodFull;
+        double want = rodHeat * p.coolantRemovalRate(perRodFull, p.rodMeltdownHeat);
+        double needMb = 16 * want / type.coolant.heatPerMb(p);
+        double avail = Math.min(cold, TANKS - hot);
+        double f = needMb > 1e-9 ? Math.min(1, avail / needMb) : (cold > 0 ? 1 : 0);
+        rodHeat += add - want * f;
+        cold -= needMb * f;
+        hot += needMb * f;
+        cold = Math.min(TANKS, cold + inflow);
+        hot = Math.max(0, hot - outflow);
+        in.type = type;
+        in.coolantShortfall = 1 - f;
+        in.coolantMargin = Math.min(cold, TANKS - hot) / TANKS;
+        in.averageRodHeat = rodHeat;
+        in.totalRodHeat = 16 * rodHeat;
+        in.heatAddedLastTick = 16 * add;
+        in.hottestFraction = rodHeat / p.rodMeltdownHeat;
     }
 
     // ------------------------------------------------------------------ fuel assemblies and refuelling
@@ -238,10 +345,14 @@ final class PhysicsSelfTest {
     }
 
     private void tick() {
-        double added = core.thermalPower() * ROD_HEAT * 16;
-        if (coolingLost) storedHeat += added; // nothing carries the heat away
-        in.heatAddedLastTick = added;
-        in.totalRodHeat = storedHeat;
+        if (type.coolantCooled()) {
+            coolantTick();
+        } else {
+            double added = core.thermalPower() * ROD_HEAT * 16;
+            if (coolingLost) storedHeat += added; // nothing carries the heat away
+            in.heatAddedLastTick = added;
+            in.totalRodHeat = storedHeat;
+        }
         if (channels != null) {
             in.fuelledRods = 0;
             in.fuelKSum = 0;

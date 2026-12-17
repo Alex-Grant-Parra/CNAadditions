@@ -176,6 +176,8 @@ final class ControllerSelfTest {
         check.accept(String.format("controller reads the legacy assemblies made from the rods' old fuel: %d fuelled, mean burnup %.1f%%",
                         primary.readout().getInt("Fuelled"), burnup * 100),
                 primary.readout().getInt("Fuelled") == 16 && burnup > 0.70 && burnup < 0.72);
+        check.accept("a core without graphite stays Unclassified, cooled by vents: " + primary.reactorType(),
+                primary.reactorType() == com.cnaadditions.reactor.physics.ReactorType.UNCLASSIFIED);
         String status = new ReactorReadout(primary.readout(), primary.autoRestart()).value(ReactorReadout.Stat.STATUS).getString();
         check.accept("status readout: " + status, status.equals("cnaadditions.status.starting") || status.contains("Raising"));
     }

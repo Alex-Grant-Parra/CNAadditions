@@ -4,7 +4,7 @@ import java.util.Locale;
 
 /** Why the protection system shut the reactor down. */
 public enum TripReason {
-    NONE, MANUAL, HIGH_POWER, SHORT_PERIOD, HIGH_FUEL_TEMP, LOW_COOLING;
+    NONE, MANUAL, HIGH_POWER, SHORT_PERIOD, HIGH_FUEL_TEMP, LOW_COOLING, LOW_COOLANT, CORE_CHANGED;
 
     public String key() {
         return "cnaadditions.trip." + name().toLowerCase(Locale.ROOT);

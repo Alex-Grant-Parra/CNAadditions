@@ -37,7 +37,8 @@ public final class ClientSelfTest {
     private static final boolean ENABLED = Boolean.getBoolean("cnaadditions.clientselftest");
     private static final List<String> IDS = List.of("heat_pipe", "heat_pump", "reactor_casing", "reactor_rod", "reactor_fuel_acceptor", "reactor_heat_vent",
             "create:display_link", "cnaadditions:reactor_controller", "cnaadditions:graphite_tipped_control_rod",
-            "cnaadditions:boron_carbide_control_rod", "cnaadditions:neutron_detector");
+            "cnaadditions:boron_carbide_control_rod", "cnaadditions:neutron_detector", "cnaadditions:graphite_block",
+            "cnaadditions:coolant_port", "cnaadditions:heat_exchanger");
     private static boolean done;
 
     private static boolean hasMissingTexture(BakedModel model, BlockState state) {
@@ -90,6 +91,19 @@ public final class ClientSelfTest {
         boolean namesOk = fresh.equals("Legacy Fuel Assembly") && spent.equals("Spent Legacy Fuel Assembly");
         if (!modelOk || !namesOk) failures++;
         lines.add((modelOk && namesOk ? "PASS  " : "FAIL  ") + "legacy_fuel_assembly item model " + modelOk + ", names '" + fresh + "' / '" + spent + "'");
+        ItemStack graphite = new ItemStack(Registration.GRAPHITE.get());
+        BakedModel graphiteModel = mc.getItemRenderer().getModel(graphite, null, null, 0);
+        boolean graphiteOk = graphiteModel != missing && !graphiteModel.getParticleIcon().contents().name().equals(MissingTextureAtlasSprite.getLocation())
+                && graphite.getHoverName().getString().equals("Nuclear Graphite");
+        if (!graphiteOk) failures++;
+        lines.add((graphiteOk ? "PASS  " : "FAIL  ") + "graphite item model and name '" + graphite.getHoverName().getString() + "'");
+        for (var fluid : List.of(com.cnaadditions.coolant.CoolantFluids.STEAM.get(), com.cnaadditions.coolant.CoolantFluids.HOT_CO2.get())) {
+            String name = new net.neoforged.neoforge.fluids.FluidStack(fluid, 1).getHoverName().getString();
+            var ext = net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions.of(fluid);
+            boolean ok = !name.startsWith("fluid.") && ext.getStillTexture() != null;
+            if (!ok) failures++;
+            lines.add((ok ? "PASS  " : "FAIL  ") + "fluid '" + name + "' has a name and a texture: " + ext.getStillTexture());
+        }
         String portName = I18n.get("block.create_new_age.reactor_fuel_acceptor");
         if (!portName.equals("Refuelling Port")) failures++;
         lines.add((portName.equals("Refuelling Port") ? "PASS  " : "FAIL  ") + "CNA fuel acceptor shows as '" + portName + "'");

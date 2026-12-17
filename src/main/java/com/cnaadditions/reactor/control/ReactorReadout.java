@@ -1,5 +1,6 @@
 package com.cnaadditions.reactor.control;
 
+import com.cnaadditions.reactor.physics.ReactorType;
 import com.cnaadditions.reactor.physics.TripReason;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,7 +14,7 @@ import net.minecraft.network.chat.MutableComponent;
 public final class ReactorReadout {
     public enum Stat {
         STATUS, POWER, THERMAL_POWER, TARGET_POWER, PERIOD, REACTIVITY, FUEL_TEMPERATURE, ROD_INSERTION, ORM,
-        DECAY_HEAT, SHUTDOWN_MARGIN, FUELLED_RODS, REACTOR_TYPE, FUEL_BURNUP, REFUEL;
+        DECAY_HEAT, SHUTDOWN_MARGIN, FUELLED_RODS, REACTOR_TYPE, FUEL_BURNUP, REFUEL, COOLANT_LEVEL, STEAM_VOID;
 
         public String key() {
             return "cnaadditions.display_source.reactor_control." + name().toLowerCase(Locale.ROOT);
@@ -70,14 +71,35 @@ public final class ReactorReadout {
             case DECAY_HEAT -> Component.literal(percent(r.getDouble("Decay")));
             case SHUTDOWN_MARGIN -> Component.literal(String.format(Locale.ROOT, "%.1f $", r.getDouble("Margin")));
             case FUELLED_RODS -> Component.literal(r.getInt("Fuelled") + "/" + r.getInt("FuelRods"));
-            // Reactor types are recognised from the build in a later release; until then every core is legacy.
-            case REACTOR_TYPE -> Component.translatable("cnaadditions.reactor_type.unclassified");
+            case REACTOR_TYPE -> Component.translatable(type().key());
             case FUEL_BURNUP -> {
                 double b = r.getDouble("Burnup");
                 yield Component.literal(Double.isNaN(b) || !r.contains("Burnup") ? "-" : String.format(Locale.ROOT, "%.1f%%", b * 100));
             }
             case REFUEL -> Component.translatable(r.getBoolean("FuelLimited") ? "cnaadditions.goggles.refuel_needed" : "cnaadditions.goggles.refuel_ok");
+            case COOLANT_LEVEL -> {
+                double level = r.contains("CoolantLevel") ? r.getDouble("CoolantLevel") : -1;
+                yield Component.literal(level < 0 ? "-" : String.format(Locale.ROOT, "%.0f%%", level * 100));
+            }
+            case STEAM_VOID -> Component.literal(r.getBoolean("Voids") ? String.format(Locale.ROOT, "%.0f%%", r.getDouble("Void") * 100) : "-");
         };
+    }
+
+    public ReactorType type() {
+        try {
+            return ReactorType.valueOf(r.getString("Type"));
+        } catch (IllegalArgumentException e) {
+            return ReactorType.UNCLASSIFIED;
+        }
+    }
+
+    /** Hint about the moderator: how much of the core touches graphite when it is not enough for a graphite core. */
+    private void moderationHint(List<Component> lines) {
+        double m = r.getDouble("Moderation");
+        if (type() != ReactorType.UNCLASSIFIED || m <= 0) return;
+        lines.add(Component.translatable("cnaadditions.goggles.moderation_low",
+                String.format(Locale.ROOT, "%.0f%%", m * 100), String.format(Locale.ROOT, "%.0f%%", r.getDouble("ModerationNeeded") * 100))
+                .withStyle(ChatFormatting.DARK_GRAY));
     }
 
     public List<Component> goggleLines(boolean detailed) {
@@ -93,13 +115,23 @@ public final class ReactorReadout {
         if (!s.operating) {
             if (s == ReactorControllerBlockEntity.Status.LOW_SHUTDOWN_MARGIN)
                 lines.add(line("shutdown_margin", value(Stat.SHUTDOWN_MARGIN)));
+            if (s == ReactorControllerBlockEntity.Status.NO_COOLANT || s == ReactorControllerBlockEntity.Status.MIXED_COOLANT)
+                lines.add(Component.translatable("cnaadditions.goggles.coolant_hint").withStyle(ChatFormatting.GRAY));
+            moderationHint(lines);
             lines.add(Component.translatable("cnaadditions.goggles.legacy_mode").withStyle(ChatFormatting.DARK_GRAY));
             return lines;
         }
+        lines.add(line("reactor_type", value(Stat.REACTOR_TYPE)));
+        moderationHint(lines);
         lines.add(line("power", value(Stat.POWER).append(" / ").append(value(Stat.TARGET_POWER))));
         lines.add(line("period", value(Stat.PERIOD)));
         lines.add(line("reactivity", value(Stat.REACTIVITY)));
         lines.add(line("rod_insertion", value(Stat.ROD_INSERTION)));
+        if (type().coolantCooled()) {
+            Component coolant = line("coolant_level", value(Stat.COOLANT_LEVEL));
+            lines.add(r.getDouble("CoolantLevel") < 0.5 ? coolant.copy().withStyle(ChatFormatting.GOLD) : coolant);
+        }
+        if (r.getBoolean("Voids")) lines.add(line("steam_void", value(Stat.STEAM_VOID)));
         if (!Double.isNaN(r.getDouble("Orm"))) {
             Component orm = line("orm", value(Stat.ORM));
             lines.add(r.getBoolean("OrmLow") ? orm.copy().withStyle(ChatFormatting.RED) : orm);

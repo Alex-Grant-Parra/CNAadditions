@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import javax.annotation.Nullable;
+import com.cnaadditions.coolant.CoolantPortBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.ChunkPos;
@@ -25,6 +26,8 @@ public final class ReactorStructure {
     public final List<BlockPos> fuelRods = new ArrayList<>();
     public final List<BlockPos> controlRods = new ArrayList<>();
     public final List<BlockPos> controllers = new ArrayList<>();
+    public final List<BlockPos> coolantPorts = new ArrayList<>();
+    public final Set<BlockPos> graphite = new HashSet<>();
     /** Chunks the reactor occupies; the reactor runs only while all of them tick. */
     public final Set<Long> chunks = new HashSet<>();
     /** A neighbouring position was in an unloaded chunk, so part of the reactor may be missing. */
@@ -33,7 +36,7 @@ public final class ReactorStructure {
 
     public static boolean isPart(Block block) {
         return block instanceof ReactorBlock || block instanceof ControlRodBlock || block instanceof ReactorControllerBlock
-                || block instanceof NeutronDetectorBlock;
+                || block instanceof NeutronDetectorBlock || block instanceof GraphiteBlock || block instanceof CoolantPortBlock;
     }
 
     public static ReactorStructure scan(Level level, BlockPos start) {
@@ -51,6 +54,8 @@ public final class ReactorStructure {
             if (be instanceof ReactorRodBlockEntity) s.fuelRods.add(pos);
             else if (block instanceof ControlRodBlock) s.controlRods.add(pos);
             else if (block instanceof ReactorControllerBlock) s.controllers.add(pos);
+            else if (block instanceof CoolantPortBlock) s.coolantPorts.add(pos);
+            else if (block instanceof GraphiteBlock) s.graphite.add(pos);
             for (Direction d : Direction.values()) {
                 BlockPos next = pos.relative(d);
                 if (seen.contains(next)) continue;
@@ -68,6 +73,13 @@ public final class ReactorStructure {
             }
         }
         return s;
+    }
+
+    /** Faces of the fuel channel at pos that touch graphite. */
+    public int graphiteFaces(BlockPos pos) {
+        int n = 0;
+        for (Direction d : Direction.values()) if (graphite.contains(pos.relative(d))) n++;
+        return n;
     }
 
     /** The controller in charge: the one with the lowest position, so two controllers never fight over a reactor. */

@@ -37,6 +37,15 @@ public final class ReactorCore {
         public double targetPower;
         public boolean scramSignal;
         public boolean autoRestart;
+        /** Recognised reactor type: sets the void and coolant behaviour. */
+        public ReactorType type = ReactorType.UNCLASSIFIED;
+        /**
+         * Coolant ports' state, 0 to 1: the smaller of the share of cold coolant held and the share of room left for
+         * hot coolant. Only read for coolant-cooled types.
+         */
+        public double coolantMargin = 1;
+        /** Share of last tick's wanted heat removal the coolant could not supply (0 = enough coolant, 1 = none). */
+        public double coolantShortfall;
     }
 
     // State, all saved.
@@ -49,6 +58,7 @@ public final class ReactorCore {
     private boolean started;
     private double omega;
     private double reactivity;
+    private double voidFraction;
     private boolean tripped;
     private TripReason tripReason = TripReason.NONE;
     private double restartTimer;
@@ -79,6 +89,10 @@ public final class ReactorCore {
         loadFuel(in, p);
         double rhoFuel = fuelReactivity(loadedRods, loadedK, p);
         double rhoDoppler = p.dopplerPerHeat * fuelTemp;
+        double voidDollars = in.type.voidDollars(p);
+        double voidTarget = voidDollars > 0 ? p.voidFraction(thermalPower(), in.coolantShortfall) : 0;
+        voidFraction += (voidTarget - voidFraction) * Math.min(1, DT / p.voidTau);
+        double rhoVoid = voidDollars * p.beta * voidFraction;
 
         if (!tripped) {
             TripReason reason = in.scramSignal ? TripReason.MANUAL : checkLimits(in, p);
@@ -87,9 +101,9 @@ public final class ReactorCore {
             updateAutoRestart(in, p);
         }
 
-        moveRods(in, p, rhoFuel + rhoDoppler);
+        moveRods(in, p, rhoFuel + rhoDoppler + rhoVoid);
 
-        reactivity = rhoFuel + rhoDoppler + rodReactivity(in.rods, p);
+        reactivity = rhoFuel + rhoDoppler + rhoVoid + rodReactivity(in.rods, p);
         solveKinetics(reactivity, p, fuelled);
 
         decayFraction = p.decayFraction();
@@ -309,6 +323,7 @@ public final class ReactorCore {
         if (power > 1e-4 && omega > 1 / p.tripPeriod) return TripReason.SHORT_PERIOD;
         if (in.hottestFraction > p.tripFuelTemp) return TripReason.HIGH_FUEL_TEMP;
         if (failedWindows >= p.coolingWindowsToTrip) return TripReason.LOW_COOLING;
+        if (in.type.coolantCooled() && in.coolantMargin < p.tripCoolantLevel) return TripReason.LOW_COOLANT;
         return TripReason.NONE;
     }
 
@@ -323,6 +338,8 @@ public final class ReactorCore {
         if (in.scramSignal) return TripReason.MANUAL;
         if (in.hottestFraction > p.tripFuelTemp * 0.75) return TripReason.HIGH_FUEL_TEMP;
         if (failedWindows > 0) return TripReason.LOW_COOLING;
+        // Twice the trip level, so a reset does not trip again at once as the ports drain a little.
+        if (in.type.coolantCooled() && in.coolantMargin < Math.min(1, 2 * p.tripCoolantLevel)) return TripReason.LOW_COOLANT;
         return null;
     }
 
@@ -442,6 +459,11 @@ public final class ReactorCore {
         return lastCoolingRatio;
     }
 
+    /** Steam void fraction of the core, 0 to 1 (always 0 for coolants that cannot boil). */
+    public double voidFraction() {
+        return voidFraction;
+    }
+
 
     /** Starts the core at a given power with everything in equilibrium (tests, and taking over a running core). */
     public void setSteadyState(double power, int fuelledRods, double kSum, Params p) {
@@ -472,6 +494,7 @@ public final class ReactorCore {
         tag.putBoolean("Started", started);
         tag.putDouble("Omega", omega);
         tag.putDouble("Reactivity", reactivity);
+        tag.putDouble("Void", voidFraction);
         tag.putBoolean("Tripped", tripped);
         tag.putString("TripReason", tripReason.name());
         tag.putDouble("RestartTimer", restartTimer);
@@ -490,6 +513,7 @@ public final class ReactorCore {
         started = tag.getBoolean("Started") && tag.contains("LoadedK");
         omega = tag.getDouble("Omega");
         reactivity = tag.getDouble("Reactivity");
+        voidFraction = tag.getDouble("Void");
         tripped = tag.getBoolean("Tripped");
         try {
             tripReason = TripReason.valueOf(tag.getString("TripReason"));

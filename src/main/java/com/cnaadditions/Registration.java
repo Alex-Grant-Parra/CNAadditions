@@ -1,8 +1,14 @@
 package com.cnaadditions;
 
+import com.cnaadditions.coolant.CoolantFluids;
+import com.cnaadditions.coolant.CoolantPortBlock;
+import com.cnaadditions.coolant.CoolantPortBlockEntity;
+import com.cnaadditions.coolant.HeatExchangerBlock;
+import com.cnaadditions.coolant.HeatExchangerBlockEntity;
 import com.cnaadditions.fuel.FuelAssemblyItem;
 import com.cnaadditions.reactor.control.ControlRodBlock;
 import com.cnaadditions.reactor.control.ControlRodBlockEntity;
+import com.cnaadditions.reactor.control.GraphiteBlock;
 import com.cnaadditions.reactor.control.NeutronDetectorBlock;
 import com.cnaadditions.reactor.control.NeutronDetectorBlockEntity;
 import com.cnaadditions.reactor.control.ReactorControllerBlock;
@@ -23,6 +29,8 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -51,6 +59,13 @@ public final class Registration {
     public static final DeferredBlock<NeutronDetectorBlock> NEUTRON_DETECTOR =
             block("neutron_detector", NeutronDetectorBlock::new);
 
+    public static final DeferredBlock<GraphiteBlock> GRAPHITE_BLOCK = block("graphite_block", GraphiteBlock::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(3f, 6f).requiresCorrectToolForDrops().sound(SoundType.STONE));
+    public static final DeferredBlock<CoolantPortBlock> COOLANT_PORT = block("coolant_port", CoolantPortBlock::new);
+    public static final DeferredBlock<HeatExchangerBlock> HEAT_EXCHANGER = block("heat_exchanger", HeatExchangerBlock::new);
+
+    public static final DeferredHolder<Item, Item> GRAPHITE = ITEMS.register("graphite", () -> new Item(new Item.Properties()));
+
     public static final DeferredHolder<Item, FuelAssemblyItem> LEGACY_FUEL_ASSEMBLY =
             ITEMS.register("legacy_fuel_assembly", () -> new FuelAssemblyItem(new Item.Properties()));
 
@@ -64,6 +79,13 @@ public final class Registration {
             BLOCK_ENTITIES.register("neutron_detector", () -> BlockEntityType.Builder
                     .of((pos, state) -> new NeutronDetectorBlockEntity(Registration.NEUTRON_DETECTOR_BE.get(), pos, state), NEUTRON_DETECTOR.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CoolantPortBlockEntity>> COOLANT_PORT_BE =
+            BLOCK_ENTITIES.register("coolant_port", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new CoolantPortBlockEntity(Registration.COOLANT_PORT_BE.get(), pos, state), COOLANT_PORT.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<HeatExchangerBlockEntity>> HEAT_EXCHANGER_BE =
+            BLOCK_ENTITIES.register("heat_exchanger", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new HeatExchangerBlockEntity(Registration.HEAT_EXCHANGER_BE.get(), pos, state), HEAT_EXCHANGER.get()).build(null));
+
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB = TABS.register("main", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.cnaadditions"))
             .icon(() -> REACTOR_CONTROLLER.get().asItem().getDefaultInstance())
@@ -72,6 +94,10 @@ public final class Registration {
                 output.accept(GRAPHITE_TIPPED_CONTROL_ROD.get());
                 output.accept(BORON_CARBIDE_CONTROL_ROD.get());
                 output.accept(NEUTRON_DETECTOR.get());
+                output.accept(GRAPHITE_BLOCK.get());
+                output.accept(COOLANT_PORT.get());
+                output.accept(HEAT_EXCHANGER.get());
+                output.accept(GRAPHITE.get());
                 output.accept(LEGACY_FUEL_ASSEMBLY.get());
             })
             .build());
@@ -79,7 +105,11 @@ public final class Registration {
     private Registration() {}
 
     private static <B extends Block> DeferredBlock<B> block(String name, Function<BlockBehaviour.Properties, B> factory) {
-        DeferredBlock<B> block = BLOCKS.register(name, () -> factory.apply(metal()));
+        return block(name, factory, null);
+    }
+
+    private static <B extends Block> DeferredBlock<B> block(String name, Function<BlockBehaviour.Properties, B> factory, BlockBehaviour.Properties props) {
+        DeferredBlock<B> block = BLOCKS.register(name, () -> factory.apply(props == null ? metal() : props));
         ITEMS.register(name, () -> new BlockItem(block.get(), new Item.Properties()));
         return block;
     }
@@ -90,5 +120,12 @@ public final class Registration {
         BLOCK_ENTITIES.register(modBus);
         TABS.register(modBus);
         COMPONENTS.register(modBus);
+        CoolantFluids.register(modBus);
+        modBus.addListener(Registration::registerCapabilities);
+    }
+
+    private static void registerCapabilities(RegisterCapabilitiesEvent event) {
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, COOLANT_PORT_BE.get(), (be, side) -> be.fluidHandler());
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, HEAT_EXCHANGER_BE.get(), (be, side) -> be.fluidHandler());
     }
 }

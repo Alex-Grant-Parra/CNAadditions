@@ -7,6 +7,8 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.fml.loading.FMLEnvironment;
 
 @Mod(CnaAdditions.MOD_ID)
 public final class CnaAdditions {
@@ -18,5 +20,6 @@ public final class CnaAdditions {
         container.registerConfig(ModConfig.Type.SERVER, CnaConfig.SPEC);
         CnaConfig.register(modBus);
         NeoForge.EVENT_BUS.addListener(FuelEvents::onRightClick);
+        if (FMLEnvironment.dist == Dist.CLIENT) modBus.addListener(com.cnaadditions.client.CoolantFluidClient::register);
     }
 }

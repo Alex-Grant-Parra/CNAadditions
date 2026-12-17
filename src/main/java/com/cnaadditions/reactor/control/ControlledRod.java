@@ -9,4 +9,7 @@ public interface ControlledRod {
     BlockPos cnaadditions$getController();
 
     void cnaadditions$setController(@Nullable BlockPos controller);
+
+    /** True when a controller runs this rod in a core whose coolant, not CNA's heat vents, carries the heat away. */
+    boolean cnaadditions$coolantCooled();
 }

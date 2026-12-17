@@ -65,10 +65,11 @@ dependencies {
     gametestCompileOnly createLibs
 }
 
-// Dev runs load Create and Create: New Age from run/mods; the self-test server also needs an accepted EULA and a flat world.
+// Dev runs load Create, Create: New Age and TFMG from run/mods; the self-test server also needs an accepted EULA and a flat world.
 tasks.register('prepareRun') {
     doLast {
-        copy { from localMods; into 'run/mods' }
+        // TFMG is in the pack (sulfuric acid, CO2, coal coke...), so test runs load it too.
+        copy { from localMods; from "${mods_dir}/${tfmg_jar}"; into 'run/mods' }
         file('run/eula.txt').text = 'eula=true\n'
         def props = file('run/server.properties')
         if (!props.exists()) props.text = 'level-type=minecraft\\:flat\ngenerate-structures=false\nspawn-monsters=false\n'

@@ -15,7 +15,8 @@
     "ReactorBlockMixin",
     "ReactorFuelAcceptorBlockEntityMixin",
     "ReactorFuelAcceptorBlockMixin",
-    "NeoForgeFuelAcceptorMixin"
+    "NeoForgeFuelAcceptorMixin",
+    "ReactorHeatVentBlockEntityMixin"
   ],
   "injectors": {
     "defaultRequire": 1

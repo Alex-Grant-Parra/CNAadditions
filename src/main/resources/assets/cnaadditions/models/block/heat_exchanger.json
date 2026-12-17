@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "cnaadditions:block/heat_exchanger_top",
+    "side": "cnaadditions:block/heat_exchanger_side"
+  }
+}

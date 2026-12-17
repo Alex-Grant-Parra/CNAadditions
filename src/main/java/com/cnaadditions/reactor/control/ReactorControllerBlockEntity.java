@@ -1,11 +1,14 @@
 package com.cnaadditions.reactor.control;
 
 import com.cnaadditions.CnaConfig;
+import com.cnaadditions.coolant.CoolantPortBlockEntity;
 import com.cnaadditions.fuel.FuelAssemblyItem;
 import com.cnaadditions.fuel.FuelChannel;
 import com.cnaadditions.reactor.physics.ControlRod;
 import com.cnaadditions.reactor.physics.Params;
 import com.cnaadditions.reactor.physics.ReactorCore;
+import com.cnaadditions.reactor.physics.ReactorType;
+import com.cnaadditions.reactor.physics.ReactorType.Coolant;
 import com.cnaadditions.reactor.physics.RodType;
 import com.cnaadditions.reactor.physics.TripReason;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
@@ -14,6 +17,7 @@ import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
 import com.simibubi.create.foundation.blockEntity.behaviour.CenteredSideValueBoxTransform;
 import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollValueBehaviour;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -38,10 +42,8 @@ import org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntit
  * Redstone: a signal on the top face sets the target power (strength / 15); a signal on any other face is SCRAM.
  */
 public class ReactorControllerBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {
-    private static final double ROD_MAX_HEAT = 26_000;
-
     public enum Status {
-        NO_REACTOR(false), NO_CONTROL_RODS(false), LOW_SHUTDOWN_MARGIN(false), SECONDARY(false),
+        NO_REACTOR(false), NO_CONTROL_RODS(false), LOW_SHUTDOWN_MARGIN(false), SECONDARY(false), NO_COOLANT(false), MIXED_COOLANT(false),
         SHUT_DOWN(true), STARTING(true), RUNNING(true), TRIPPED(true);
 
         public final boolean operating;
@@ -70,6 +72,14 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
     private double[] rodWorth = new double[0];
     private int[][] fuelNeighbours = new int[0][];
     private double shutdownMargin;
+    // Reactor type, from the build: moderator around the channels and the coolant in the ports.
+    private ReactorType type = ReactorType.UNCLASSIFIED;
+    /** Last coolant seen in the ports, so a core whose ports run dry keeps its type (and trips on low coolant). */
+    private Coolant rememberedCoolant = Coolant.NONE;
+    private double moderation;
+    private final List<CoolantPortBlockEntity> coolantPorts = new ArrayList<>();
+    private double coolantCarry;
+    private double coolantShortfall;
     private boolean frozen;
     private double heatAddedLastTick;
     private ReactorCore.Inputs lastInputs;
@@ -131,6 +141,15 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         return shutdownMargin;
     }
 
+    public ReactorType reactorType() {
+        return type;
+    }
+
+    /** Share of the channels touching graphite on enough faces. */
+    public double moderation() {
+        return moderation;
+    }
+
     public double targetPower() {
         return lastInputs == null ? targetSetting.getValue() / 100.0 : lastInputs.targetPower;
     }
@@ -163,6 +182,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
     private boolean partsRemoved() {
         for (ReactorRodBlockEntity r : fuelRods) if (r.isRemoved()) return true;
         for (ControlRodBlockEntity r : controlRods) if (r.isRemoved()) return true;
+        for (CoolantPortBlockEntity r : coolantPorts) if (r.isRemoved()) return true;
         return false;
     }
 
@@ -208,12 +228,14 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         }
         // Judged with every channel fuelled, so refuelling can never take the core beyond the rods' reach.
         shutdownMargin = -ReactorCore.shutdownReactivity(fuelRods.size(), allIn, p);
+        Status typeProblem = classify(s, p);
 
         Status before = status;
         if (fuelRods.isEmpty()) status = Status.NO_REACTOR;
         else if (!primary.equals(worldPosition)) status = Status.SECONDARY;
         else if (controlRods.isEmpty()) status = Status.NO_CONTROL_RODS;
         else if (shutdownMargin < p.minShutdownMargin) status = Status.LOW_SHUTDOWN_MARGIN;
+        else if (typeProblem != null) status = typeProblem;
         else if (!status.operating) status = core.tripped() ? Status.TRIPPED : Status.SHUT_DOWN;
 
         owned.clear();
@@ -232,9 +254,47 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         if (before != status) setChanged();
     }
 
+    /**
+     * Recognises the reactor type: a graphite core (enough channels touching graphite) takes its type from the coolant
+     * in its ports. Returns the status that stops the controller running it, or null. A type change while the core is
+     * at power trips it: the physics it runs under has changed.
+     */
+    private Status classify(ReactorStructure s, Params p) {
+        coolantPorts.clear();
+        for (BlockPos pos : s.coolantPorts) if (level.getBlockEntity(pos) instanceof CoolantPortBlockEntity port) coolantPorts.add(port);
+        int moderated = 0;
+        for (ReactorRodBlockEntity r : fuelRods) if (s.graphiteFaces(r.getBlockPos()) >= p.graphiteFacesPerChannel) moderated++;
+        moderation = fuelRods.isEmpty() ? 0 : (double) moderated / fuelRods.size();
+
+        Coolant seen = Coolant.NONE;
+        boolean mixed = false;
+        for (CoolantPortBlockEntity port : coolantPorts) {
+            Coolant c = port.coolant();
+            if (c == Coolant.NONE) continue;
+            if (seen == Coolant.NONE) seen = c;
+            else if (seen != c) mixed = true;
+        }
+        if (seen != Coolant.NONE && !mixed) rememberedCoolant = seen;
+
+        Status problem = null;
+        ReactorType newType = ReactorType.UNCLASSIFIED;
+        if (moderated > 0 && moderation >= p.moderatedShare) {
+            if (mixed) problem = Status.MIXED_COOLANT;
+            else if (coolantPorts.isEmpty() || rememberedCoolant == Coolant.NONE) problem = Status.NO_COOLANT;
+            else newType = ReactorType.graphite(rememberedCoolant);
+        }
+        if (newType != type) {
+            if (status.operating && !core.tripped() && core.power() > 1e-3) core.forceTrip(TripReason.CORE_CHANGED);
+            type = newType;
+            coolantCarry = 0;
+            coolantShortfall = 0;
+            setChanged();
+        }
+        return problem;
+    }
+
     private void run(Params p) {
         ReactorCore.Inputs in = new ReactorCore.Inputs();
-        double meltdown = ROD_MAX_HEAT * overheatMultiplier();
         double sum = 0, hottest = 0;
         for (ReactorRodBlockEntity rod : fuelRods) {
             sum += rod.heat;
@@ -245,6 +305,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
                 in.fuelKSum += p.legacyK(FuelAssemblyItem.burnup(remaining));
             }
         }
+        double meltdown = p.rodMeltdownHeat * overheatMultiplier(); // 0 when CNA meltdowns are off: no fuel temperature trip
         in.averageRodHeat = fuelRods.isEmpty() ? 0 : sum / fuelRods.size();
         in.totalRodHeat = sum;
         in.hottestFraction = meltdown > 0 ? hottest / meltdown : 0;
@@ -266,6 +327,9 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
             if (d != Direction.UP && level.getSignal(worldPosition.relative(d), d) > 0) in.scramSignal = true;
         }
         in.autoRestart = autoRestart;
+        in.type = type;
+        in.coolantMargin = coolantMargin();
+        in.coolantShortfall = coolantShortfall;
 
         core.step(in, p);
         lastInputs = in;
@@ -277,7 +341,8 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
                     : rod.automatic() ? ControlRodBlockEntity.Drive.AUTOMATIC : ControlRodBlockEntity.Drive.MANUAL;
             controlRods.get(i).update(rod.insertion, drive);
         }
-        addHeatAndBurnFuel(rods, in.fuelledRods);
+        addHeatAndBurnFuel(rods, in.fuelledRods, p);
+        if (type.coolantCooled()) coolWithCoolant(p);
 
         double power = core.power();
         if (core.tripped()) status = Status.TRIPPED;
@@ -292,9 +357,9 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
      * makes as much heat as the same reactor did before. Rods next to inserted control rods see less flux and get
      * less of it; empty rods get none unless all are empty (then decay heat goes to all).
      */
-    private void addHeatAndBurnFuel(List<ControlRod> rods, int fuelled) {
-        double base = CNAConfig.getServer().nuclearReactorRodHeat.get();
-        double total = base * core.thermalPower() * fuelRods.size();
+    private void addHeatAndBurnFuel(List<ControlRod> rods, int fuelled, Params p) {
+        double total = baseRodHeat() * type.heatMultiplier(p) * core.thermalPower() * fuelRods.size();
+        double life = type.lifeMultiplier(p);
         double[] shape = new double[fuelRods.size()];
         double shapeSum = 0;
         for (int i = 0; i < fuelRods.size(); i++) {
@@ -316,7 +381,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
             // tick of life per tick, as in CNA. Channels shaded by control rods burn more slowly.
             FuelChannel ch = (FuelChannel) rod;
             if (fuelled > 0 && shape[i] > 0 && ch.cnaadditions$remaining() > 0) {
-                double carry = ch.cnaadditions$burnCarry() + core.power() * shape[i] * fuelled / shapeSum;
+                double carry = ch.cnaadditions$burnCarry() + core.power() * shape[i] * fuelled / shapeSum / life;
                 int whole = (int) Math.floor(carry);
                 ch.cnaadditions$setBurnCarry(carry - whole);
                 if (whole > 0) {
@@ -325,6 +390,69 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
                 }
             }
         }
+    }
+
+    /**
+     * The coolant carries heat out of every rod: with enough coolant, the share of each rod's heat that makes a rod
+     * at 100% power settle at the rated heat. Each mB of cold coolant taken from the ports leaves as hot coolant.
+     * Short of cold coolant, or of room for hot coolant, only part of the heat leaves; the shortfall also voids an
+     * RBMK core.
+     */
+    private void coolWithCoolant(Params p) {
+        double kc = p.coolantRemovalRate(baseRodHeat() * type.heatMultiplier(p), meltdownHeat(p));
+        double want = 0;
+        for (ReactorRodBlockEntity rod : fuelRods) want += Math.max(0, rod.heat) * kc;
+        int cold = 0, room = 0;
+        for (CoolantPortBlockEntity port : coolantPorts) {
+            cold += port.coldAmount();
+            room += port.hotRoom();
+        }
+        double needMb = want / type.coolant.heatPerMb(p);
+        double f = needMb > 1e-9 ? Math.min(1, Math.min(cold, room) / needMb) : (cold > 0 ? 1 : 0);
+        if (want > 0 && f > 0) {
+            for (ReactorRodBlockEntity rod : fuelRods) {
+                float take = (float) (Math.max(0, rod.heat) * kc * f);
+                if (take <= 0) continue;
+                rod.heat -= take;
+                rod.setChanged();
+            }
+        }
+        coolantCarry += needMb * f;
+        int whole = (int) Math.floor(coolantCarry);
+        coolantCarry -= whole;
+        if (whole > 0) {
+            // Drain the fullest cold tanks and fill the emptiest hot tanks first, so inlet-only and outlet-only
+            // ports both work.
+            int left = whole;
+            List<CoolantPortBlockEntity> order = new ArrayList<>(coolantPorts);
+            order.sort(Comparator.comparingInt(CoolantPortBlockEntity::coldAmount).reversed());
+            for (CoolantPortBlockEntity port : order) if (left > 0) left -= port.takeCold(left);
+            left = whole;
+            order.sort(Comparator.comparingInt(CoolantPortBlockEntity::hotRoom).reversed());
+            for (CoolantPortBlockEntity port : order) if (left > 0) left -= port.putHot(type.coolant, Math.min(left, port.hotRoom()));
+        }
+        coolantShortfall = 1 - f;
+    }
+
+    /** The smaller of the ports' share of cold coolant and of room for hot coolant; 0 with no ports. */
+    private double coolantMargin() {
+        if (coolantPorts.isEmpty()) return 0;
+        int cold = 0, room = 0;
+        for (CoolantPortBlockEntity port : coolantPorts) {
+            cold += port.coldAmount();
+            room += port.hotRoom();
+        }
+        return Math.min(cold, room) / (double) (coolantPorts.size() * CoolantPortBlockEntity.CAPACITY);
+    }
+
+    private static double baseRodHeat() {
+        return CNAConfig.getServer().nuclearReactorRodHeat.get();
+    }
+
+    /** Rod heat at meltdown, with CNA's overheating multiplier (0 turns meltdowns off; then the plain value). */
+    private static double meltdownHeat(Params p) {
+        double m = overheatMultiplier();
+        return p.rodMeltdownHeat * (m > 0 ? m : 1);
     }
 
     private static double overheatMultiplier() {
@@ -368,6 +496,10 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         tag.put("Core", c);
         tag.putBoolean("AutoRestart", autoRestart);
         tag.putString("Status", status.name());
+        tag.putString("Type", type.name());
+        tag.putString("Coolant", rememberedCoolant.name());
+        tag.putDouble("CoolantCarry", coolantCarry);
+        tag.putDouble("CoolantShortfall", coolantShortfall);
         if (clientPacket) tag.put("Readout", readout.copy());
     }
 
@@ -381,9 +513,21 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         } catch (IllegalArgumentException e) {
             status = Status.NO_REACTOR;
         }
+        type = enumOr(ReactorType.class, tag.getString("Type"), ReactorType.UNCLASSIFIED);
+        rememberedCoolant = enumOr(Coolant.class, tag.getString("Coolant"), Coolant.NONE);
+        coolantCarry = tag.getDouble("CoolantCarry");
+        coolantShortfall = tag.getDouble("CoolantShortfall");
         if (clientPacket && tag.contains("Readout")) {
             CompoundTag r = tag.getCompound("Readout");
             for (String key : r.getAllKeys()) readout.put(key, r.get(key).copy());
+        }
+    }
+
+    private static <E extends Enum<E>> E enumOr(Class<E> type, String name, E fallback) {
+        try {
+            return Enum.valueOf(type, name);
+        } catch (IllegalArgumentException e) {
+            return fallback;
         }
     }
 
@@ -410,6 +554,14 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         readout.putDouble("Cooling", core.coolingRatio());
         readout.putDouble("Burnup", meanBurnup());
         readout.putBoolean("FuelLimited", core.fuelLimited(p));
+        readout.putString("Type", type.name());
+        readout.putDouble("Moderation", moderation);
+        readout.putDouble("ModerationNeeded", p.moderatedShare);
+        readout.putString("Coolant", rememberedCoolant.name());
+        readout.putInt("CoolantPorts", coolantPorts.size());
+        readout.putDouble("CoolantLevel", type.coolantCooled() ? coolantMargin() : -1);
+        readout.putDouble("Void", core.voidFraction());
+        readout.putBoolean("Voids", type.voidDollars(p) > 0);
         readout.putDouble("Restart", autoRestart && core.tripped() ? Math.max(0, p.restartDelay - core.restartTimer()) : -1);
     }
 

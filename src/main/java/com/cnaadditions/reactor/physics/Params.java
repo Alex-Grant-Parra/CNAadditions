@@ -44,6 +44,26 @@ public final class Params {
     /** Smoothing time of the fuel temperature that feeds the Doppler term, s. */
     public double fuelTempTau = 2.0;
 
+    // --- Reactor types and coolant.
+    /** CNA rod heat at which a rod melts down (before CNA's overheating multiplier). */
+    public double rodMeltdownHeat = 26_000;
+    /** A channel counts as moderated when this many of its faces touch graphite. */
+    public int graphiteFacesPerChannel = 2;
+    /** Share of the channels that must be moderated for the core to be graphite moderated. */
+    public double moderatedShare = 0.5;
+    /** Heat per channel at 100% power, relative to CNA's rod heat, and fuel life relative to the assembly's. */
+    public double rbmkHeat = 1.5, rbmkLife = 1.0, magnoxHeat = 0.6, magnoxLife = 2.0;
+    /** Steady heat of a coolant-cooled rod at 100% power with full coolant flow, as a share of the meltdown heat. */
+    public double coolantRatedHeat = 0.3;
+    /** Heat carried by one mB of coolant: one RBMK channel at 100% boils 1 mB/t, one Magnox channel heats 2 mB/t of CO2. */
+    public double waterHeatPerMb = 45, co2HeatPerMb = 9;
+    /** Reactivity of a fully voided RBMK core, in dollars (real RBMKs before 1986: about +4 to +5 dollars). */
+    public double rbmkVoidDollars = 5.0;
+    /** Mean steam void fraction of an RBMK core at 100% thermal power; it grows as the square root of power. */
+    public double rbmkNominalVoid = 0.3;
+    /** Time constant of the void fraction following power and coolant, s. */
+    public double voidTau = 1.0;
+
     // --- Control rods.
     public double graphiteWorth = 0.03;
     public double boronWorth = 0.045;
@@ -83,6 +103,8 @@ public final class Params {
     public int coolingWindowTicks = 40;
     /** Cooling windows in a row that must fail before the trip. */
     public int coolingWindowsToTrip = 2;
+    /** Trip when the coolant ports hold less cold coolant, or less room for hot coolant, than this share. */
+    public double tripCoolantLevel = 0.25;
     /** Seconds all conditions must stay safe before an automatic restart. */
     public double restartDelay = 30;
 
@@ -93,6 +115,23 @@ public final class Params {
     /** Infinite multiplication factor of legacy fuel with the given share of its life used. */
     public double legacyK(double burnup) {
         return legacyKFresh - (legacyKFresh - legacyKEnd) * Math.clamp(burnup, 0, 1);
+    }
+
+    /**
+     * Share of a coolant-cooled rod's heat that full coolant flow carries away each tick, chosen so that a rod making
+     * {@code heatPerRodAtFull} per tick settles at {@link #coolantRatedHeat} of {@code meltdownHeat}.
+     */
+    public double coolantRemovalRate(double heatPerRodAtFull, double meltdownHeat) {
+        return heatPerRodAtFull / (coolantRatedHeat * meltdownHeat);
+    }
+
+    /**
+     * Steam void fraction of an RBMK core: grows with the square root of thermal power (steep at low power, which
+     * makes the power coefficient positive there), and toward 1 as the coolant fails to keep up.
+     */
+    public double voidFraction(double thermalPower, double coolantShortfall) {
+        double boiling = Math.min(1, rbmkNominalVoid * Math.sqrt(Math.max(0, thermalPower)));
+        return 1 - (1 - boiling) * (1 - Math.clamp(coolantShortfall, 0, 1));
     }
 
     public double worth(RodType type) {

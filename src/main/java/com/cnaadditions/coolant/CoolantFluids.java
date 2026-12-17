@@ -1,0 +1,104 @@
+package com.cnaadditions.coolant;
+
+import com.cnaadditions.CnaAdditions;
+import com.cnaadditions.reactor.physics.ReactorType.Coolant;
+import javax.annotation.Nullable;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.common.Tags;
+import net.neoforged.neoforge.fluids.BaseFlowingFluid;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.FluidType;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+
+/**
+ * Reactor coolants. Cold coolant is an existing fluid: water, or carbon dioxide from TFMG (read through the
+ * {@code c:carbon_dioxide} tag). The core turns it into this mod's hot coolant, steam or hot CO2, which a Heat
+ * Exchanger turns back into cold coolant while handing its heat to CNA heat pipes. The hot fluids are gases with no
+ * block or bucket: they live in pipes and tanks.
+ */
+public final class CoolantFluids {
+    private static final DeferredRegister<FluidType> TYPES = DeferredRegister.create(NeoForgeRegistries.Keys.FLUID_TYPES, CnaAdditions.MOD_ID);
+    private static final DeferredRegister<Fluid> FLUIDS = DeferredRegister.create(Registries.FLUID, CnaAdditions.MOD_ID);
+
+    public static final TagKey<Fluid> CARBON_DIOXIDE = FluidTags.create(ResourceLocation.fromNamespaceAndPath("c", "carbon_dioxide"));
+
+    public static final DeferredHolder<FluidType, FluidType> STEAM_TYPE = TYPES.register("steam", () -> new FluidType(gas("steam", 373 + 200)));
+    public static final DeferredHolder<FluidType, FluidType> HOT_CO2_TYPE = TYPES.register("hot_carbon_dioxide", () -> new FluidType(gas("hot_carbon_dioxide", 273 + 400)));
+
+    public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> STEAM = FLUIDS.register("steam", () -> new BaseFlowingFluid.Source(steamProps()));
+    public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_STEAM = FLUIDS.register("flowing_steam", () -> new BaseFlowingFluid.Flowing(steamProps()));
+    public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> HOT_CO2 = FLUIDS.register("hot_carbon_dioxide", () -> new BaseFlowingFluid.Source(hotCo2Props()));
+    public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_HOT_CO2 = FLUIDS.register("flowing_hot_carbon_dioxide", () -> new BaseFlowingFluid.Flowing(hotCo2Props()));
+
+    private CoolantFluids() {}
+
+    private static FluidType.Properties gas(String name, int kelvin) {
+        return FluidType.Properties.create().descriptionId("fluid." + CnaAdditions.MOD_ID + "." + name)
+                .density(-100).viscosity(200).temperature(kelvin).canSwim(false).canDrown(false).canPushEntity(false);
+    }
+
+    private static BaseFlowingFluid.Properties steamProps() {
+        return new BaseFlowingFluid.Properties(STEAM_TYPE, STEAM, FLOWING_STEAM);
+    }
+
+    private static BaseFlowingFluid.Properties hotCo2Props() {
+        return new BaseFlowingFluid.Properties(HOT_CO2_TYPE, HOT_CO2, FLOWING_HOT_CO2);
+    }
+
+    public static void register(IEventBus modBus) {
+        TYPES.register(modBus);
+        FLUIDS.register(modBus);
+    }
+
+    /** The coolant a cold fluid is, or NONE when it is no coolant. */
+    public static Coolant coldKind(FluidStack stack) {
+        if (stack.isEmpty()) return Coolant.NONE;
+        if (stack.is(Tags.Fluids.WATER)) return Coolant.WATER;
+        if (stack.is(CARBON_DIOXIDE)) return Coolant.CARBON_DIOXIDE;
+        return Coolant.NONE;
+    }
+
+    /** The coolant a hot fluid came from, or NONE when it is no hot coolant. */
+    public static Coolant hotKind(FluidStack stack) {
+        if (stack.isEmpty()) return Coolant.NONE;
+        if (stack.getFluid().isSame(STEAM.get())) return Coolant.WATER;
+        if (stack.getFluid().isSame(HOT_CO2.get())) return Coolant.CARBON_DIOXIDE;
+        return Coolant.NONE;
+    }
+
+    /** Hot coolant made from the given coolant. */
+    public static Fluid hot(Coolant coolant) {
+        return switch (coolant) {
+            case WATER -> STEAM.get();
+            case CARBON_DIOXIDE -> HOT_CO2.get();
+            case NONE -> Fluids.EMPTY;
+        };
+    }
+
+    /** Cold coolant a Heat Exchanger gives back: water, or the first carbon dioxide in the tag (TFMG's). */
+    @Nullable
+    public static Fluid cold(Coolant coolant) {
+        return switch (coolant) {
+            case WATER -> Fluids.WATER;
+            case CARBON_DIOXIDE -> {
+                Fluid first = null;
+                for (Holder<Fluid> f : BuiltInRegistries.FLUID.getTagOrEmpty(CARBON_DIOXIDE)) {
+                    if (f.value().isSource(f.value().defaultFluidState())) yield f.value();
+                    if (first == null) first = f.value();
+                }
+                yield first;
+            }
+            case NONE -> null;
+        };
+    }
+}

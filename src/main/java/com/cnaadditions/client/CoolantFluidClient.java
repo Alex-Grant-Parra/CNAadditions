@@ -1,0 +1,38 @@
+package com.cnaadditions.client;
+
+import com.cnaadditions.coolant.CoolantFluids;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
+import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
+
+/** Client looks of the hot coolants: the water texture, tinted (they only show inside pipes and tanks). */
+public final class CoolantFluidClient {
+    private static final ResourceLocation STILL = ResourceLocation.withDefaultNamespace("block/water_still");
+    private static final ResourceLocation FLOW = ResourceLocation.withDefaultNamespace("block/water_flow");
+
+    private CoolantFluidClient() {}
+
+    public static void register(RegisterClientExtensionsEvent event) {
+        event.registerFluidType(tinted(0xFFE6E9EC), CoolantFluids.STEAM_TYPE.get());
+        event.registerFluidType(tinted(0xFFB08A78), CoolantFluids.HOT_CO2_TYPE.get());
+    }
+
+    private static IClientFluidTypeExtensions tinted(int argb) {
+        return new IClientFluidTypeExtensions() {
+            @Override
+            public ResourceLocation getStillTexture() {
+                return STILL;
+            }
+
+            @Override
+            public ResourceLocation getFlowingTexture() {
+                return FLOW;
+            }
+
+            @Override
+            public int getTintColor() {
+                return argb;
+            }
+        };
+    }
+}
