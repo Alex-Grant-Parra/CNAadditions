@@ -5,7 +5,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 
-/** Client looks of the hot coolants: the water texture, tinted (they only show inside pipes and tanks). */
+/** Client looks of the mod's fluids (hot coolants, process liquids): the water texture, tinted (they only show inside pipes and tanks). */
 public final class CoolantFluidClient {
     private static final ResourceLocation STILL = ResourceLocation.withDefaultNamespace("block/water_still");
     private static final ResourceLocation FLOW = ResourceLocation.withDefaultNamespace("block/water_flow");
@@ -15,6 +15,7 @@ public final class CoolantFluidClient {
     public static void register(RegisterClientExtensionsEvent event) {
         event.registerFluidType(tinted(0xFFE6E9EC), CoolantFluids.STEAM_TYPE.get());
         event.registerFluidType(tinted(0xFFB08A78), CoolantFluids.HOT_CO2_TYPE.get());
+        event.registerFluidType(tinted(0xFFD6C83A), com.cnaadditions.fuel.ProcessFluids.URANYL_SULFATE_TYPE.get());
     }
 
     private static IClientFluidTypeExtensions tinted(int argb) {

@@ -6,6 +6,7 @@ import com.cnaadditions.coolant.CoolantFluids;
 import com.cnaadditions.coolant.CoolantPortBlockEntity;
 import com.cnaadditions.coolant.HeatExchangerBlockEntity;
 import com.cnaadditions.fuel.FuelChannel;
+import net.minecraft.world.item.ItemStack;
 import com.cnaadditions.reactor.control.ReactorControllerBlock;
 import com.cnaadditions.reactor.control.ReactorControllerBlockEntity;
 import com.cnaadditions.reactor.control.ReactorReadout;
@@ -126,7 +127,23 @@ final class TypesSelfTest {
                 if (co2 != Fluids.EMPTY) ((CoolantPortBlockEntity) level.getBlockEntity(second)).fluidHandler().fill(new FluidStack(co2, 1000), FluidAction.EXECUTE);
                 exchangerRun(level);
             }
-            case 175 -> exchangerChecks(level, check);
+            case 175 -> {
+                exchangerChecks(level, check);
+                // Natural uranium in one Magnox channel: the controller must count it at its Magnox k.
+                FuelChannel ch = (FuelChannel) rod(level, magnox.fuel.getFirst());
+                ch.cnaadditions$unload();
+                ch.cnaadditions$load(new ItemStack(Registration.NATURAL_URANIUM_FUEL_ASSEMBLY.get()));
+            }
+            case 180 -> {
+                Params p = CnaConfig.params();
+                ReactorControllerBlockEntity c = controller(level, magnox);
+                double legacy = 0;
+                for (BlockPos pos : magnox.fuel.subList(1, magnox.fuel.size()))
+                    legacy += p.legacyK(((FuelChannel) rod(level, pos)).cnaadditions$burnup());
+                double got = c.lastInputs() == null ? -1 : c.lastInputs().fuelKSum - legacy;
+                check.accept(String.format("Magnox controller counts a fresh natural uranium assembly at its graphite-CO2 k: %.4f (expected %.2f)",
+                        got, p.naturalKFresh), Math.abs(got - p.naturalKFresh) < 1e-3);
+            }
             case 250 -> {
                 ReactorControllerBlockEntity c = controller(level, rbmk);
                 check.accept("ports holding water and CO2 in one reactor: " + c.status(), c.status() == ReactorControllerBlockEntity.Status.MIXED_COOLANT);

@@ -154,7 +154,7 @@ final class ControllerSelfTest {
         // All rods in, with the fuel actually loaded: 16 legacy assemblies, two boron carbide rods of full worth.
         Params p = CnaConfig.params();
         double kSum = 0;
-        for (BlockPos pos : fuelRods) kSum += p.legacyK(FuelAssemblyItem.burnup(((FuelChannel) rod(level, pos)).cnaadditions$remaining()));
+        for (BlockPos pos : fuelRods) kSum += p.legacyK(((FuelChannel) rod(level, pos)).cnaadditions$burnup());
         double allIn = ReactorCore.fuelReactivity(16, kSum, p) - 2 * p.boronWorth;
         check.accept(String.format("start-up approach: reactivity %.2f $ is above the all-rods-in %.2f $",
                         primary.core().reactivity() / p.beta, allIn / p.beta),

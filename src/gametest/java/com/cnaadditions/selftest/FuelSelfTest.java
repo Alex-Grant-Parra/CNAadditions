@@ -72,7 +72,7 @@ final class FuelSelfTest {
                 for (int z = -2; z <= 2; z++)
                     level.setBlock(o.offset(x, y, z), Blocks.AIR.defaultBlockState(), 3);
         Block rod = cna("reactor_rod"), port = cna("reactor_fuel_acceptor");
-        int life = FuelAssemblyItem.life();
+        int life = FuelAssemblyItem.life(new ItemStack(Registration.LEGACY_FUEL_ASSEMBLY.get()));
 
         // Auto-swap line.
         for (int y = 0; y <= 2; y++) level.setBlock(o.offset(0, y, 0), rod.defaultBlockState(), 3);
@@ -120,7 +120,7 @@ final class FuelSelfTest {
 
     private static void checkPush(ServerLevel level, BiConsumer<String, Boolean> check) {
         FuelChannel first = channel(level, o.offset(11, 0, 0)), middle = channel(level, o.offset(12, 0, 0)), far = channel(level, o.offset(13, 0, 0));
-        int life = FuelAssemblyItem.life();
+        int life = FuelAssemblyItem.life(new ItemStack(Registration.LEGACY_FUEL_ASSEMBLY.get()));
         check.accept("push-through: a fresh assembly enters the first channel: " + first.cnaadditions$remaining(),
                 first.cnaadditions$remaining() > life - 100);
         check.accept("... the line moves one channel along: " + middle.cnaadditions$remaining() + " in the middle, far end "
@@ -156,7 +156,7 @@ final class FuelSelfTest {
                 e -> e.getItem().is(Registration.LEGACY_FUEL_ASSEMBLY.get()));
         int remaining = drops.isEmpty() ? -1 : FuelAssemblyItem.remaining(drops.getFirst().getItem());
         check.accept("breaking a channel drops its assembly with its life kept: " + remaining + " ticks",
-                remaining > 0 && remaining < FuelAssemblyItem.life() / 2);
+                remaining > 0 && remaining < FuelAssemblyItem.life(drops.getFirst().getItem()) / 2);
         drops.forEach(ItemEntity::discard);
     }
 

@@ -1,0 +1,14 @@
+{
+  "type": "create:pressing",
+  "ingredients": [
+    {
+      "item": "cnaadditions:uranium_dioxide"
+    }
+  ],
+  "results": [
+    {
+      "count": 2,
+      "id": "cnaadditions:green_fuel_pellet"
+    }
+  ]
+}

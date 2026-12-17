@@ -1,0 +1,24 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "tfmg"
+    }
+  ],
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "type": "neoforge:single",
+      "amount": 250,
+      "fluid": "cnaadditions:uranyl_sulfate_solution"
+    },
+    {
+      "tag": "c:limesand"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:yellowcake"
+    }
+  ]
+}

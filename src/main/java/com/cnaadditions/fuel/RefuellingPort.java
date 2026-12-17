@@ -137,9 +137,8 @@ public final class RefuellingPort {
         if (target == null) {
             // Spent, or nearly: the most burnt assembly past the discharge burnup.
             for (ReactorRodBlockEntity rod : all) {
-                int remaining = channel(rod).cnaadditions$remaining();
-                if (FuelAssemblyItem.burnup(remaining) >= p.dischargeBurnup
-                        && (target == null || remaining < channel(target).cnaadditions$remaining())) target = rod;
+                double burnup = channel(rod).cnaadditions$burnup();
+                if (burnup >= p.dischargeBurnup && (target == null || burnup > channel(target).cnaadditions$burnup())) target = rod;
             }
         }
         if (target == null) {
@@ -148,12 +147,12 @@ public final class RefuellingPort {
             ReactorRodBlockEntity most = null;
             for (ReactorRodBlockEntity rod : all) {
                 if (!fuelLimited(rod, p)) continue;
-                if (most == null || channel(rod).cnaadditions$remaining() < channel(most).cnaadditions$remaining()) most = rod;
+                if (most == null || channel(rod).cnaadditions$burnup() > channel(most).cnaadditions$burnup()) most = rod;
             }
             ItemStack fresh = peekFresh(port.container);
             if (most != null && !fresh.isEmpty()
-                    && FuelAssemblyItem.burnup(channel(most).cnaadditions$remaining())
-                    >= FuelAssemblyItem.burnup(FuelAssemblyItem.remaining(fresh)) + 0.05) target = most;
+                    && channel(most).cnaadditions$burnup()
+                    >= FuelAssemblyItem.burnup(fresh, FuelAssemblyItem.remaining(fresh)) + 0.05) target = most;
         }
         if (target == null) {
             st.status = "cnaadditions.port.status.idle";

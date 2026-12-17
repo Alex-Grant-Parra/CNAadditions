@@ -13,7 +13,8 @@ public final class CnaConfig {
 
     private static final DoubleValue LEAKAGE, DOPPLER, FUEL_LOAD_RATE;
     private static final DoubleValue LEGACY_K_FRESH, LEGACY_K_END, FUEL_RHO_RATE, FUEL_LIMITED_DELAY, PORT_SWAP_INTERVAL, REFUEL_EXCESS, DISCHARGE_BURNUP;
-    private static final IntValue LEGACY_LIFE;
+    private static final IntValue LEGACY_LIFE, NATURAL_LIFE;
+    private static final DoubleValue NATURAL_K_FRESH, NATURAL_K_END;
     private static final DoubleValue GRAPHITE_WORTH, BORON_WORTH, SHUTDOWN_MARGIN, TIP_FRACTION, ORM_FRACTION;
     private static final DoubleValue GRAPHITE_STROKE, GRAPHITE_SCRAM, BORON_STROKE, BORON_SCRAM;
     private static final DoubleValue REG_MIN_PERIOD, REG_TAU;
@@ -49,6 +50,12 @@ public final class CnaConfig {
                 .defineInRange("legacyKEnd", d.legacyKEnd, 0.5, 2.0);
         LEGACY_LIFE = b.comment("Life of a legacy assembly in ticks at 100% power. The default is one full CNA reactor rod (12 Nuclear Fuel).")
                 .defineInRange("legacyLifeTicks", d.legacyLifeTicks, 20, Integer.MAX_VALUE);
+        NATURAL_K_FRESH = b.comment("Infinite multiplication factor of a fresh natural uranium assembly in a graphite, CO2-cooled (Magnox) core. Light water or no moderator lowers it below critical.")
+                .defineInRange("naturalUraniumKFresh", d.naturalKFresh, 0.5, 2.0);
+        NATURAL_K_END = b.comment("Infinite multiplication factor of a natural uranium assembly at the end of its life, in a Magnox core.")
+                .defineInRange("naturalUraniumKEnd", d.naturalKEnd, 0.5, 2.0);
+        NATURAL_LIFE = b.comment("Life of a natural uranium assembly in ticks at 100% power, before the reactor type's life multiplier.")
+                .defineInRange("naturalUraniumLifeTicks", d.naturalLifeTicks, 20, Integer.MAX_VALUE);
         REFUEL_EXCESS = b.comment("The reactor asks for fresh fuel when its automatically driven control rods hold less excess reactivity than this, in dollars.")
                 .defineInRange("refuelExcessDollars", d.refuelExcessDollars, 0.0, 100.0);
         FUEL_LIMITED_DELAY = b.comment("Seconds the excess reactivity must stay that low before auto-swap ports replace the most burnt assembly.")
@@ -128,6 +135,9 @@ public final class CnaConfig {
         p.legacyKFresh = LEGACY_K_FRESH.get();
         p.legacyKEnd = Math.min(LEGACY_K_END.get(), p.legacyKFresh);
         p.legacyLifeTicks = LEGACY_LIFE.get();
+        p.naturalKFresh = NATURAL_K_FRESH.get();
+        p.naturalKEnd = Math.min(NATURAL_K_END.get(), p.naturalKFresh);
+        p.naturalLifeTicks = NATURAL_LIFE.get();
         p.fuelReactivityRate = FUEL_RHO_RATE.get();
         p.fuelLimitedDelay = FUEL_LIMITED_DELAY.get();
         p.refuelExcessDollars = REFUEL_EXCESS.get();

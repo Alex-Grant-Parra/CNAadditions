@@ -22,6 +22,15 @@ public final class Params {
     public double legacyKEnd = 1.03;
     /** Life of a legacy assembly in ticks at full power: one full CNA rod (12 Nuclear Fuel). */
     public int legacyLifeTicks = 345_600;
+    /**
+     * Natural uranium in a graphite core with CO2 (Magnox): little excess reactivity, so a core needs many channels to
+     * go critical and stay there as the fuel burns, as real Magnox cores were large.
+     */
+    public double naturalKFresh = 1.08, naturalKEnd = 1.02;
+    /** Life of a natural uranium assembly in ticks at full power. */
+    public int naturalLifeTicks = 345_600;
+    /** Natural uranium's multiplication factor relative to a graphite-CO2 core: in graphite with light water (RBMK), and with no moderator. */
+    public double naturalLightWaterFactor = 0.9, naturalUnmoderatedFactor = 0.33;
     /** Leakage size: k_eff = sum(kInf) / (N + leakageRods). Small cores leak more neutrons and need more rods. */
     public double leakageRods = 0.5;
     /** Fuel rods per second that can enter or leave the core's reactivity balance. */
@@ -115,6 +124,11 @@ public final class Params {
     /** Infinite multiplication factor of legacy fuel with the given share of its life used. */
     public double legacyK(double burnup) {
         return legacyKFresh - (legacyKFresh - legacyKEnd) * Math.clamp(burnup, 0, 1);
+    }
+
+    /** Infinite multiplication factor of natural uranium in a graphite-CO2 core with the given share of its life used. */
+    public double naturalK(double burnup) {
+        return naturalKFresh - (naturalKFresh - naturalKEnd) * Math.clamp(burnup, 0, 1);
     }
 
     /**

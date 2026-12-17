@@ -1,6 +1,7 @@
 package com.cnaadditions.selftest;
 
 import com.cnaadditions.reactor.physics.ControlRod;
+import com.cnaadditions.reactor.physics.FuelKind;
 import com.cnaadditions.reactor.physics.Params;
 import com.cnaadditions.reactor.physics.ReactorCore;
 import com.cnaadditions.reactor.physics.ReactorType;
@@ -35,6 +36,9 @@ final class PhysicsSelfTest {
     // Coolant-cooled types: one lumped rod heat, and the coolant ports' cold and hot tanks (two ports of 8000 mB).
     private ReactorType type = ReactorType.UNCLASSIFIED;
     private double rodHeat, cold, hot, inflow, outflow;
+    /** Fuel in the channels of {@link #channels}, and the core type its multiplication factor is read for. */
+    private FuelKind fuelKind = FuelKind.LEGACY;
+    private ReactorType fuelCore = ReactorType.UNCLASSIFIED;
     private static final double TANKS = 16_000;
 
     private PhysicsSelfTest() {}
@@ -156,6 +160,7 @@ final class PhysicsSelfTest {
                 twoBoron >= p.minShutdownMargin);
 
         fuelCycle(check);
+        naturalUranium(check);
         reactorTypes(check);
     }
 
@@ -308,22 +313,65 @@ final class PhysicsSelfTest {
         p.legacyLifeTicks = Params.defaults().legacyLifeTicks;
     }
 
+    private double life() {
+        return fuelKind.lifeTicks(p);
+    }
+
+    /**
+     * Natural uranium: in a graphite-CO2 (Magnox) core it holds power for hours with staggered refuelling, like legacy
+     * fuel but with a smaller margin, so the core must be larger. With light water or no moderator it never goes
+     * critical, however many channels there are.
+     */
+    private void naturalUranium(BiConsumer<String, Boolean> check) {
+        double rbmk = ReactorCore.fuelReactivity(1000, 1000 * FuelKind.NATURAL_URANIUM.k(p, ReactorType.RBMK, 0), p);
+        double bare = ReactorCore.fuelReactivity(1000, 1000 * FuelKind.NATURAL_URANIUM.k(p, ReactorType.UNCLASSIFIED, 0), p);
+        double magnox = ReactorCore.fuelReactivity(1000, 1000 * FuelKind.NATURAL_URANIUM.k(p, ReactorType.MAGNOX, 0), p);
+        check.accept(String.format("natural uranium, 1000 fresh channels: subcritical with light water (%.3f) or no moderator (%.3f), supercritical in Magnox (%.3f)",
+                rbmk, bare, magnox), rbmk < 0 && bare < 0 && magnox > 0);
+        int smallest = 1;
+        while (ReactorCore.fuelReactivity(smallest, smallest * FuelKind.NATURAL_URANIUM.k(p, ReactorType.MAGNOX, 0), p) <= 0) smallest++;
+        check.accept("... fresh, a Magnox core needs at least " + smallest + " channels to go critical (legacy fuel: 5)", smallest >= 7 && smallest <= 10);
+
+        int life = 72_000;
+        p.naturalLifeTicks = life;
+        fuelKind = FuelKind.NATURAL_URANIUM;
+        fuelCore = ReactorType.MAGNOX;
+        build(24, RodType.BORON_CARBIDE, 2);
+        channels = new double[24];
+        for (int i = 0; i < 24; i++) channels[i] = life * (i + 0.5) / 24;
+        swaps = 0;
+        limitedSwaps = 0;
+        dischargeBurnup = 0;
+        int reached = runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        runFor(120);
+        minPeriod = Double.POSITIVE_INFINITY;
+        double[] range = holdRange(3 * 3600, false);
+        check.accept(String.format("natural uranium Magnox, 24 channels, staggered refuelling: holds 100%% for 3 h (3 fuel lives): %.2f%%..%.2f%%, %d swaps, start-up %d s",
+                range[0] * 100, range[1] * 100, swaps, reached), reached >= 0 && range[0] > 0.98 && range[1] < 1.02 && !core.tripped() && swaps >= 60);
+        check.accept(String.format("... no short period as fresh assemblies enter (shortest %.0f s)", minPeriod), minPeriod > p.tripPeriod);
+
+        channels = null;
+        fuelKind = FuelKind.LEGACY;
+        fuelCore = ReactorType.UNCLASSIFIED;
+        p.naturalLifeTicks = Params.defaults().naturalLifeTicks;
+    }
+
     private void refuel() {
         if (channels == null) return;
         if (--swapIn > 0) return;
         swapIn = (int) Math.round(p.portSwapInterval * TICKS_PER_SECOND);
         int target = -1;
         for (int i = 0; i < channels.length; i++)
-            if (1 - channels[i] / p.legacyLifeTicks >= p.dischargeBurnup && (target < 0 || channels[i] < channels[target])) target = i;
+            if (1 - channels[i] / life() >= p.dischargeBurnup && (target < 0 || channels[i] < channels[target])) target = i;
         boolean limited = false;
         if (target < 0 && core.fuelLimited(p)) {
             for (int i = 0; i < channels.length; i++) if (target < 0 || channels[i] < channels[target]) target = i;
-            limited = target >= 0 && 1 - channels[target] / p.legacyLifeTicks >= 0.05;
+            limited = target >= 0 && 1 - channels[target] / life() >= 0.05;
             if (!limited) target = -1;
         }
         if (target < 0) return;
-        dischargeBurnup += 1 - channels[target] / p.legacyLifeTicks;
-        channels[target] = p.legacyLifeTicks;
+        dischargeBurnup += 1 - channels[target] / life();
+        channels[target] = life();
         swaps++;
         if (limited) limitedSwaps++;
     }
@@ -371,7 +419,7 @@ final class PhysicsSelfTest {
             for (double c : channels) {
                 if (c <= 0) continue;
                 in.fuelledRods++;
-                in.fuelKSum += p.legacyK(1 - c / p.legacyLifeTicks);
+                in.fuelKSum += fuelKind.k(p, fuelCore, 1 - c / life());
             }
         }
         core.step(in, p);

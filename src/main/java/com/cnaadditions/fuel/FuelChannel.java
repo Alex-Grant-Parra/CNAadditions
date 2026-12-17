@@ -29,10 +29,15 @@ public interface FuelChannel {
         return !cnaadditions$assembly().isEmpty();
     }
 
+    /** Burnup of the loaded assembly, 0 to 1; 1 when the channel is empty. */
+    default double cnaadditions$burnup() {
+        return cnaadditions$hasAssembly() ? FuelAssemblyItem.burnup(cnaadditions$assembly(), cnaadditions$remaining()) : 1;
+    }
+
     /** Comparator level: 0 empty, 1 fresh, rising to 15 when spent. */
     default int cnaadditions$comparator() {
         if (!cnaadditions$hasAssembly()) return 0;
-        double burnup = FuelAssemblyItem.burnup(cnaadditions$remaining());
+        double burnup = cnaadditions$burnup();
         return 1 + (int) Math.floor(Math.clamp(burnup, 0, 1) * 14);
     }
 }

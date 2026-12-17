@@ -1,0 +1,20 @@
+{
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "R": {
+      "item": "cnaadditions:uranium_fuel_rod"
+    }
+  },
+  "pattern": [
+    "R",
+    "R",
+    "R",
+    "R"
+  ],
+  "result": {
+    "count": 1,
+    "id": "cnaadditions:natural_uranium_fuel_assembly"
+  }
+}

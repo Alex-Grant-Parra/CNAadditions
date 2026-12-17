@@ -6,6 +6,10 @@ import com.cnaadditions.coolant.CoolantPortBlockEntity;
 import com.cnaadditions.coolant.HeatExchangerBlock;
 import com.cnaadditions.coolant.HeatExchangerBlockEntity;
 import com.cnaadditions.fuel.FuelAssemblyItem;
+import com.cnaadditions.fuel.HintItem;
+import com.cnaadditions.fuel.ProcessFluids;
+import com.cnaadditions.reactor.physics.FuelKind;
+import com.simibubi.create.content.processing.sequenced.SequencedAssemblyItem;
 import com.cnaadditions.reactor.control.ControlRodBlock;
 import com.cnaadditions.reactor.control.ControlRodBlockEntity;
 import com.cnaadditions.reactor.control.GraphiteBlock;
@@ -67,7 +71,21 @@ public final class Registration {
     public static final DeferredHolder<Item, Item> GRAPHITE = ITEMS.register("graphite", () -> new Item(new Item.Properties()));
 
     public static final DeferredHolder<Item, FuelAssemblyItem> LEGACY_FUEL_ASSEMBLY =
-            ITEMS.register("legacy_fuel_assembly", () -> new FuelAssemblyItem(new Item.Properties()));
+            ITEMS.register("legacy_fuel_assembly", () -> new FuelAssemblyItem(FuelKind.LEGACY, new Item.Properties()));
+
+    // Uranium chain: raw thorium -> leach -> uranyl sulfate -> yellowcake -> U3O8 -> UO2 -> pellets -> rods -> assembly.
+    public static final DeferredHolder<Item, Item> LEACHED_THORIUM = item("leached_thorium");
+    public static final DeferredHolder<Item, Item> YELLOWCAKE = item("yellowcake");
+    public static final DeferredHolder<Item, Item> TRIURANIUM_OCTOXIDE = item("triuranium_octoxide");
+    public static final DeferredHolder<Item, Item> URANIUM_DIOXIDE = item("uranium_dioxide");
+    public static final DeferredHolder<Item, Item> GREEN_FUEL_PELLET = item("green_fuel_pellet");
+    public static final DeferredHolder<Item, Item> URANIUM_FUEL_PELLET = item("uranium_fuel_pellet");
+    public static final DeferredHolder<Item, Item> CLADDING_TUBE = item("cladding_tube");
+    public static final DeferredHolder<Item, SequencedAssemblyItem> INCOMPLETE_URANIUM_FUEL_ROD =
+            ITEMS.register("incomplete_uranium_fuel_rod", () -> new SequencedAssemblyItem(new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, Item> URANIUM_FUEL_ROD = item("uranium_fuel_rod");
+    public static final DeferredHolder<Item, FuelAssemblyItem> NATURAL_URANIUM_FUEL_ASSEMBLY =
+            ITEMS.register("natural_uranium_fuel_assembly", () -> new FuelAssemblyItem(FuelKind.NATURAL_URANIUM, new Item.Properties()));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ReactorControllerBlockEntity>> REACTOR_CONTROLLER_BE =
             BLOCK_ENTITIES.register("reactor_controller", () -> BlockEntityType.Builder
@@ -99,10 +117,23 @@ public final class Registration {
                 output.accept(HEAT_EXCHANGER.get());
                 output.accept(GRAPHITE.get());
                 output.accept(LEGACY_FUEL_ASSEMBLY.get());
+                output.accept(LEACHED_THORIUM.get());
+                output.accept(YELLOWCAKE.get());
+                output.accept(TRIURANIUM_OCTOXIDE.get());
+                output.accept(URANIUM_DIOXIDE.get());
+                output.accept(GREEN_FUEL_PELLET.get());
+                output.accept(URANIUM_FUEL_PELLET.get());
+                output.accept(CLADDING_TUBE.get());
+                output.accept(URANIUM_FUEL_ROD.get());
+                output.accept(NATURAL_URANIUM_FUEL_ASSEMBLY.get());
             })
             .build());
 
     private Registration() {}
+
+    private static DeferredHolder<Item, Item> item(String name) {
+        return ITEMS.register(name, () -> new HintItem(new Item.Properties()));
+    }
 
     private static <B extends Block> DeferredBlock<B> block(String name, Function<BlockBehaviour.Properties, B> factory) {
         return block(name, factory, null);
@@ -121,6 +152,7 @@ public final class Registration {
         TABS.register(modBus);
         COMPONENTS.register(modBus);
         CoolantFluids.register(modBus);
+        ProcessFluids.register(modBus);
         modBus.addListener(Registration::registerCapabilities);
     }
 

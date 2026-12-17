@@ -1,0 +1,25 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "tfmg"
+    }
+  ],
+  "type": "create:mixing",
+  "heat_requirement": "heated",
+  "ingredients": [
+    {
+      "item": "cnaadditions:triuranium_octoxide"
+    },
+    {
+      "type": "neoforge:tag",
+      "amount": 100,
+      "tag": "c:hydrogen"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:uranium_dioxide"
+    }
+  ]
+}

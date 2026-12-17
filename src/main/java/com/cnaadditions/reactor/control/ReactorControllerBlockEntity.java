@@ -17,6 +17,7 @@ import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
 import com.simibubi.create.foundation.blockEntity.behaviour.CenteredSideValueBoxTransform;
 import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollValueBehaviour;
 import java.util.ArrayList;
+import javax.annotation.Nullable;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -127,6 +128,12 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
 
     public ReactorCore core() {
         return core;
+    }
+
+    /** What the core was given on the last physics tick (fuel, rods, coolant), or null before the first. */
+    @Nullable
+    public ReactorCore.Inputs lastInputs() {
+        return lastInputs;
     }
 
     public Status status() {
@@ -313,10 +320,10 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         for (ReactorRodBlockEntity rod : fuelRods) {
             sum += rod.heat;
             hottest = Math.max(hottest, rod.heat);
-            int remaining = ((FuelChannel) rod).cnaadditions$remaining();
-            if (remaining > 0) {
+            FuelChannel ch = (FuelChannel) rod;
+            if (ch.cnaadditions$remaining() > 0) {
                 in.fuelledRods++;
-                in.fuelKSum += p.legacyK(FuelAssemblyItem.burnup(remaining));
+                in.fuelKSum += FuelAssemblyItem.kind(ch.cnaadditions$assembly()).k(p, type, ch.cnaadditions$burnup());
             }
         }
         double meltdown = p.rodMeltdownHeat * overheatMultiplier(); // 0 when CNA meltdowns are off: no fuel temperature trip
@@ -588,7 +595,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         for (ReactorRodBlockEntity rod : fuelRods) {
             FuelChannel ch = (FuelChannel) rod;
             if (!ch.cnaadditions$hasAssembly()) continue;
-            total += FuelAssemblyItem.burnup(ch.cnaadditions$remaining());
+            total += ch.cnaadditions$burnup();
             n++;
         }
         return n == 0 ? Double.NaN : total / n;

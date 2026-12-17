@@ -175,7 +175,10 @@ public abstract class ReactorRodBlockEntityMixin extends BlockEntity implements 
     private void cnaadditions$controlledTick(BlockPos pos, Level world, BlockState state, CallbackInfo ci) {
         cnaadditions$syncFuel();
         BlockPos owner = cnaadditions$controller;
-        if (owner == null) return;
+        if (owner == null) {
+            cnaadditions$inertTick(pos, world, state, ci);
+            return;
+        }
         if (world.isClientSide) {
             // Simulate as CNA's client does for plain rods, but at the controller's rate instead of a fuelled rod's;
             // fuel comes from the server.
@@ -193,11 +196,35 @@ public abstract class ReactorRodBlockEntityMixin extends BlockEntity implements 
         }
         if (!(world.getBlockEntity(owner) instanceof ReactorControllerBlockEntity controller) || !controller.controls(pos)) {
             cnaadditions$setController(null); // released: back to CNA's own behaviour from this tick
+            cnaadditions$inertTick(pos, world, state, ci);
             return;
         }
         ci.cancel();
         if (controller.isFrozen()) return;
+        cnaadditions$passiveTick(pos, world, state, controller.rodActive(fuel > 0));
+    }
 
+    /**
+     * A rod with no controller holding fuel that cannot fission there (natural uranium needs a moderated core): CNA's
+     * tick would burn it like its own fuel, so instead the rod only shares heat, as an empty rod does.
+     */
+    @Unique
+    private void cnaadditions$inertTick(BlockPos pos, Level world, BlockState state, CallbackInfo ci) {
+        if (cnaadditions$assembly.isEmpty() || FuelAssemblyItem.kind(cnaadditions$assembly).runsWithoutController()) return;
+        ci.cancel();
+        if (world.isClientSide) {
+            if (++twoSeconds > 40) {
+                transferAroundRodOnly((ReactorRodBlockEntity) (Object) this);
+                twoSeconds = 0;
+            }
+            return;
+        }
+        cnaadditions$passiveTick(pos, world, state, false);
+    }
+
+    /** CNA's rod behaviour apart from fission: overheating and meltdown, heat sharing, radiation and the lit state. */
+    @Unique
+    private void cnaadditions$passiveTick(BlockPos pos, Level world, BlockState state, boolean active) {
         ReactorRodBlockEntity self = (ReactorRodBlockEntity) (Object) this;
         ServerConfig config = CNAConfig.getServer();
         double multiplier = config.overheatingMultiplier.get();
@@ -210,7 +237,6 @@ public abstract class ReactorRodBlockEntityMixin extends BlockEntity implements 
             if (self.isRemoved()) return;
         }
 
-        boolean active = controller.rodActive(fuel > 0);
         if (++twoSeconds > 40) {
             transferAroundRodOnly(self);
             twoSeconds = 0;
@@ -247,7 +273,7 @@ public abstract class ReactorRodBlockEntityMixin extends BlockEntity implements 
         tooltip.add(Component.literal("    ").append(cnaadditions$assembly.getItem().getName(FuelAssemblyItem.withRemaining(cnaadditions$assembly.copy(), remaining)))
                 .withStyle(ChatFormatting.WHITE));
         tooltip.add(Component.literal("    ").append(Component.translatable("cnaadditions.tooltip.assembly.burnup",
-                String.format(Locale.ROOT, "%.1f%%", FuelAssemblyItem.burnup(remaining) * 100))).withStyle(ChatFormatting.GRAY));
+                String.format(Locale.ROOT, "%.1f%%", cnaadditions$burnup() * 100))).withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.literal("    ").append(Component.translatable("cnaadditions.tooltip.assembly.life",
                 FuelAssemblyItem.formatTicks(remaining))).withStyle(ChatFormatting.GRAY));
     }
