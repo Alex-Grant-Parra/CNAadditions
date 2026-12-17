@@ -98,7 +98,7 @@ public class NeutronDetectorBlockEntity extends SmartBlockEntity implements IHav
             }
             case ALARM -> {
                 if (core.tripped()) yield 15;
-                boolean warning = (ReactorCore.ormLow(c.rods(), CnaConfig.params()) && p > 0.01) || core.coolingRatio() < 0.75;
+                boolean warning = c.ormWarning(CnaConfig.params()) || core.coolingRatio() < 0.75;
                 yield warning ? 8 : 0;
             }
         };

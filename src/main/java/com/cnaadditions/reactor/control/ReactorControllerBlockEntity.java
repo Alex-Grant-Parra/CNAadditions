@@ -162,6 +162,20 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         return readout;
     }
 
+    /** True when the goggles and detectors should warn of a low ORM. */
+    public boolean ormWarning(Params p) {
+        return ormWarning(type, ReactorCore.ormLow(lastRods, p), core.power(), core.tripped());
+    }
+
+    /**
+     * The low-ORM warning is given only in RBMK-style cores, where the graphite tips' positive scram combines with the
+     * steam void. Elsewhere graphite-tipped rods are just the cheap, slow option, and a small core would warn all the
+     * time (its fuel's spare reactivity is less than one rod's worth, so the rods sit near fully out).
+     */
+    public static boolean ormWarning(ReactorType type, boolean ormLow, double power, boolean tripped) {
+        return type == ReactorType.RBMK && ormLow && power > 0.01 && !tripped;
+    }
+
     // ------------------------------------------------------------------ tick
 
     @Override
@@ -552,7 +566,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         for (ControlRodBlockEntity r : controlRods) insertion += r.insertion();
         readout.putDouble("Insertion", controlRods.isEmpty() ? 0 : insertion / controlRods.size());
         readout.putDouble("Orm", ReactorCore.orm(lastRods));
-        readout.putBoolean("OrmLow", ReactorCore.ormLow(lastRods, p) && core.power() > 0.01 && !core.tripped());
+        readout.putBoolean("OrmLow", ormWarning(p));
         readout.putDouble("Cooling", core.coolingRatio());
         readout.putDouble("Burnup", meanBurnup());
         readout.putBoolean("FuelLimited", core.fuelLimited(p));

@@ -94,6 +94,11 @@ final class PhysicsSelfTest {
         core.setSteadyState(0.5, 16, 16.5, p);
         runFor(2);
         check.accept("all graphite rods out is flagged as low ORM", ReactorCore.ormLow(rods, p));
+        check.accept("low ORM is warned about only in RBMK-style cores, at power and not tripped",
+                com.cnaadditions.reactor.control.ReactorControllerBlockEntity.ormWarning(com.cnaadditions.reactor.physics.ReactorType.RBMK, true, 0.5, false)
+                        && !com.cnaadditions.reactor.control.ReactorControllerBlockEntity.ormWarning(com.cnaadditions.reactor.physics.ReactorType.UNCLASSIFIED, true, 0.5, false)
+                        && !com.cnaadditions.reactor.control.ReactorControllerBlockEntity.ormWarning(com.cnaadditions.reactor.physics.ReactorType.MAGNOX, true, 0.5, false)
+                        && !com.cnaadditions.reactor.control.ReactorControllerBlockEntity.ormWarning(com.cnaadditions.reactor.physics.ReactorType.RBMK, true, 0.5, true));
         in.scramSignal = true;
         double peak = peakDuring(10);
         check.accept(String.format("RBMK positive scram: SCRAM at zero ORM first raises power, peak %.0f%% from 50%%", peak * 100), peak > 0.75);

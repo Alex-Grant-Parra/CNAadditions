@@ -234,7 +234,7 @@ final class ReactorScenes {
         scene.idle(100);
         scene.overlay().showText(100)
                 .colored(PonderPalette.RED)
-                .text("Their graphite tip adds reactivity as a withdrawn rod starts to go in. Keep enough of them partly in: the goggles show this as ORM")
+                .text("Their graphite tip adds reactivity as a withdrawn rod starts to go in. Keep enough of them partly in (ORM): RBMK-style cores warn when it is low")
                 .pointAt(util.vector().topOf(CENTRE_ROD))
                 .placeNearTarget();
         scene.idle(110);
