@@ -1,0 +1,36 @@
+package com.cnaadditions.enrichment;
+
+import com.cnaadditions.fuel.ProcessFluids;
+import java.util.Locale;
+import net.minecraft.world.level.material.Fluid;
+
+/**
+ * Enrichment grades. Uranium leaves the centrifuges only as one of these, each with its own UF6 fluid and its own
+ * items further down the chain; inside a column the assay is continuous.
+ */
+public enum UraniumGrade {
+    /** Tails: whatever is left below natural assay. */
+    DEPLETED(0.003),
+    NATURAL(Cascade.NATURAL),
+    /** Low-enriched uranium for RBMK-style cores. */
+    LEU_2(0.02);
+
+    /** U-235 fraction (for depleted, a typical tails assay). */
+    public final double assay;
+
+    UraniumGrade(double assay) {
+        this.assay = assay;
+    }
+
+    public Fluid hexafluoride() {
+        return switch (this) {
+            case DEPLETED -> ProcessFluids.DEPLETED_UF6.get();
+            case NATURAL -> ProcessFluids.UF6.get();
+            case LEU_2 -> ProcessFluids.LEU2_UF6.get();
+        };
+    }
+
+    public String key() {
+        return "cnaadditions.grade." + name().toLowerCase(Locale.ROOT);
+    }
+}

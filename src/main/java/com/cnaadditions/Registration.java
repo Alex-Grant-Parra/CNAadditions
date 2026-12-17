@@ -5,7 +5,13 @@ import com.cnaadditions.coolant.CoolantPortBlock;
 import com.cnaadditions.coolant.CoolantPortBlockEntity;
 import com.cnaadditions.coolant.HeatExchangerBlock;
 import com.cnaadditions.coolant.HeatExchangerBlockEntity;
+import com.cnaadditions.enrichment.ElectrolysisCellBlock;
+import com.cnaadditions.enrichment.ElectrolysisCellBlockEntity;
+import com.cnaadditions.enrichment.GasCentrifugeBlock;
+import com.cnaadditions.enrichment.GasCentrifugeBlockEntity;
 import com.cnaadditions.fuel.FuelAssemblyItem;
+import com.simibubi.create.api.stress.BlockStressValues;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import com.cnaadditions.fuel.HintItem;
 import com.cnaadditions.fuel.ProcessFluids;
 import com.cnaadditions.reactor.physics.FuelKind;
@@ -68,6 +74,12 @@ public final class Registration {
     public static final DeferredBlock<CoolantPortBlock> COOLANT_PORT = block("coolant_port", CoolantPortBlock::new);
     public static final DeferredBlock<HeatExchangerBlock> HEAT_EXCHANGER = block("heat_exchanger", HeatExchangerBlock::new);
 
+    public static final DeferredBlock<ElectrolysisCellBlock> ELECTROLYSIS_CELL = block("electrolysis_cell", ElectrolysisCellBlock::new);
+    public static final DeferredBlock<GasCentrifugeBlock> GAS_CENTRIFUGE = block("gas_centrifuge", GasCentrifugeBlock::new,
+            metal().noOcclusion());
+    public static final DeferredBlock<Block> DEPLETED_URANIUM_BLOCK = block("depleted_uranium_block", Block::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).strength(10f, 1200f).requiresCorrectToolForDrops().sound(SoundType.NETHERITE_BLOCK));
+
     public static final DeferredHolder<Item, Item> GRAPHITE = ITEMS.register("graphite", () -> new Item(new Item.Properties()));
 
     public static final DeferredHolder<Item, FuelAssemblyItem> LEGACY_FUEL_ASSEMBLY =
@@ -87,6 +99,18 @@ public final class Registration {
     public static final DeferredHolder<Item, FuelAssemblyItem> NATURAL_URANIUM_FUEL_ASSEMBLY =
             ITEMS.register("natural_uranium_fuel_assembly", () -> new FuelAssemblyItem(FuelKind.NATURAL_URANIUM, new Item.Properties()));
 
+    // Conversion and enrichment: UO2 -> UF4 -> UF6 -> centrifuges -> LEU UF6 -> LEU UO2 -> pellets -> rods -> assembly.
+    public static final DeferredHolder<Item, Item> URANIUM_TETRAFLUORIDE = item("uranium_tetrafluoride");
+    public static final DeferredHolder<Item, Item> DEPLETED_URANIUM_OXIDE = item("depleted_uranium_oxide");
+    public static final DeferredHolder<Item, Item> LEU2_URANIUM_DIOXIDE = item("leu2_uranium_dioxide");
+    public static final DeferredHolder<Item, Item> LEU2_GREEN_FUEL_PELLET = item("leu2_green_fuel_pellet");
+    public static final DeferredHolder<Item, Item> LEU2_FUEL_PELLET = item("leu2_fuel_pellet");
+    public static final DeferredHolder<Item, SequencedAssemblyItem> INCOMPLETE_LEU2_FUEL_ROD =
+            ITEMS.register("incomplete_leu2_fuel_rod", () -> new SequencedAssemblyItem(new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, Item> LEU2_FUEL_ROD = item("leu2_fuel_rod");
+    public static final DeferredHolder<Item, FuelAssemblyItem> LEU2_FUEL_ASSEMBLY =
+            ITEMS.register("leu2_fuel_assembly", () -> new FuelAssemblyItem(FuelKind.LEU_2, new Item.Properties()));
+
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ReactorControllerBlockEntity>> REACTOR_CONTROLLER_BE =
             BLOCK_ENTITIES.register("reactor_controller", () -> BlockEntityType.Builder
                     .of((pos, state) -> new ReactorControllerBlockEntity(Registration.REACTOR_CONTROLLER_BE.get(), pos, state), REACTOR_CONTROLLER.get()).build(null));
@@ -103,6 +127,13 @@ public final class Registration {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<HeatExchangerBlockEntity>> HEAT_EXCHANGER_BE =
             BLOCK_ENTITIES.register("heat_exchanger", () -> BlockEntityType.Builder
                     .of((pos, state) -> new HeatExchangerBlockEntity(Registration.HEAT_EXCHANGER_BE.get(), pos, state), HEAT_EXCHANGER.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ElectrolysisCellBlockEntity>> ELECTROLYSIS_CELL_BE =
+            BLOCK_ENTITIES.register("electrolysis_cell", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new ElectrolysisCellBlockEntity(Registration.ELECTROLYSIS_CELL_BE.get(), pos, state), ELECTROLYSIS_CELL.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<GasCentrifugeBlockEntity>> GAS_CENTRIFUGE_BE =
+            BLOCK_ENTITIES.register("gas_centrifuge", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new GasCentrifugeBlockEntity(Registration.GAS_CENTRIFUGE_BE.get(), pos, state), GAS_CENTRIFUGE.get()).build(null));
 
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB = TABS.register("main", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.cnaadditions"))
@@ -126,6 +157,16 @@ public final class Registration {
                 output.accept(CLADDING_TUBE.get());
                 output.accept(URANIUM_FUEL_ROD.get());
                 output.accept(NATURAL_URANIUM_FUEL_ASSEMBLY.get());
+                output.accept(ELECTROLYSIS_CELL.get());
+                output.accept(GAS_CENTRIFUGE.get());
+                output.accept(URANIUM_TETRAFLUORIDE.get());
+                output.accept(LEU2_URANIUM_DIOXIDE.get());
+                output.accept(LEU2_GREEN_FUEL_PELLET.get());
+                output.accept(LEU2_FUEL_PELLET.get());
+                output.accept(LEU2_FUEL_ROD.get());
+                output.accept(LEU2_FUEL_ASSEMBLY.get());
+                output.accept(DEPLETED_URANIUM_OXIDE.get());
+                output.accept(DEPLETED_URANIUM_BLOCK.get());
             })
             .build());
 
@@ -154,10 +195,15 @@ public final class Registration {
         CoolantFluids.register(modBus);
         ProcessFluids.register(modBus);
         modBus.addListener(Registration::registerCapabilities);
+        modBus.addListener(FMLCommonSetupEvent.class, e -> e.enqueueWork(() ->
+                BlockStressValues.IMPACTS.register(GAS_CENTRIFUGE.get(), () -> CnaConfig.params().centrifugeStress)));
     }
 
     private static void registerCapabilities(RegisterCapabilitiesEvent event) {
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, COOLANT_PORT_BE.get(), (be, side) -> be.fluidHandler());
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, HEAT_EXCHANGER_BE.get(), (be, side) -> be.fluidHandler());
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, ELECTROLYSIS_CELL_BE.get(), (be, side) -> be.fluidHandler(side));
+        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, ELECTROLYSIS_CELL_BE.get(), (be, side) -> be.energy());
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, GAS_CENTRIFUGE_BE.get(), (be, side) -> be.fluidHandler());
     }
 }

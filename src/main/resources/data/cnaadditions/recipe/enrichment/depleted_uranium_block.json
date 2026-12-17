@@ -1,0 +1,37 @@
+{
+  "type": "create:compacting",
+  "ingredients": [
+    {
+      "item": "cnaadditions:depleted_uranium_oxide"
+    },
+    {
+      "item": "cnaadditions:depleted_uranium_oxide"
+    },
+    {
+      "item": "cnaadditions:depleted_uranium_oxide"
+    },
+    {
+      "item": "cnaadditions:depleted_uranium_oxide"
+    },
+    {
+      "item": "cnaadditions:depleted_uranium_oxide"
+    },
+    {
+      "item": "cnaadditions:depleted_uranium_oxide"
+    },
+    {
+      "item": "cnaadditions:depleted_uranium_oxide"
+    },
+    {
+      "item": "cnaadditions:depleted_uranium_oxide"
+    },
+    {
+      "item": "cnaadditions:depleted_uranium_oxide"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:depleted_uranium_block"
+    }
+  ]
+}

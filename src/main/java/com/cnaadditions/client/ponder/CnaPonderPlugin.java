@@ -40,6 +40,10 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .addStoryBoard("coolant_loop", ReactorScenes::coolantLoop, TAG);
         h.forComponents(Registration.HEAT_EXCHANGER.get(), Registration.COOLANT_PORT.get())
                 .addStoryBoard("heat_exchanger", ReactorScenes::heatExchanger, TAG);
+        h.forComponents(Registration.ELECTROLYSIS_CELL.get())
+                .addStoryBoard("electrolysis_cell", ReactorScenes::electrolysisCell, TAG);
+        h.forComponents(Registration.GAS_CENTRIFUGE.get())
+                .addStoryBoard("gas_centrifuge", ReactorScenes::gasCentrifuge, TAG);
     }
 
     @Override
@@ -59,7 +63,9 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .add(Registration.LEGACY_FUEL_ASSEMBLY.get())
                 .add(Registration.GRAPHITE_BLOCK.get())
                 .add(Registration.COOLANT_PORT.get())
-                .add(Registration.HEAT_EXCHANGER.get());
+                .add(Registration.HEAT_EXCHANGER.get())
+                .add(Registration.ELECTROLYSIS_CELL.get())
+                .add(Registration.GAS_CENTRIFUGE.get());
         helper.addToTag(TAG).add(FUEL_ACCEPTOR);
     }
 

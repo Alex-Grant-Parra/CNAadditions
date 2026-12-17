@@ -1,0 +1,20 @@
+{
+  "type": "create:mixing",
+  "heat_requirement": "heated",
+  "ingredients": [
+    {
+      "item": "cnaadditions:uranium_tetrafluoride"
+    },
+    {
+      "type": "neoforge:single",
+      "amount": 50,
+      "fluid": "cnaadditions:fluorine"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:uranium_hexafluoride",
+      "amount": 250
+    }
+  ]
+}

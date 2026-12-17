@@ -152,7 +152,12 @@ public final class ReactorCore {
      * {@code -minShutdownMargin}, because then it could never shut it down.
      */
     public static double shutdownReactivity(int fuelledRods, List<ControlRod> rods, Params p) {
-        double rho = fuelReactivity(fuelledRods, fuelledRods * p.legacyKFresh, p);
+        return shutdownReactivity(fuelledRods, p.legacyKFresh, rods, p);
+    }
+
+    /** As above, for a core whose most reactive fresh fuel has the given infinite multiplication factor. */
+    public static double shutdownReactivity(int fuelledRods, double kFresh, List<ControlRod> rods, Params p) {
+        double rho = fuelReactivity(fuelledRods, fuelledRods * kFresh, p);
         for (ControlRod r : rods) rho -= r.worth;
         return rho;
     }

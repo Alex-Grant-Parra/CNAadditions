@@ -31,10 +31,18 @@ public final class PonderLayouts {
         PLATES.put("graphite_core", 9);
         PLATES.put("heat_exchanger", 5);
         PLATES.put("coolant_loop", 9);
+        PLATES.put("electrolysis_cell", 5);
+        PLATES.put("gas_centrifuge", 5);
     }
 
-    /** Height of every schematic (plate plus room above it). */
-    public static final int HEIGHT = 4;
+    /** Height of a scene's schematic (plate plus room above it): 4 unless a scene needs more. */
+    public static int height(String scene) {
+        return switch (scene) {
+            case "electrolysis_cell" -> 5;
+            case "gas_centrifuge" -> 11;
+            default -> 4;
+        };
+    }
 
     // reactor_controller: fuel columns at x 1, 3, 5 (z 2..4), control rods at x 2, 4, vents at z 1, controller west of the middle.
     public static final int[] CONTROLLER_FUEL_X = {1, 3, 5}, CONTROLLER_ROD_X = {2, 4};
@@ -60,6 +68,20 @@ public final class PonderLayouts {
     public static final BlockPos STEAM_PUMP = new BlockPos(5, 1, 2), WATER_PUMP = new BlockPos(3, 1, 4);
     public static final BlockPos[] STEAM_LINE = {new BlockPos(5, 1, 3), STEAM_PUMP, new BlockPos(5, 1, 1), new BlockPos(4, 1, 1), new BlockPos(3, 1, 1)};
     public static final BlockPos[] WATER_LINE = {new BlockPos(2, 1, 2), new BlockPos(2, 1, 3), new BlockPos(2, 1, 4), WATER_PUMP, new BlockPos(4, 1, 4)};
+
+    // electrolysis_cell: the cell raised on a pipe; HF from the north, hydrogen up, fluorine down and west, a CNA connector west.
+    public static final BlockPos CELL = new BlockPos(2, 2, 2), CELL_CONNECTOR = new BlockPos(1, 2, 2);
+    public static final BlockPos[] HF_LINE = {new BlockPos(2, 2, 1), new BlockPos(2, 2, 0)};
+    public static final BlockPos[] H2_LINE = {new BlockPos(2, 3, 2), new BlockPos(2, 4, 2)};
+    public static final BlockPos[] F2_LINE = {new BlockPos(2, 1, 2), new BlockPos(1, 1, 2), new BlockPos(0, 1, 2)};
+
+    // gas_centrifuge: a creative motor (2, 1, 2) under an 8-block column (y 2..9); feed into stage 4 (y 5) from the west,
+    // product out of the top block west, tails out of the bottom block west.
+    public static final int COLUMN_BOTTOM = 2, COLUMN_TOP = 9, FEED_Y = 5;
+    public static final BlockPos CENTRIFUGE_MOTOR = new BlockPos(2, 1, 2);
+    public static final BlockPos[] FEED_LINE = {new BlockPos(1, FEED_Y, 2), new BlockPos(0, FEED_Y, 2)};
+    public static final BlockPos[] PRODUCT_LINE = {new BlockPos(1, COLUMN_TOP, 2), new BlockPos(0, COLUMN_TOP, 2)};
+    public static final BlockPos[] TAILS_LINE = {new BlockPos(1, COLUMN_BOTTOM, 2), new BlockPos(0, COLUMN_BOTTOM, 2)};
 
     private PonderLayouts() {}
 
@@ -136,6 +158,18 @@ public final class PonderLayouts {
                 set.accept(WATER_PUMP, block("create", "mechanical_pump").setValue(BlockStateProperties.FACING, Direction.EAST));
                 set.accept(new BlockPos(1, 1, 1), cna("heat_pipe"));
                 set.accept(new BlockPos(0, 1, 1), cna("heat_pipe"));
+            }
+            case "electrolysis_cell" -> {
+                set.accept(CELL, Registration.ELECTROLYSIS_CELL.get().defaultBlockState());
+                for (BlockPos[] line : new BlockPos[][] {HF_LINE, H2_LINE, F2_LINE})
+                    for (BlockPos p : line) set.accept(p, block("create", "fluid_pipe"));
+                set.accept(CELL_CONNECTOR, cna("electrical_connector").setValue(BlockStateProperties.FACING, Direction.WEST));
+            }
+            case "gas_centrifuge" -> {
+                set.accept(CENTRIFUGE_MOTOR, block("create", "creative_motor").setValue(BlockStateProperties.FACING, Direction.UP));
+                for (int y = COLUMN_BOTTOM; y <= COLUMN_TOP; y++) set.accept(new BlockPos(2, y, 2), Registration.GAS_CENTRIFUGE.get().defaultBlockState());
+                for (BlockPos[] line : new BlockPos[][] {FEED_LINE, PRODUCT_LINE, TAILS_LINE})
+                    for (BlockPos p : line) set.accept(p, block("create", "fluid_pipe"));
             }
             default -> throw new IllegalArgumentException(scene);
         }

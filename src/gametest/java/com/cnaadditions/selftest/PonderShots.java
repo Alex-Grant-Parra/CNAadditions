@@ -35,7 +35,7 @@ public final class PonderShots {
     private static void start() {
         SUBJECTS.addAll(List.of(Registration.REACTOR_CONTROLLER.get(), Registration.BORON_CARBIDE_CONTROL_ROD.get(),
                 Registration.NEUTRON_DETECTOR.get(), Registration.LEGACY_FUEL_ASSEMBLY.get(), Registration.GRAPHITE_BLOCK.get(),
-                Registration.HEAT_EXCHANGER.get()));
+                Registration.HEAT_EXCHANGER.get(), Registration.ELECTROLYSIS_CELL.get(), Registration.GAS_CENTRIFUGE.get()));
         running = true;
         subject = -1;
         next();

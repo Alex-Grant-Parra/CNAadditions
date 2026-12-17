@@ -247,8 +247,14 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
                 if (fuelRods.get(i).getBlockPos().distManhattan(controlRods.get(j).getBlockPos()) == 1) adjacent.add(j);
             fuelNeighbours[i] = adjacent.stream().mapToInt(Integer::intValue).toArray();
         }
-        // Judged with every channel fuelled, so refuelling can never take the core beyond the rods' reach.
-        shutdownMargin = -ReactorCore.shutdownReactivity(fuelRods.size(), allIn, p);
+        // Judged with every channel holding fresh fuel of the most reactive kind loaded (at least CNA's legacy fuel),
+        // so refuelling can never take the core beyond the rods' reach.
+        double worstK = p.legacyKFresh;
+        for (ReactorRodBlockEntity rod : fuelRods) {
+            FuelChannel ch = (FuelChannel) rod;
+            if (ch.cnaadditions$hasAssembly()) worstK = Math.max(worstK, FuelAssemblyItem.kind(ch.cnaadditions$assembly()).kFresh(p, type));
+        }
+        shutdownMargin = -ReactorCore.shutdownReactivity(fuelRods.size(), worstK, allIn, p);
         Status typeProblem = classify(s, p);
 
         Status before = status;

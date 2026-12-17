@@ -14,13 +14,20 @@ public enum FuelKind {
      * water absorbs too many neutrons for it to go critical. It runs only in a graphite core with a coolant that
      * absorbs few neutrons (CO2: Magnox), as real natural-uranium reactors did.
      */
-    NATURAL_URANIUM;
+    NATURAL_URANIUM,
+    /**
+     * Low-enriched uranium, 2% U-235: the RBMK's fuel. Enough U-235 to go critical with light water in a graphite
+     * core; CO2 absorbs even less, so it runs hotter still in a Magnox core. Fast neutrons still cannot sustain it, so
+     * it needs a moderator. More U-235 to burn makes it last longer than natural uranium.
+     */
+    LEU_2;
 
     /** Life of a fresh assembly in ticks at 100% power, before the reactor type's life multiplier. */
     public int lifeTicks(Params p) {
         return switch (this) {
             case LEGACY -> p.legacyLifeTicks;
             case NATURAL_URANIUM -> p.naturalLifeTicks;
+            case LEU_2 -> p.leu2LifeTicks;
         };
     }
 
@@ -33,7 +40,17 @@ public enum FuelKind {
                 case RBMK -> p.naturalLightWaterFactor;
                 case UNCLASSIFIED -> p.naturalUnmoderatedFactor;
             };
+            case LEU_2 -> p.leu2K(burnup) * switch (type) {
+                case RBMK -> 1.0;
+                case MAGNOX -> p.leu2MagnoxFactor;
+                case UNCLASSIFIED -> p.leu2UnmoderatedFactor;
+            };
         };
+    }
+
+    /** The largest multiplication factor this fuel can have in a core of the given type: fresh. */
+    public double kFresh(Params p, ReactorType type) {
+        return k(p, type, 0);
     }
 
     /** True when the fuel fissions in a CNA reactor rod with no Reactor Controller, as CNA's own fuel does. */

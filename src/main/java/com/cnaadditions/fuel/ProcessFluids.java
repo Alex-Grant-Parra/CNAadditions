@@ -1,6 +1,8 @@
 package com.cnaadditions.fuel;
 
 import com.cnaadditions.CnaAdditions;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.bus.api.IEventBus;
@@ -16,25 +18,58 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
  * <ul>
  *   <li>Uranyl sulfate solution: the uranium leached out of raw thorium by sulfuric acid, as uranium is recovered from
  *   monazite when its thorium is processed.</li>
+ *   <li>Hydrogen fluoride and fluorine: HF from bone meal and sulfuric acid (as fluorine is won from phosphate rock),
+ *   F2 from HF in the Electrolysis Cell.</li>
+ *   <li>Uranium hexafluoride, one fluid per enrichment grade: natural feed, LEU product and depleted tails.</li>
  * </ul>
  */
 public final class ProcessFluids {
     private static final DeferredRegister<FluidType> TYPES = DeferredRegister.create(NeoForgeRegistries.Keys.FLUID_TYPES, CnaAdditions.MOD_ID);
     private static final DeferredRegister<Fluid> FLUIDS = DeferredRegister.create(Registries.FLUID, CnaAdditions.MOD_ID);
+    /** Every fluid here with its tint, for the client. */
+    public static final List<Entry> ALL = new ArrayList<>();
 
-    public static final DeferredHolder<FluidType, FluidType> URANYL_SULFATE_TYPE = TYPES.register("uranyl_sulfate_solution",
-            () -> new FluidType(FluidType.Properties.create().descriptionId("fluid." + CnaAdditions.MOD_ID + ".uranyl_sulfate_solution")
-                    .density(1100).viscosity(1200).temperature(300).canSwim(false).canDrown(false)));
+    public static final Entry URANYL_SULFATE = liquid("uranyl_sulfate_solution", 1100, 300, 0xFFD6C83A);
+    public static final Entry HYDROGEN_FLUORIDE = liquid("hydrogen_fluoride", 1000, 290, 0xFFD8E8EC);
+    public static final Entry FLUORINE = gas("fluorine", 300, 0xFFE2E07A);
+    public static final Entry UF6 = gas("uranium_hexafluoride", 340, 0xFFE8E4D0);
+    public static final Entry LEU2_UF6 = gas("leu2_uranium_hexafluoride", 340, 0xFFD0E6C8);
+    public static final Entry DEPLETED_UF6 = gas("depleted_uranium_hexafluoride", 340, 0xFFA8A8A0);
 
-    public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> URANYL_SULFATE =
-            FLUIDS.register("uranyl_sulfate_solution", () -> new BaseFlowingFluid.Source(uranylProps()));
-    public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_URANYL_SULFATE =
-            FLUIDS.register("flowing_uranyl_sulfate_solution", () -> new BaseFlowingFluid.Flowing(uranylProps()));
+    /** A registered fluid: its type and its source and flowing forms. */
+    public static final class Entry {
+        public final DeferredHolder<FluidType, FluidType> type;
+        public final DeferredHolder<Fluid, BaseFlowingFluid.Source> source;
+        public final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> flowing;
+        public final int tint;
+
+        private Entry(String name, FluidType.Properties props, int tint) {
+            this.tint = tint;
+            type = TYPES.register(name, () -> new FluidType(props.descriptionId("fluid." + CnaAdditions.MOD_ID + "." + name)));
+            source = FLUIDS.register(name, () -> new BaseFlowingFluid.Source(props()));
+            flowing = FLUIDS.register("flowing_" + name, () -> new BaseFlowingFluid.Flowing(props()));
+            ALL.add(this);
+        }
+
+        private BaseFlowingFluid.Properties props() {
+            return new BaseFlowingFluid.Properties(type, source, flowing);
+        }
+
+        public Fluid get() {
+            return source.get();
+        }
+    }
 
     private ProcessFluids() {}
 
-    private static BaseFlowingFluid.Properties uranylProps() {
-        return new BaseFlowingFluid.Properties(URANYL_SULFATE_TYPE, URANYL_SULFATE, FLOWING_URANYL_SULFATE);
+    private static Entry liquid(String name, int density, int kelvin, int tint) {
+        return new Entry(name, FluidType.Properties.create().density(density).viscosity(1200).temperature(kelvin)
+                .canSwim(false).canDrown(false), tint);
+    }
+
+    private static Entry gas(String name, int kelvin, int tint) {
+        return new Entry(name, FluidType.Properties.create().density(-100).viscosity(200).temperature(kelvin)
+                .canSwim(false).canDrown(false).canPushEntity(false), tint);
     }
 
     public static void register(IEventBus modBus) {

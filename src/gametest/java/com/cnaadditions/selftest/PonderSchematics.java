@@ -125,7 +125,7 @@ final class PonderSchematics {
             for (int cx = -1; cx <= 1; cx++)
                 for (int cz = -1; cz <= 1; cz++)
                     level.setChunkForced((o.getX() >> 4) + cx, (o.getZ() >> 4) + cz, true);
-            for (BlockPos p : BlockPos.betweenClosed(o.offset(-1, 0, -1), o.offset(size, PonderLayouts.HEIGHT, size)))
+            for (BlockPos p : BlockPos.betweenClosed(o.offset(-1, 0, -1), o.offset(size, PonderLayouts.height(scene), size)))
                 level.setBlock(p, Blocks.AIR.defaultBlockState(), 3);
             List<BlockPos> placed = new ArrayList<>();
             PonderLayouts.build(scene, (pos, state) -> {
@@ -139,7 +139,7 @@ final class PonderSchematics {
                 if (shaped != s) level.setBlock(p, shaped, 2);
             }
             StructureTemplate template = new StructureTemplate();
-            template.fillFromWorld(level, o, new Vec3i(size, PonderLayouts.HEIGHT, size), false, null);
+            template.fillFromWorld(level, o, new Vec3i(size, PonderLayouts.height(scene), size), false, null);
             CompoundTag tag = template.save(new CompoundTag());
             if (dir == null) {
                 check.accept("ponder schematic " + scene + " built (not saved: no -Dcnaadditions.ponderdir)", true);
@@ -174,6 +174,15 @@ final class PonderSchematics {
             port.fluidHandler().fill(new FluidStack(Fluids.WATER, LOOP_WATER), FluidAction.EXECUTE);
         power(level, loop.offset(PonderLayouts.STEAM_PUMP), Direction.Axis.Z, Direction.SOUTH);
         power(level, loop.offset(PonderLayouts.WATER_PUMP), Direction.Axis.X, Direction.EAST);
+        // The centrifuge column: full speed, natural UF6 into the feed stage the scene points at.
+        BlockPos col = origins.get("gas_centrifuge");
+        if (level.getBlockEntity(col.offset(PonderLayouts.CENTRIFUGE_MOTOR)) instanceof com.simibubi.create.foundation.blockEntity.SmartBlockEntity motor) {
+            var speed = motor.getBehaviour(com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollValueBehaviour.TYPE);
+            if (speed != null) speed.setValue(256);
+        }
+        var feed = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.FluidHandler.BLOCK,
+                col.offset(2, PonderLayouts.FEED_Y, 2), Direction.WEST);
+        if (feed != null) feed.fill(new FluidStack(com.cnaadditions.fuel.ProcessFluids.UF6.get(), 1000), FluidAction.EXECUTE);
     }
 
     /** A cogwheel on top of the pump, turned by a creative motor beside it on the pump's axis. */
@@ -190,6 +199,12 @@ final class PonderSchematics {
     }
 
     private static void verify(ServerLevel level, BiConsumer<String, Boolean> check) {
+        BlockPos col = origins.get("gas_centrifuge");
+        if (level.getBlockEntity(col.offset(2, PonderLayouts.COLUMN_BOTTOM, 2)) instanceof com.cnaadditions.enrichment.GasCentrifugeBlockEntity c)
+            check.accept(String.format("ponder centrifuge layout makes LEU as the scene says (%s, product %.2f%%, %.1f mB)",
+                    c.status(), c.productAssay() * 100, c.productAmount()),
+                    c.status() == com.cnaadditions.enrichment.GasCentrifugeBlockEntity.Status.RUNNING && c.productAssay() >= 0.02 && c.productAmount() > 0);
+        else check.accept("ponder centrifuge layout has its column", false);
         if (level.getBlockEntity(origins.get("reactor_controller").offset(PonderLayouts.CONTROLLER)) instanceof ReactorControllerBlockEntity c)
             check.accept(String.format("ponder controller layout: the controller runs it (%s, shutdown margin %.3f, power %.4f)",
                     c.status(), c.shutdownMargin(), c.core().power()), c.status().operating && !c.core().tripped());

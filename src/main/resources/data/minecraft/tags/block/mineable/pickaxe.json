@@ -6,6 +6,9 @@
     "cnaadditions:neutron_detector",
     "cnaadditions:graphite_block",
     "cnaadditions:coolant_port",
-    "cnaadditions:heat_exchanger"
+    "cnaadditions:heat_exchanger",
+    "cnaadditions:electrolysis_cell",
+    "cnaadditions:gas_centrifuge",
+    "cnaadditions:depleted_uranium_block"
   ]
 }

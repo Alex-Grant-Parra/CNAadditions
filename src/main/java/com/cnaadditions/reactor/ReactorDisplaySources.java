@@ -1,6 +1,7 @@
 package com.cnaadditions.reactor;
 
 import com.cnaadditions.CnaAdditions;
+import com.cnaadditions.enrichment.CentrifugeDisplaySource;
 import com.simibubi.create.api.behaviour.display.DisplaySource;
 import com.simibubi.create.api.registry.CreateRegistries;
 import com.cnaadditions.Registration;
@@ -26,6 +27,7 @@ public final class ReactorDisplaySources {
     public static final DeferredHolder<DisplaySource, ReactorMapDisplaySource> MAP = SOURCES.register("reactor_map", ReactorMapDisplaySource::new);
     public static final DeferredHolder<DisplaySource, ReactorStatusDisplaySource> STATUS = SOURCES.register("reactor_status", ReactorStatusDisplaySource::new);
     public static final DeferredHolder<DisplaySource, ReactorControlDisplaySource> CONTROL = SOURCES.register("reactor_control", ReactorControlDisplaySource::new);
+    public static final DeferredHolder<DisplaySource, CentrifugeDisplaySource> CENTRIFUGE = SOURCES.register("centrifuge", CentrifugeDisplaySource::new);
 
     private ReactorDisplaySources() {}
 
@@ -50,5 +52,6 @@ public final class ReactorDisplaySources {
             DisplaySource.BY_BLOCK.add(block, STATUS.get());
             DisplaySource.BY_BLOCK.add(block, CONTROL.get());
         }
+        DisplaySource.BY_BLOCK.add(Registration.GAS_CENTRIFUGE.get(), CENTRIFUGE.get());
     }
 }

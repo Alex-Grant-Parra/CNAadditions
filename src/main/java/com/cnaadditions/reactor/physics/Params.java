@@ -31,6 +31,12 @@ public final class Params {
     public int naturalLifeTicks = 345_600;
     /** Natural uranium's multiplication factor relative to a graphite-CO2 core: in graphite with light water (RBMK), and with no moderator. */
     public double naturalLightWaterFactor = 0.9, naturalUnmoderatedFactor = 0.33;
+    /** LEU 2% in a graphite core with light water (RBMK), fresh and at the end of its life. */
+    public double leu2KFresh = 1.12, leu2KEnd = 1.03;
+    /** Life of an LEU 2% assembly in ticks at full power: more U-235 to burn than natural uranium. */
+    public int leu2LifeTicks = 518_400;
+    /** LEU 2%'s multiplication factor relative to an RBMK core: with CO2 (Magnox), and with no moderator. */
+    public double leu2MagnoxFactor = 1.035, leu2UnmoderatedFactor = 0.5;
     /** Leakage size: k_eff = sum(kInf) / (N + leakageRods). Small cores leak more neutrons and need more rods. */
     public double leakageRods = 0.5;
     /** Fuel rods per second that can enter or leave the core's reactivity balance. */
@@ -117,6 +123,23 @@ public final class Params {
     /** Seconds all conditions must stay safe before an automatic restart. */
     public double restartDelay = 30;
 
+    // --- Enrichment (Gas Centrifuge columns).
+    /** Below this speed a centrifuge separates nothing; at {@link #centrifugeFullRpm} it reaches its full separation factor. */
+    public double centrifugeMinRpm = 64, centrifugeFullRpm = 256;
+    /** Stage separation factor at full speed. */
+    public double centrifugeAlpha = 1.3;
+    /** Feed a whole column takes at full speed, mB of UF6 per tick. */
+    public double centrifugeFeedRate = 0.5;
+    /** Stress per block per RPM. */
+    public double centrifugeStress = 8;
+    /** No column enriches past this U-235 fraction: the upper limit of low-enriched uranium. */
+    public double maxAssay = 0.20;
+
+    /** Share of full separation a centrifuge reaches at this speed, 0 to 1. */
+    public double centrifugeSpeedShare(float rpm) {
+        return Math.clamp((Math.abs(rpm) - centrifugeMinRpm) / (centrifugeFullRpm - centrifugeMinRpm), 0, 1);
+    }
+
     public static Params defaults() {
         return new Params();
     }
@@ -124,6 +147,11 @@ public final class Params {
     /** Infinite multiplication factor of legacy fuel with the given share of its life used. */
     public double legacyK(double burnup) {
         return legacyKFresh - (legacyKFresh - legacyKEnd) * Math.clamp(burnup, 0, 1);
+    }
+
+    /** Infinite multiplication factor of LEU 2% in a graphite-light water core with the given share of its life used. */
+    public double leu2K(double burnup) {
+        return leu2KFresh - (leu2KFresh - leu2KEnd) * Math.clamp(burnup, 0, 1);
     }
 
     /** Infinite multiplication factor of natural uranium in a graphite-CO2 core with the given share of its life used. */

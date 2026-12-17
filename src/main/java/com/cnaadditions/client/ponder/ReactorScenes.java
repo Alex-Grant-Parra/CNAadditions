@@ -415,7 +415,7 @@ final class ReactorScenes {
                 .placeNearTarget();
         scene.idle(110);
         scene.overlay().showText(100)
-                .text("With TFMG carbon dioxide it runs Magnox-style: less heat, but the fuel lasts longer and the core is very stable")
+                .text("With TFMG carbon dioxide it runs Magnox-style: less heat, longer-lasting fuel, very stable, and it can burn natural uranium")
                 .pointAt(util.vector().topOf(COOLANT_PORT))
                 .placeNearTarget();
         scene.idle(110);
@@ -571,6 +571,141 @@ final class ReactorScenes {
                 .pointAt(util.vector().topOf(LOOP_PORT))
                 .placeNearTarget()
                 .attachKeyFrame();
+        scene.idle(110);
+        scene.markAsFinished();
+    }
+
+    // ------------------------------------------------------------------ Electrolysis cell
+
+    static void electrolysisCell(SceneBuilder scene, SceneBuildingUtil util) {
+        scene.title("electrolysis_cell", "Making fluorine");
+        scene.configureBasePlate(0, 0, PLATES.get("electrolysis_cell"));
+        scene.showBasePlate();
+        scene.idle(10);
+        scene.world().showSection(util.select().position(CELL).add(util.select().position(F2_LINE[0])), Direction.DOWN);
+        scene.idle(15);
+        scene.overlay().showText(80)
+                .text("The Electrolysis Cell splits hydrogen fluoride into fluorine and hydrogen")
+                .pointAt(util.vector().topOf(CELL))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.world().showSection(line(util, HF_LINE), Direction.SOUTH);
+        scene.idle(15);
+        scene.overlay().showText(80)
+                .text("Pipe hydrogen fluoride into any side. A heated mixer makes it from bone meal and sulfuric acid")
+                .pointAt(util.vector().topOf(HF_LINE[0]))
+                .placeNearTarget();
+        scene.idle(90);
+
+        scene.world().showSection(util.select().position(CELL_CONNECTOR), Direction.EAST);
+        scene.idle(15);
+        scene.overlay().showText(90)
+                .text("It runs on electricity: wire a Create: New Age electrical connector on the cell to a generator, or feed it Forge Energy")
+                .pointAt(util.vector().centerOf(CELL_CONNECTOR))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(100);
+
+        scene.world().showSection(line(util, H2_LINE), Direction.DOWN);
+        scene.idle(15);
+        scene.overlay().showText(80)
+                .text("Hydrogen, lighter than air, leaves through the top. If nothing takes it, the cell flares it")
+                .pointAt(util.vector().topOf(H2_LINE[1]))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.world().showSection(util.select().fromTo(0, 1, 2, 1, 1, 2), Direction.EAST);
+        scene.idle(15);
+        scene.overlay().showText(80)
+                .text("Fluorine, heavier, leaves through the bottom. When nothing takes it, the cell stops")
+                .pointAt(util.vector().topOf(F2_LINE[2]))
+                .placeNearTarget();
+        scene.idle(90);
+        scene.overlay().showText(90)
+                .colored(PonderPalette.GREEN)
+                .text("Fluorine turns UF₄ into uranium hexafluoride gas, ready for the Gas Centrifuges")
+                .pointAt(util.vector().topOf(CELL))
+                .placeNearTarget();
+        scene.idle(100);
+        scene.markAsFinished();
+    }
+
+    // ------------------------------------------------------------------ Gas centrifuge column
+
+    static void gasCentrifuge(SceneBuilder scene, SceneBuildingUtil util) {
+        scene.title("gas_centrifuge", "Enriching uranium");
+        scene.configureBasePlate(0, 0, PLATES.get("gas_centrifuge"));
+        scene.scaleSceneView(0.5f);
+        scene.setSceneOffsetY(-4);
+        scene.showBasePlate();
+        scene.idle(10);
+        scene.world().showSection(util.select().position(CENTRIFUGE_MOTOR), Direction.DOWN);
+        scene.idle(10);
+        for (int y = COLUMN_BOTTOM; y <= COLUMN_TOP; y++) {
+            scene.world().showSection(util.select().position(2, y, 2), Direction.DOWN);
+            scene.idle(4);
+        }
+        BlockPos top = new BlockPos(2, COLUMN_TOP, 2), bottom = new BlockPos(2, COLUMN_BOTTOM, 2), feed = new BlockPos(2, FEED_Y, 2);
+        scene.idle(10);
+        scene.overlay().showText(80)
+                .text("Stack Gas Centrifuges into a column. One shaft runs through the whole stack")
+                .pointAt(util.vector().blockSurface(new BlockPos(2, 6, 2), Direction.WEST))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+        scene.overlay().showText(90)
+                .text("The column needs at least 64 RPM to separate anything, works best at 256 RPM, and takes a lot of stress")
+                .pointAt(util.vector().blockSurface(CENTRIFUGE_MOTOR, Direction.WEST))
+                .placeNearTarget();
+        scene.idle(100);
+
+        scene.world().showSection(line(util, FEED_LINE), Direction.EAST);
+        scene.idle(15);
+        scene.overlay().showText(80)
+                .text("Pipe natural UF₆ into one block: that block is the feed stage")
+                .pointAt(util.vector().blockSurface(feed, Direction.WEST))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+        scene.overlay().showOutline(PonderPalette.GREEN, "enrich", util.select().fromTo(2, FEED_Y + 1, 2, 2, COLUMN_TOP, 2), 90);
+        scene.overlay().showOutline(PonderPalette.BLUE, "strip", util.select().fromTo(2, COLUMN_BOTTOM, 2, 2, FEED_Y - 1, 2), 90);
+        scene.overlay().showText(90)
+                .text("Each block sends slightly enriched gas up and slightly depleted gas down, with no pipes between them")
+                .pointAt(util.vector().blockSurface(new BlockPos(2, FEED_Y + 1, 2), Direction.WEST))
+                .placeNearTarget();
+        scene.idle(100);
+
+        scene.world().showSection(line(util, PRODUCT_LINE), Direction.EAST);
+        scene.idle(15);
+        scene.overlay().showText(90)
+                .colored(PonderPalette.GREEN)
+                .text("With about 4 blocks above the feed, the top block gives LEU (2 percent) UF₆. Goggles show how many more a short column needs")
+                .pointAt(util.vector().blockSurface(top, Direction.WEST))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(100);
+
+        scene.world().showSection(line(util, TAILS_LINE), Direction.EAST);
+        scene.idle(15);
+        scene.overlay().showText(90)
+                .colored(PonderPalette.BLUE)
+                .text("Blocks below the feed take more U-235 out of the tails. The bottom block gives depleted UF₆")
+                .pointAt(util.vector().blockSurface(bottom, Direction.WEST))
+                .placeNearTarget();
+        scene.idle(100);
+        scene.overlay().showText(80)
+                .text("One column only handles so much. For more fuel, build more columns side by side")
+                .pointAt(util.vector().blockSurface(feed, Direction.WEST))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+        scene.overlay().showText(100)
+                .text("A heated mixer turns LEU UF₆ and water back into oxide for fuel pellets. Depleted UF₆ ends up as Depleted Uranium Blocks")
+                .pointAt(util.vector().blockSurface(top, Direction.WEST))
+                .placeNearTarget();
         scene.idle(110);
         scene.markAsFinished();
     }

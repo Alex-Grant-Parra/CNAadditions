@@ -133,16 +133,20 @@ final class TypesSelfTest {
                 FuelChannel ch = (FuelChannel) rod(level, magnox.fuel.getFirst());
                 ch.cnaadditions$unload();
                 ch.cnaadditions$load(new ItemStack(Registration.NATURAL_URANIUM_FUEL_ASSEMBLY.get()));
+                FuelChannel leu = (FuelChannel) rod(level, magnox.fuel.get(1));
+                leu.cnaadditions$unload();
+                leu.cnaadditions$load(new ItemStack(Registration.LEU2_FUEL_ASSEMBLY.get()));
             }
             case 180 -> {
                 Params p = CnaConfig.params();
                 ReactorControllerBlockEntity c = controller(level, magnox);
                 double legacy = 0;
-                for (BlockPos pos : magnox.fuel.subList(1, magnox.fuel.size()))
+                for (BlockPos pos : magnox.fuel.subList(2, magnox.fuel.size()))
                     legacy += p.legacyK(((FuelChannel) rod(level, pos)).cnaadditions$burnup());
                 double got = c.lastInputs() == null ? -1 : c.lastInputs().fuelKSum - legacy;
-                check.accept(String.format("Magnox controller counts a fresh natural uranium assembly at its graphite-CO2 k: %.4f (expected %.2f)",
-                        got, p.naturalKFresh), Math.abs(got - p.naturalKFresh) < 1e-3);
+                double expected = p.naturalKFresh + p.leu2KFresh * p.leu2MagnoxFactor;
+                check.accept(String.format("Magnox controller counts fresh natural uranium and LEU 2%% assemblies at their graphite-CO2 k: %.4f (expected %.4f)",
+                        got, expected), Math.abs(got - expected) < 1e-3);
             }
             case 250 -> {
                 ReactorControllerBlockEntity c = controller(level, rbmk);
