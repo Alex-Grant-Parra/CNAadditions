@@ -2,9 +2,14 @@ package com.cnaadditions.client.ponder;
 
 import com.cnaadditions.Registration;
 import com.cnaadditions.reactor.control.ReactorControllerBlock;
+import com.simibubi.create.content.kinetics.base.DirectionalAxisKineticBlock;
+import com.simibubi.create.content.kinetics.crafter.MechanicalCrafterBlock;
+import com.simibubi.create.content.processing.basin.BasinBlock;
+import com.simibubi.create.content.processing.burner.BlazeBurnerBlock;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import net.createmod.catnip.math.Pointing;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -34,6 +39,12 @@ public final class PonderLayouts {
         PLATES.put("electrolysis_cell", 5);
         PLATES.put("gas_centrifuge", 5);
         PLATES.put("spent_fuel_rack", 5);
+        PLATES.put("uranium_ore", 7);
+        PLATES.put("fuel_making", 9);
+        PLATES.put("choosing_fuel", 9);
+        PLATES.put("thorium_blanket", 9);
+        PLATES.put("reprocessing", 9);
+        PLATES.put("waste", 7);
     }
 
     /** Height of a scene's schematic (plate plus room above it): 4 unless a scene needs more. */
@@ -41,6 +52,7 @@ public final class PonderLayouts {
         return switch (scene) {
             case "electrolysis_cell" -> 5;
             case "gas_centrifuge" -> 11;
+            case "uranium_ore", "fuel_making", "reprocessing", "waste" -> 6;
             default -> 4;
         };
     }
@@ -86,6 +98,29 @@ public final class PonderLayouts {
 
     // spent_fuel_rack: a glass pool two blocks deep (x, z 0..4) with the rack on its floor in the middle.
     public static final BlockPos RACK = new BlockPos(2, 1, 2);
+
+    /*
+     * Processing lines: Create machines in a row along x, flowing west, their motors behind (south). A mixer's basin
+     * pours its finished products into a basin one block lower on its west side and keeps unused ingredients. A pump on
+     * a mixer's own basin would take the ingredients too, so pumps draw only from the lower, empty basins.
+     */
+    // uranium_ore: leaching (x 6) pours into a collecting basin (x 5); a pump to the yellowcake mixer (x 3); the hydrogen mixer (x 1).
+    public static final BlockPos LEACH = new BlockPos(6, 2, 3), ORE_COLLECTOR = new BlockPos(5, 1, 3), ORE_PUMP = new BlockPos(4, 1, 3);
+    public static final BlockPos PRECIPITATE = new BlockPos(3, 1, 3), REDUCE = new BlockPos(1, 2, 3);
+    // fuel_making: press (x 7), fan blowing through lava (x 5), deployer (x 3), a column of four crafters (x 1) over a depot.
+    public static final BlockPos PRESS_DEPOT = new BlockPos(7, 1, 4), FAN_DEPOT = new BlockPos(5, 1, 4), DEPLOYER_DEPOT = new BlockPos(3, 1, 4);
+    public static final BlockPos CRAFTER_DEPOT = new BlockPos(1, 1, 4), CRAFTER_COG = new BlockPos(0, 2, 4);
+    // choosing_fuel: a plain reactor (x 1) beside a graphite core (x 4..8) with its controller and coolant port.
+    public static final BlockPos PLAIN_ROD = new BlockPos(1, 1, 4), FUEL_CONTROLLER = new BlockPos(3, 1, 4), FUEL_PORT = new BlockPos(5, 1, 2);
+    // thorium_blanket: a 17-channel graphite core (x 1..7, z 2..6); one channel holds the blanket, with a port and hopper on top.
+    public static final BlockPos BLANKET = new BlockPos(5, 1, 3), BLANKET_CONTROLLER = new BlockPos(0, 1, 3), BLANKET_COOLANT = new BlockPos(0, 1, 5);
+    // reprocessing: saw (x 7) and its output depot; dissolver (x 5), separator (x 4) and collecting basin (x 3) step down; waste pumped to a tank.
+    public static final BlockPos SAW = new BlockPos(7, 1, 4), SAW_DEPOT = new BlockPos(6, 1, 4);
+    public static final BlockPos DISSOLVER = new BlockPos(5, 3, 4), SEPARATOR = new BlockPos(4, 2, 4), COLLECTOR = new BlockPos(3, 1, 4);
+    public static final BlockPos WASTE_PUMP = new BlockPos(2, 1, 4), WASTE_TANK = new BlockPos(0, 1, 4);
+    // waste: the glass mixer (x 4) pours into the basin of a press (x 3); the three storage blocks (x 0).
+    public static final BlockPos GLASS = new BlockPos(4, 2, 3), COMPACTOR = new BlockPos(3, 1, 3);
+    public static final BlockPos VITRIFIED = new BlockPos(0, 1, 1), SCRAP = new BlockPos(0, 1, 3), DEPLETED = new BlockPos(0, 1, 5);
 
     private PonderLayouts() {}
 
@@ -185,8 +220,115 @@ public final class PonderLayouts {
                             }
                 set.accept(RACK, Registration.SPENT_FUEL_RACK.get().defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true));
             }
+            case "uranium_ore" -> {
+                mixing(set, LEACH, true, true);
+                set.accept(ORE_COLLECTOR, block("create", "basin"));
+                pump(set, ORE_PUMP);
+                mixing(set, PRECIPITATE, false, false);
+                mixing(set, REDUCE, true, false);
+                for (BlockPos basin : new BlockPos[] {LEACH, REDUCE}) pipes(set, basin.north(), basin.north(2));
+            }
+            case "fuel_making" -> {
+                for (BlockPos depot : new BlockPos[] {PRESS_DEPOT, FAN_DEPOT, DEPLOYER_DEPOT, CRAFTER_DEPOT}) set.accept(depot, block("create", "depot"));
+                set.accept(PRESS_DEPOT.above(2), block("create", "mechanical_press").setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH));
+                motor(set, PRESS_DEPOT.above(2).south(), Direction.NORTH);
+                BlockPos lava = FAN_DEPOT.south();
+                set.accept(lava.west(), Blocks.GLASS.defaultBlockState());
+                set.accept(lava.east(), Blocks.GLASS.defaultBlockState());
+                set.accept(lava.south(), block("create", "encased_fan").setValue(BlockStateProperties.FACING, Direction.NORTH));
+                motor(set, lava.south(2), Direction.NORTH);
+                set.accept(lava, Blocks.LAVA.defaultBlockState());
+                set.accept(DEPLOYER_DEPOT.above(2), block("create", "deployer").setValue(BlockStateProperties.FACING, Direction.DOWN)
+                        .setValue(DirectionalAxisKineticBlock.AXIS_ALONG_FIRST_COORDINATE, false));
+                motor(set, DEPLOYER_DEPOT.above(2).south(), Direction.NORTH);
+                for (int y = 1; y <= 4; y++)
+                    set.accept(CRAFTER_DEPOT.above(y), block("create", "mechanical_crafter").setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH)
+                            .setValue(MechanicalCrafterBlock.POINTING, Pointing.DOWN));
+                cog(set, CRAFTER_COG, Direction.Axis.Z);
+                motor(set, CRAFTER_COG.south(), Direction.NORTH);
+            }
+            case "choosing_fuel" -> {
+                for (int z = 3; z <= 5; z++) set.accept(new BlockPos(1, 1, z), rod(Direction.Axis.Z));
+                set.accept(new BlockPos(1, 1, 2), cna("reactor_heat_vent").setValue(BlockStateProperties.FACING, Direction.NORTH));
+                graphite(set, 4, 8, 3, 5);
+                set.accept(FUEL_CONTROLLER, controller(Direction.WEST));
+                set.accept(FUEL_PORT, Registration.COOLANT_PORT.get().defaultBlockState());
+                pipes(set, FUEL_PORT.north(), FUEL_PORT.above(), FUEL_PORT.above(2));
+            }
+            case "thorium_blanket" -> {
+                graphite(set, 1, 7, 2, 6);
+                set.accept(BLANKET_CONTROLLER, controller(Direction.WEST));
+                set.accept(BLANKET_COOLANT, Registration.COOLANT_PORT.get().defaultBlockState());
+                pipes(set, BLANKET_COOLANT.above(), BLANKET_COOLANT.south());
+                set.accept(BLANKET.above(), cna("reactor_fuel_acceptor").setValue(BlockStateProperties.FACING, Direction.UP));
+                set.accept(BLANKET.above(2), Blocks.HOPPER.defaultBlockState().setValue(BlockStateProperties.FACING_HOPPER, Direction.DOWN));
+            }
+            case "reprocessing" -> {
+                set.accept(SAW, block("create", "mechanical_saw").setValue(BlockStateProperties.FACING, Direction.UP)
+                        .setValue(DirectionalAxisKineticBlock.AXIS_ALONG_FIRST_COORDINATE, false));
+                set.accept(SAW_DEPOT, block("create", "depot"));
+                motor(set, SAW.south(), Direction.NORTH);
+                mixing(set, DISSOLVER, true, true);
+                mixing(set, SEPARATOR, false, true);
+                set.accept(COLLECTOR, block("create", "basin"));
+                pump(set, WASTE_PUMP);
+                pipes(set, WASTE_PUMP.west());
+                set.accept(WASTE_TANK, block("create", "fluid_tank"));
+                pipes(set, DISSOLVER.north(), DISSOLVER.north(2));
+            }
+            case "waste" -> {
+                mixing(set, GLASS, true, true);
+                pipes(set, GLASS.north(), GLASS.north(2));
+                set.accept(COMPACTOR, block("create", "basin"));
+                set.accept(COMPACTOR.above(2), block("create", "mechanical_press").setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH));
+                motor(set, COMPACTOR.above(2).south(), Direction.NORTH);
+                set.accept(VITRIFIED, Registration.VITRIFIED_WASTE_BLOCK.get().defaultBlockState());
+                set.accept(SCRAP, Registration.CLADDING_SCRAP_BLOCK.get().defaultBlockState());
+                set.accept(DEPLETED, Registration.DEPLETED_URANIUM_BLOCK.get().defaultBlockState());
+            }
             default -> throw new IllegalArgumentException(scene);
         }
+    }
+
+    /** A checker of fuel rods and graphite; in the row at z 4, control rods take the graphite's place. */
+    private static void graphite(BiConsumer<BlockPos, BlockState> set, int x0, int x1, int z0, int z1) {
+        for (int x = x0; x <= x1; x++)
+            for (int z = z0; z <= z1; z++)
+                set.accept(new BlockPos(x, 1, z), (x + z) % 2 == 0 ? rod(Direction.Axis.Y)
+                        : z == 4 ? Registration.BORON_CARBIDE_CONTROL_ROD.get().defaultBlockState() : Registration.GRAPHITE_BLOCK.get().defaultBlockState());
+    }
+
+    /**
+     * A basin with a mixer over it, on a lit blaze burner when heated, with casings filling any gap below. The mixer's
+     * motor and cogwheel stand behind it. When it pours, the basin's spout points west.
+     */
+    private static void mixing(BiConsumer<BlockPos, BlockState> set, BlockPos basin, boolean heated, boolean pours) {
+        for (int y = 1; y < basin.getY(); y++)
+            set.accept(basin.atY(y), heated && y == basin.getY() - 1
+                    ? block("create", "blaze_burner").setValue(BlazeBurnerBlock.HEAT_LEVEL, BlazeBurnerBlock.HeatLevel.KINDLED) : block("create", "andesite_casing"));
+        set.accept(basin, block("create", "basin").setValue(BasinBlock.FACING, pours ? Direction.WEST : Direction.DOWN));
+        set.accept(basin.above(2), block("create", "mechanical_mixer"));
+        cog(set, basin.above(2).south(), Direction.Axis.Y);
+        motor(set, basin.above().south(), Direction.UP);
+    }
+
+    /** A pump sending fluid west, turned by a cogwheel and motor behind it. */
+    private static void pump(BiConsumer<BlockPos, BlockState> set, BlockPos pos) {
+        set.accept(pos, block("create", "mechanical_pump").setValue(BlockStateProperties.FACING, Direction.WEST));
+        cog(set, pos.south(), Direction.Axis.X);
+        motor(set, pos.south().east(), Direction.WEST);
+    }
+
+    private static void cog(BiConsumer<BlockPos, BlockState> set, BlockPos pos, Direction.Axis axis) {
+        set.accept(pos, block("create", "cogwheel").setValue(BlockStateProperties.AXIS, axis));
+    }
+
+    private static void motor(BiConsumer<BlockPos, BlockState> set, BlockPos pos, Direction facing) {
+        set.accept(pos, block("create", "creative_motor").setValue(BlockStateProperties.FACING, facing));
+    }
+
+    private static void pipes(BiConsumer<BlockPos, BlockState> set, BlockPos... line) {
+        for (BlockPos p : line) set.accept(p, block("create", "fluid_pipe"));
     }
 
     private static BlockState rod(Direction.Axis axis) {

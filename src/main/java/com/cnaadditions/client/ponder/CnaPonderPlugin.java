@@ -16,6 +16,8 @@ import net.minecraft.world.level.ItemLike;
  */
 public final class CnaPonderPlugin implements PonderPlugin {
     public static final ResourceLocation TAG = id("reactor_control");
+    public static final ResourceLocation FUEL_CYCLE = id("fuel_cycle");
+    private static final ResourceLocation THORIUM = ResourceLocation.fromNamespaceAndPath("create_new_age", "thorium");
     private static final ResourceLocation FUEL_ACCEPTOR = ResourceLocation.fromNamespaceAndPath("create_new_age", "reactor_fuel_acceptor");
 
     @Override
@@ -46,6 +48,42 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .addStoryBoard("gas_centrifuge", ReactorScenes::gasCentrifuge, TAG);
         h.forComponents(Registration.SPENT_FUEL_RACK.get())
                 .addStoryBoard("spent_fuel_rack", ReactorScenes::spentFuelRack, TAG);
+        fuelCycle(h);
+        helper.forComponents(THORIUM).addStoryBoard("uranium_ore", FuelCycleScenes::uraniumOre, FUEL_CYCLE);
+    }
+
+    /** The fuel cycle, from ore to waste. An item with several scenes shows them in this order. */
+    private static void fuelCycle(PonderSceneRegistrationHelper<ItemLike> h) {
+        h.forComponents(Registration.LEACHED_THORIUM.get(), Registration.YELLOWCAKE.get(), Registration.TRIURANIUM_OCTOXIDE.get(), Registration.URANIUM_DIOXIDE.get())
+                .addStoryBoard("uranium_ore", FuelCycleScenes::uraniumOre, FUEL_CYCLE);
+        h.forComponents(Registration.URANIUM_TETRAFLUORIDE.get())
+                .addStoryBoard("electrolysis_cell", ReactorScenes::electrolysisCell, TAG);
+        h.forComponents(Registration.URANIUM_TETRAFLUORIDE.get(), Registration.LEU2_URANIUM_DIOXIDE.get())
+                .addStoryBoard("gas_centrifuge", ReactorScenes::gasCentrifuge, TAG);
+        h.forComponents(Registration.THORIUM_BLANKET_ASSEMBLY.get(), Registration.THORIUM_BLANKET_ROD.get())
+                .addStoryBoard("thorium_blanket", FuelCycleScenes::thoriumBlanket, FUEL_CYCLE);
+        h.forComponents(Registration.LEGACY_FUEL_ASSEMBLY.get(), Registration.NATURAL_URANIUM_FUEL_ASSEMBLY.get(), Registration.LEU2_FUEL_ASSEMBLY.get(),
+                        Registration.THORIUM_FUEL_ASSEMBLY.get(), Registration.THORIUM_BLANKET_ASSEMBLY.get())
+                .addStoryBoard("choosing_fuel", FuelCycleScenes::choosingFuel, FUEL_CYCLE);
+        h.forComponents(Registration.NATURAL_URANIUM_FUEL_ASSEMBLY.get(), Registration.LEU2_FUEL_ASSEMBLY.get(), Registration.THORIUM_FUEL_ASSEMBLY.get(),
+                        Registration.THORIUM_BLANKET_ASSEMBLY.get())
+                .addStoryBoard("refuelling", ReactorScenes::refuelling, TAG);
+        h.forComponents(Registration.COOLED_LEGACY_FUEL_ASSEMBLY.get(), Registration.COOLED_NATURAL_URANIUM_FUEL_ASSEMBLY.get(),
+                        Registration.COOLED_LEU2_FUEL_ASSEMBLY.get(), Registration.COOLED_THORIUM_FUEL_ASSEMBLY.get(), Registration.COOLED_THORIUM_BLANKET_ASSEMBLY.get(),
+                        Registration.CHOPPED_NATURAL_URANIUM_FUEL.get(), Registration.CHOPPED_LEU2_FUEL.get(), Registration.CHOPPED_THORIUM_FUEL.get(),
+                        Registration.CHOPPED_IRRADIATED_THORIUM.get(), Registration.CLADDING_HULL.get(), Registration.URANIUM_233_OXIDE.get(),
+                        Registration.SPENT_FUEL_RACK.get())
+                .addStoryBoard("reprocessing", FuelCycleScenes::reprocessing, FUEL_CYCLE);
+        h.forComponents(Registration.CLADDING_HULL.get(), Registration.VITRIFIED_WASTE.get(), Registration.VITRIFIED_WASTE_BLOCK.get(),
+                        Registration.CLADDING_SCRAP_BLOCK.get(), Registration.DEPLETED_URANIUM_OXIDE.get(), Registration.DEPLETED_URANIUM_BLOCK.get())
+                .addStoryBoard("waste", FuelCycleScenes::waste, FUEL_CYCLE);
+        h.forComponents(Registration.GREEN_FUEL_PELLET.get(), Registration.URANIUM_FUEL_PELLET.get(), Registration.CLADDING_TUBE.get(), Registration.URANIUM_FUEL_ROD.get(),
+                        Registration.LEU2_GREEN_FUEL_PELLET.get(), Registration.LEU2_FUEL_PELLET.get(), Registration.LEU2_FUEL_ROD.get(),
+                        Registration.THORIUM_FUEL_POWDER.get(), Registration.THORIUM_GREEN_FUEL_PELLET.get(), Registration.THORIUM_FUEL_PELLET.get(),
+                        Registration.THORIUM_FUEL_ROD.get(), Registration.THORIUM_BLANKET_ROD.get(), Registration.URANIUM_DIOXIDE.get(),
+                        Registration.LEU2_URANIUM_DIOXIDE.get(), Registration.URANIUM_233_OXIDE.get(), Registration.NATURAL_URANIUM_FUEL_ASSEMBLY.get(),
+                        Registration.LEU2_FUEL_ASSEMBLY.get(), Registration.THORIUM_FUEL_ASSEMBLY.get())
+                .addStoryBoard("fuel_making", FuelCycleScenes::fuelMaking, FUEL_CYCLE);
     }
 
     @Override
@@ -70,6 +108,24 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .add(Registration.GAS_CENTRIFUGE.get())
                 .add(Registration.SPENT_FUEL_RACK.get());
         helper.addToTag(TAG).add(FUEL_ACCEPTOR);
+        helper.registerTag(FUEL_CYCLE)
+                .addToIndex()
+                .item(Registration.LEU2_FUEL_ASSEMBLY.get(), true, false)
+                .title("Nuclear Fuel Cycle")
+                .description("Making reactor fuel, breeding U-233, recycling spent fuel and storing the waste")
+                .register();
+        h.addToTag(FUEL_CYCLE)
+                .add(Registration.YELLOWCAKE.get())
+                .add(Registration.URANIUM_FUEL_PELLET.get())
+                .add(Registration.LEGACY_FUEL_ASSEMBLY.get())
+                .add(Registration.NATURAL_URANIUM_FUEL_ASSEMBLY.get())
+                .add(Registration.LEU2_FUEL_ASSEMBLY.get())
+                .add(Registration.THORIUM_FUEL_ASSEMBLY.get())
+                .add(Registration.THORIUM_BLANKET_ASSEMBLY.get())
+                .add(Registration.SPENT_FUEL_RACK.get())
+                .add(Registration.COOLED_LEU2_FUEL_ASSEMBLY.get())
+                .add(Registration.URANIUM_233_OXIDE.get())
+                .add(Registration.VITRIFIED_WASTE_BLOCK.get());
     }
 
     private static ResourceLocation id(String path) {

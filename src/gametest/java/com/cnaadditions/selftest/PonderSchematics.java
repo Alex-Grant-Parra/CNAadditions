@@ -53,6 +53,7 @@ final class PonderSchematics {
             boil(level);
             drainExchanger(level);
         }
+        if (tick >= FuelLineSelfTest.START) FuelLineSelfTest.tick(level, tick, origins, check);
         switch (tick) {
             case 30 -> build(level, origin, check);
             case 60 -> fullPower(level, check);
@@ -166,6 +167,20 @@ final class PonderSchematics {
         }
         if (level.getBlockEntity(origins.get("graphite_core").offset(PonderLayouts.COOLANT_PORT)) instanceof CoolantPortBlockEntity port)
             port.fluidHandler().fill(new FluidStack(Fluids.WATER, 8000), FluidAction.EXECUTE);
+        // The fuel cycle's cores: natural uranium and CO2, with a thorium blanket in the channel its scene points at.
+        var co2 = BuiltInRegistries.FLUID.get(ResourceLocation.fromNamespaceAndPath("tfmg", "carbon_dioxide"));
+        for (String scene : List.of("choosing_fuel", "thorium_blanket")) {
+            BlockPos o = origins.get(scene);
+            int size = PonderLayouts.PLATES.get(scene);
+            for (BlockPos p : BlockPos.betweenClosed(o, o.offset(size, 1, size))) {
+                boolean blanket = scene.equals("thorium_blanket") && p.equals(o.offset(PonderLayouts.BLANKET));
+                if (level.getBlockEntity(p) instanceof com.cnaadditions.fuel.FuelChannel rod)
+                    rod.cnaadditions$load(new net.minecraft.world.item.ItemStack(blanket ? com.cnaadditions.Registration.THORIUM_BLANKET_ASSEMBLY.get()
+                            : com.cnaadditions.Registration.NATURAL_URANIUM_FUEL_ASSEMBLY.get()));
+            }
+            BlockPos port = o.offset(scene.equals("choosing_fuel") ? PonderLayouts.FUEL_PORT : PonderLayouts.BLANKET_COOLANT);
+            if (level.getBlockEntity(port) instanceof CoolantPortBlockEntity be) be.fluidHandler().fill(new FluidStack(co2, 8000), FluidAction.EXECUTE);
+        }
         // The coolant loop: fuel, water, and a creative motor turning each pump through a cogwheel above it.
         BlockPos loop = origins.get("coolant_loop");
         for (BlockPos p : BlockPos.betweenClosed(loop, loop.offset(9, 1, 9)))

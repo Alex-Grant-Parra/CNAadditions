@@ -70,7 +70,7 @@ public final class SelfTest {
         if (origin != null) EnrichmentSelfTest.tick(level, tick, origin.offset(20, 0, 260), SelfTest::check);
         if (origin != null) ExchangerFeedSelfTest.tick(level, tick, origin.offset(60, 0, 260), SelfTest::check);
         if (origin != null) SpentFuelSelfTest.tick(level, tick, origin.offset(0, 0, 290), SelfTest::check);
-        if (tick == 400) finish(server);
+        if (tick == 600) finish(server);
     }
 
     // Channel rows, one per scenario, spaced along z.

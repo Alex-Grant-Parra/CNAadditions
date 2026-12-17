@@ -61,7 +61,9 @@ public final class PonderShots {
         SUBJECTS.addAll(List.of(Registration.REACTOR_CONTROLLER.get(), Registration.BORON_CARBIDE_CONTROL_ROD.get(),
                 Registration.NEUTRON_DETECTOR.get(), Registration.LEGACY_FUEL_ASSEMBLY.get(), Registration.GRAPHITE_BLOCK.get(),
                 Registration.HEAT_EXCHANGER.get(), Registration.ELECTROLYSIS_CELL.get(), Registration.GAS_CENTRIFUGE.get(),
-                Registration.SPENT_FUEL_RACK.get()));
+                Registration.SPENT_FUEL_RACK.get(), Registration.YELLOWCAKE.get(), Registration.CLADDING_TUBE.get(),
+                Registration.NATURAL_URANIUM_FUEL_ASSEMBLY.get(), Registration.THORIUM_BLANKET_ASSEMBLY.get(),
+                Registration.COOLED_LEU2_FUEL_ASSEMBLY.get(), Registration.VITRIFIED_WASTE.get()));
         running = true;
         subject = -1;
         next();
