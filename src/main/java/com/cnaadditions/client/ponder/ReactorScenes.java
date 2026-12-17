@@ -1,0 +1,493 @@
+package com.cnaadditions.client.ponder;
+
+import static com.cnaadditions.client.ponder.PonderLayouts.*;
+
+import com.cnaadditions.Registration;
+import net.createmod.catnip.math.Pointing;
+import net.createmod.ponder.api.PonderPalette;
+import net.createmod.ponder.api.scene.SceneBuilder;
+import net.createmod.ponder.api.scene.SceneBuildingUtil;
+import net.createmod.ponder.api.scene.Selection;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.Vec3;
+
+/** The Ponder scenes. Positions come from {@link PonderLayouts}, which also builds the schematics. */
+final class ReactorScenes {
+    private ReactorScenes() {}
+
+    // ------------------------------------------------------------------ Reactor Controller
+
+    static void controller(SceneBuilder scene, SceneBuildingUtil util) {
+        scene.title("reactor_controller", "Running a reactor with the Reactor Controller");
+        scene.configureBasePlate(0, 0, PLATES.get("reactor_controller"));
+        scene.showBasePlate();
+        scene.idle(10);
+
+        Selection fuel = util.select().fromTo(CONTROLLER_FUEL_X[0], 1, 2, CONTROLLER_FUEL_X[0], 1, 4);
+        for (int i = 1; i < CONTROLLER_FUEL_X.length; i++) fuel = fuel.add(util.select().fromTo(CONTROLLER_FUEL_X[i], 1, 2, CONTROLLER_FUEL_X[i], 1, 4));
+        Selection vents = util.select().fromTo(1, 1, 1, 5, 1, 1);
+        Selection rods = util.select().fromTo(2, 1, 2, 2, 1, 4).add(util.select().fromTo(4, 1, 2, 4, 1, 4));
+        Selection reactor = fuel.copy().add(vents).add(rods);
+
+        scene.world().showSection(fuel, Direction.DOWN);
+        scene.idle(15);
+        scene.overlay().showText(70)
+                .text("Create: New Age reactor rods are the fuel channels. Each holds one fuel assembly")
+                .pointAt(util.vector().topOf(3, 1, 3))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(80);
+
+        scene.world().showSection(vents, Direction.DOWN);
+        scene.idle(15);
+        scene.overlay().showOutline(PonderPalette.OUTPUT, "line", util.select().fromTo(1, 1, 1, 1, 1, 4), 70);
+        scene.overlay().showText(70)
+                .text("Heat vents pull heat from the rods in a straight, unbroken line from their faces")
+                .pointAt(util.vector().topOf(1, 1, 1))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(80);
+
+        scene.world().showSection(rods, Direction.DOWN);
+        scene.idle(15);
+        scene.overlay().showText(80)
+                .text("Put control rods beside the fuel rods, out of the vents' lines: any other block in a line cuts it off")
+                .pointAt(util.vector().topOf(2, 1, 3))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.world().showSection(util.select().position(CONTROLLER), Direction.DOWN);
+        scene.idle(15);
+        scene.overlay().showText(70)
+                .text("Place a Reactor Controller touching any part of the reactor")
+                .pointAt(util.vector().centerOf(CONTROLLER))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(80);
+
+        Vec3 panel = util.vector().blockSurface(CONTROLLER, Direction.WEST);
+        scene.overlay().showControls(panel, Pointing.DOWN, 60).scroll();
+        scene.overlay().showText(70)
+                .text("The panel on its front sets the target power")
+                .pointAt(panel)
+                .placeNearTarget();
+        scene.idle(80);
+
+        scene.overlay().showText(90)
+                .text("The controller raises the power slowly and moves the control rods by itself to hold the target")
+                .pointAt(util.vector().topOf(4, 1, 3))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(40);
+        lightRods(scene, fuel, true);
+        scene.idle(60);
+        scene.overlay().showText(80)
+                .text("At full power each fuel rod makes the same heat as an uncontrolled Create: New Age reactor rod")
+                .pointAt(util.vector().topOf(5, 1, 3))
+                .placeNearTarget();
+        scene.idle(90);
+
+        BlockPos lever = CONTROLLER.above();
+        scene.world().setBlock(lever, Blocks.LEVER.defaultBlockState().setValue(BlockStateProperties.ATTACH_FACE, AttachFace.FLOOR)
+                .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.SOUTH), false);
+        scene.world().showSection(util.select().position(lever), Direction.DOWN);
+        scene.idle(15);
+        scene.world().toggleRedstonePower(util.select().position(lever));
+        scene.effects().indicateRedstone(lever);
+        scene.overlay().showText(80)
+                .text("A redstone signal on top sets the target power instead: strength 15 is full power")
+                .pointAt(util.vector().centerOf(lever))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+        scene.world().hideSection(util.select().position(lever), Direction.UP);
+        scene.idle(15);
+
+        BlockPos button = CONTROLLER.north();
+        scene.world().setBlock(button, Blocks.STONE_BUTTON.defaultBlockState().setValue(BlockStateProperties.ATTACH_FACE, AttachFace.WALL)
+                .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH), false);
+        scene.world().showSection(util.select().position(button), Direction.SOUTH);
+        scene.idle(15);
+        scene.overlay().showControls(util.vector().centerOf(button), Pointing.DOWN, 30).rightClick();
+        scene.idle(10);
+        scene.world().toggleRedstonePower(util.select().position(button));
+        scene.effects().indicateRedstone(button);
+        lightRods(scene, fuel, false);
+        scene.overlay().showText(80)
+                .colored(PonderPalette.RED)
+                .text("A signal on any other side is a SCRAM: every control rod drops in and the power falls")
+                .pointAt(util.vector().centerOf(button))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(30);
+        scene.world().toggleRedstonePower(util.select().position(button));
+        scene.idle(60);
+        scene.world().hideSection(util.select().position(button), Direction.NORTH);
+        scene.idle(15);
+
+        scene.overlay().showControls(util.vector().topOf(CONTROLLER), Pointing.DOWN, 60).rightClick();
+        scene.overlay().showText(90)
+                .text("Right-click the controller to reset it after a SCRAM. Sneak-right-click turns automatic restart on or off")
+                .pointAt(util.vector().topOf(CONTROLLER))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(100);
+
+        scene.overlay().showControls(util.vector().topOf(CONTROLLER), Pointing.DOWN, 60).withItem(goggles());
+        scene.overlay().showText(80)
+                .text("Wear Engineer's Goggles to see the power, the reactivity and the reason for any SCRAM")
+                .pointAt(util.vector().topOf(CONTROLLER))
+                .placeNearTarget();
+        scene.idle(90);
+
+        scene.overlay().showOutline(PonderPalette.RED, "core", reactor, 90);
+        scene.overlay().showText(90)
+                .colored(PonderPalette.RED)
+                .text("Shut the reactor down before adding or removing rods. Changing the core at power can trip it")
+                .pointAt(util.vector().topOf(3, 1, 2))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(100);
+        scene.markAsFinished();
+    }
+
+    // ------------------------------------------------------------------ Control rods
+
+    static void controlRods(SceneBuilder scene, SceneBuildingUtil util) {
+        scene.title("control_rods", "Control rods");
+        scene.configureBasePlate(0, 0, PLATES.get("control_rods"));
+        scene.showBasePlate();
+        scene.idle(10);
+        Selection core = util.select().fromTo(1, 1, 1, 3, 1, 3);
+        scene.world().showSection(core, Direction.DOWN);
+        scene.idle(20);
+
+        scene.overlay().showText(80)
+                .text("Control rods soak up neutrons. The Reactor Controller moves them in and out to hold the power")
+                .pointAt(util.vector().topOf(CENTRE_ROD))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        Selection touching = util.select().position(CENTRE_ROD.north()).add(util.select().position(CENTRE_ROD.south()))
+                .add(util.select().position(CENTRE_ROD.east())).add(util.select().position(CENTRE_ROD.west()));
+        scene.overlay().showOutline(PonderPalette.GREEN, "touching", touching, 80);
+        scene.overlay().showText(80)
+                .text("A control rod is worth more for every fuel rod touching it, up to four")
+                .pointAt(util.vector().topOf(CENTRE_ROD.east()))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.overlay().showText(80)
+                .colored(PonderPalette.RED)
+                .text("If all the control rods together cannot hold the core shut down, the controller will not start it")
+                .pointAt(util.vector().topOf(CENTRE_ROD))
+                .placeNearTarget();
+        scene.idle(90);
+
+        BlockPos lever = CENTRE_ROD.above();
+        scene.world().setBlock(lever, Blocks.LEVER.defaultBlockState().setValue(BlockStateProperties.ATTACH_FACE, AttachFace.FLOOR)
+                .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.SOUTH), false);
+        scene.world().showSection(util.select().position(lever), Direction.DOWN);
+        scene.idle(15);
+        scene.world().toggleRedstonePower(util.select().position(lever));
+        scene.effects().indicateRedstone(lever);
+        scene.overlay().showText(100)
+                .text("With no redstone signal the controller drives the rod. A signal of 1 to 15 sets it by hand: 1 is fully out, 15 is fully in")
+                .pointAt(util.vector().centerOf(lever))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(110);
+        scene.overlay().showText(70)
+                .colored(PonderPalette.RED)
+                .text("A SCRAM always drops every rod in, whatever its signal")
+                .pointAt(util.vector().topOf(CENTRE_ROD))
+                .placeNearTarget();
+        scene.idle(80);
+        scene.world().hideSection(util.select().position(lever), Direction.UP);
+        scene.idle(15);
+
+        scene.overlay().showText(80)
+                .text("Boron Carbide Control Rods lower the power as soon as they start to go in, and drop fully in within 3 seconds")
+                .pointAt(util.vector().topOf(CENTRE_ROD))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.world().setBlock(CENTRE_ROD, Registration.GRAPHITE_TIPPED_CONTROL_ROD.get().defaultBlockState(), true);
+        scene.idle(20);
+        scene.overlay().showText(90)
+                .text("Graphite-tipped Control Rods are cheaper but slower: a SCRAM takes them 15 seconds")
+                .pointAt(util.vector().topOf(CENTRE_ROD))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(100);
+        scene.overlay().showText(100)
+                .colored(PonderPalette.RED)
+                .text("Their graphite tip adds reactivity as a withdrawn rod starts to go in. Keep enough of them partly in: the goggles show this as ORM")
+                .pointAt(util.vector().topOf(CENTRE_ROD))
+                .placeNearTarget();
+        scene.idle(110);
+        scene.markAsFinished();
+    }
+
+    // ------------------------------------------------------------------ Neutron detector
+
+    static void detector(SceneBuilder scene, SceneBuildingUtil util) {
+        scene.title("neutron_detector", "Reading the reactor with a Neutron Detector");
+        scene.configureBasePlate(0, 0, PLATES.get("neutron_detector"));
+        scene.showBasePlate();
+        scene.idle(10);
+        scene.world().showSection(util.select().fromTo(3, 1, 1, 3, 1, 3), Direction.DOWN);
+        scene.idle(15);
+        scene.world().showSection(util.select().position(DETECTOR), Direction.DOWN);
+        scene.idle(15);
+        scene.overlay().showText(70)
+                .text("Place a Neutron Detector touching any part of the reactor")
+                .pointAt(util.vector().topOf(DETECTOR))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(80);
+
+        scene.world().showSection(util.select().fromTo(COMPARATOR, LAMP), Direction.DOWN);
+        scene.idle(15);
+        scene.world().modifyBlock(COMPARATOR, s -> s.setValue(BlockStateProperties.POWERED, true), false);
+        scene.world().modifyBlock(LAMP, s -> s.setValue(BlockStateProperties.LIT, true), false);
+        scene.overlay().showText(90)
+                .text("Read it with a comparator. It never powers the blocks around it, so it cannot SCRAM the reactor by accident")
+                .pointAt(util.vector().topOf(COMPARATOR))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(100);
+
+        Vec3 panel = util.vector().topOf(DETECTOR);
+        scene.overlay().showControls(panel, Pointing.DOWN, 60).scroll();
+        scene.overlay().showText(70)
+                .text("Use the panel to choose what it measures")
+                .pointAt(panel)
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(80);
+        scene.overlay().showText(90)
+                .text("Power, on a straight scale (15 is full power) or a log scale that also shows a start-up from near zero")
+                .pointAt(panel)
+                .placeNearTarget();
+        scene.idle(100);
+        scene.overlay().showText(90)
+                .text("Period: how fast the power is rising, with 15 at the trip limit. Alarm: 8 is a warning, 15 a SCRAM")
+                .pointAt(panel)
+                .placeNearTarget();
+        scene.idle(100);
+        scene.markAsFinished();
+    }
+
+    // ------------------------------------------------------------------ Fuel and refuelling ports
+
+    static void refuelling(SceneBuilder scene, SceneBuildingUtil util) {
+        scene.title("refuelling", "Fuelling a reactor");
+        scene.configureBasePlate(0, 0, PLATES.get("refuelling"));
+        scene.showBasePlate();
+        scene.idle(10);
+        Selection line = util.select().fromTo(2, 1, 3, 4, 1, 3);
+        scene.world().showSection(line, Direction.DOWN);
+        scene.idle(15);
+
+        ItemStack assembly = new ItemStack(Registration.LEGACY_FUEL_ASSEMBLY.get());
+        BlockPos first = new BlockPos(2, 1, 3);
+        scene.overlay().showControls(util.vector().topOf(first), Pointing.DOWN, 60).rightClick().withItem(assembly);
+        scene.overlay().showText(80)
+                .text("Each reactor rod holds one fuel assembly. Right-click a rod with one to load it")
+                .pointAt(util.vector().topOf(first))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+        scene.overlay().showControls(util.vector().topOf(first), Pointing.DOWN, 60).rightClick().whileSneaking();
+        scene.overlay().showText(80)
+                .text("Sneak-right-click with an empty hand to take it out. The rod must not be lit")
+                .pointAt(util.vector().topOf(first))
+                .placeNearTarget();
+        scene.idle(90);
+
+        scene.world().showSection(util.select().position(PORT_IN), Direction.EAST);
+        scene.idle(15);
+        scene.overlay().showOutline(PonderPalette.GREEN, "line", line, 80);
+        scene.overlay().showText(80)
+                .text("A Refuelling Port looks after the line of rods running straight out from it")
+                .pointAt(util.vector().topOf(PORT_IN))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.world().showSection(util.select().position(HOPPER), Direction.DOWN);
+        scene.idle(15);
+        scene.overlay().showText(100)
+                .text("Feed it fuel assemblies, or Nuclear Fuel which it packs 12 to an assembly. Take spent assemblies out with funnels, chutes or hoppers")
+                .pointAt(util.vector().centerOf(HOPPER))
+                .placeNearTarget();
+        scene.idle(110);
+
+        Vec3 panel = util.vector().blockSurface(PORT_IN, Direction.WEST);
+        scene.overlay().showControls(panel, Pointing.DOWN, 60).scroll();
+        scene.overlay().showText(70)
+                .text("Its panel picks how it refuels")
+                .pointAt(panel)
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(80);
+        scene.overlay().showText(100)
+                .text("Auto-swap replaces nearly spent assemblies one at a time, so the reactor never has to stop. A redstone signal pauses it")
+                .pointAt(util.vector().topOf(3, 1, 3))
+                .placeNearTarget();
+        scene.idle(110);
+
+        scene.world().showSection(util.select().position(PORT_OUT), Direction.WEST);
+        scene.idle(15);
+        scene.overlay().showText(100)
+                .text("Push-through: each redstone pulse pushes a fresh assembly in and moves every assembly along one rod")
+                .pointAt(util.vector().topOf(3, 1, 3))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(110);
+        scene.overlay().showText(80)
+                .text("The assembly at the far end leaves into the next port or any inventory")
+                .pointAt(util.vector().topOf(PORT_OUT))
+                .placeNearTarget();
+        scene.idle(90);
+        scene.markAsFinished();
+    }
+
+    // ------------------------------------------------------------------ Graphite cores and coolant ports
+
+    static void graphiteCore(SceneBuilder scene, SceneBuildingUtil util) {
+        scene.title("graphite_core", "Graphite cores and coolant");
+        scene.configureBasePlate(0, 0, PLATES.get("graphite_core"));
+        scene.scaleSceneView(0.8f);
+        scene.showBasePlate();
+        scene.idle(10);
+        Selection core = util.select().fromTo(2, 1, 3, 6, 1, 5);
+        scene.world().showSection(core, Direction.DOWN);
+        scene.idle(20);
+
+        BlockPos channel = new BlockPos(3, 1, 3);
+        scene.overlay().showOutline(PonderPalette.GREEN, "graphite", util.select().position(channel.west()).add(util.select().position(channel.east())), 80);
+        scene.overlay().showText(80)
+                .text("Graphite slows neutrons down. A fuel rod touching graphite on two faces is moderated")
+                .pointAt(util.vector().topOf(channel))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+        scene.overlay().showText(80)
+                .text("When at least half of the fuel rods are moderated, the reactor is a graphite core")
+                .pointAt(util.vector().topOf(4, 1, 4))
+                .placeNearTarget();
+        scene.idle(90);
+
+        scene.world().showSection(util.select().position(CORE_CONTROLLER), Direction.DOWN);
+        scene.idle(10);
+        scene.world().showSection(util.select().position(COOLANT_PORT), Direction.DOWN);
+        scene.idle(15);
+        scene.overlay().showText(90)
+                .text("A graphite core needs Coolant Ports. The coolant carries the heat away: heat vents do nothing here")
+                .pointAt(util.vector().topOf(COOLANT_PORT))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(100);
+
+        scene.overlay().showText(100)
+                .text("With water it runs RBMK-style: more heat per rod, but if the water runs short, the steam adds reactivity")
+                .pointAt(util.vector().topOf(COOLANT_PORT))
+                .placeNearTarget();
+        scene.idle(110);
+        scene.overlay().showText(100)
+                .text("With TFMG carbon dioxide it runs Magnox-style: less heat, but the fuel lasts longer and the core is very stable")
+                .pointAt(util.vector().topOf(COOLANT_PORT))
+                .placeNearTarget();
+        scene.idle(110);
+
+        scene.world().showSection(util.select().position(COOLANT_PORT.north()), Direction.SOUTH);
+        scene.world().showSection(util.select().fromTo(COOLANT_PORT.above(), COOLANT_PORT.above(2)), Direction.DOWN);
+        scene.idle(15);
+        scene.overlay().showText(100)
+                .text("Pump cold coolant into a port, and pump the hot coolant out: steam, or hot carbon dioxide")
+                .pointAt(util.vector().centerOf(COOLANT_PORT.above()))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(110);
+        scene.overlay().showText(90)
+                .colored(PonderPalette.RED)
+                .text("Use one coolant per reactor. If the ports run low, the reactor trips")
+                .pointAt(util.vector().topOf(COOLANT_PORT))
+                .placeNearTarget();
+        scene.idle(100);
+        scene.overlay().showText(80)
+                .text("Send the hot coolant to a Heat Exchanger to use its heat")
+                .pointAt(util.vector().centerOf(COOLANT_PORT.above(2)))
+                .placeNearTarget();
+        scene.idle(90);
+        scene.markAsFinished();
+    }
+
+    // ------------------------------------------------------------------ Heat exchanger
+
+    static void heatExchanger(SceneBuilder scene, SceneBuildingUtil util) {
+        scene.title("heat_exchanger", "Using the heat from a coolant loop");
+        scene.configureBasePlate(0, 0, PLATES.get("heat_exchanger"));
+        scene.showBasePlate();
+        scene.idle(10);
+        scene.world().showSection(util.select().position(EXCHANGER), Direction.DOWN);
+        scene.idle(15);
+        scene.world().showSection(util.select().fromTo(2, 1, 0, 2, 1, 1), Direction.SOUTH);
+        scene.idle(15);
+        scene.overlay().showText(80)
+                .text("Pipe the reactor's hot coolant into a Heat Exchanger")
+                .pointAt(util.vector().topOf(2, 1, 1))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.world().showSection(util.select().fromTo(2, 1, 3, 2, 1, 4), Direction.NORTH);
+        scene.idle(15);
+        scene.overlay().showText(80)
+                .text("It turns it back into cold coolant. Pump that back to the Coolant Ports")
+                .pointAt(util.vector().topOf(2, 1, 3))
+                .placeNearTarget();
+        scene.idle(90);
+
+        scene.world().showSection(util.select().fromTo(0, 1, 2, 1, 1, 2), Direction.EAST);
+        scene.idle(15);
+        scene.overlay().showText(80)
+                .text("The heat goes to heat pipes on any face, the same as from a heat vent")
+                .pointAt(util.vector().topOf(1, 1, 2))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+        scene.overlay().showText(100)
+                .colored(PonderPalette.RED)
+                .text("If nothing takes the heat away, the exchanger stops. Hot coolant backs up and the reactor trips on low coolant")
+                .pointAt(util.vector().topOf(EXCHANGER))
+                .placeNearTarget();
+        scene.idle(110);
+        scene.markAsFinished();
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private static void lightRods(SceneBuilder scene, Selection rods, boolean lit) {
+        scene.world().modifyBlocks(rods, s -> s.hasProperty(BlockStateProperties.LIT) ? s.setValue(BlockStateProperties.LIT, lit) : s, false);
+    }
+
+    private static ItemStack goggles() {
+        var item = BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("create", "goggles"));
+        return new ItemStack(item == Items.AIR ? Items.SPYGLASS : item);
+    }
+}

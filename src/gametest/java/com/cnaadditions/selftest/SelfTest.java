@@ -65,6 +65,7 @@ public final class SelfTest {
         if (origin != null) FuelSelfTest.tick(level, tick, origin.offset(0, 0, 100), SelfTest::check);
         if (origin != null) TypesSelfTest.tick(level, tick, origin.offset(0, 0, 130), SelfTest::check);
         if (origin != null) VentSelfTest.tick(level, tick, origin.offset(0, 0, 160), SelfTest::check);
+        if (origin != null) PonderSchematics.tick(level, tick, origin.offset(0, 0, 190), SelfTest::check);
         if (tick == 260) finish(server);
     }
 

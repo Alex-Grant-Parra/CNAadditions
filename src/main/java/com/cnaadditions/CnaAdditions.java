@@ -20,6 +20,9 @@ public final class CnaAdditions {
         container.registerConfig(ModConfig.Type.SERVER, CnaConfig.SPEC);
         CnaConfig.register(modBus);
         NeoForge.EVENT_BUS.addListener(FuelEvents::onRightClick);
-        if (FMLEnvironment.dist == Dist.CLIENT) modBus.addListener(com.cnaadditions.client.CoolantFluidClient::register);
+        if (FMLEnvironment.dist == Dist.CLIENT) {
+            modBus.addListener(com.cnaadditions.client.CoolantFluidClient::register);
+            modBus.addListener(com.cnaadditions.client.ponder.PonderSetup::onClientSetup);
+        }
     }
 }

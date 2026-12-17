@@ -110,6 +110,7 @@ public final class ClientSelfTest {
         // Glyph advances in font units, for sizing the reactor heat-map cells (a board line is 16 units tall).
         for (String glyph : List.of("█", "▉", "▊", "■", "▮", "▒", "·", " ", "↑", "▲", "N", "0"))
             lines.add("INFO  width of '" + glyph + "' = " + mc.font.width(glyph));
+        failures += checkPonderLang(lines);
         lines.add(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         try {
             Files.write(Path.of("cnaadditions-clienttest.txt"), lines);
@@ -117,6 +118,36 @@ public final class ClientSelfTest {
             throw new RuntimeException(e);
         }
         lines.forEach(l -> System.out.println("[cnaadditions-clienttest] " + l));
-        mc.stop();
+        if (!PonderShots.ENABLED) mc.stop();
+    }
+
+    /**
+     * Every Ponder scene line and tag must be in the language file with the text the scene code gives it. The full
+     * set is written to cnaadditions-ponder-lang.json in the run folder, ready to merge into en_us.json.
+     */
+    private static int checkPonderLang(List<String> lines) {
+        java.util.Map<String, String> lang = new java.util.TreeMap<>();
+        try {
+            net.createmod.ponder.foundation.PonderIndex.getLangAccess().provideLang(CnaAdditions.MOD_ID, lang::put);
+        } catch (RuntimeException e) {
+            lines.add("FAIL  could not collect the Ponder text: " + e);
+            return 1;
+        }
+        int bad = 0;
+        for (var e : lang.entrySet()) {
+            if (!I18n.exists(e.getKey()) || !I18n.get(e.getKey()).equals(e.getValue())) {
+                bad++;
+                lines.add("FAIL  ponder text missing or out of date in en_us.json: " + e.getKey());
+            }
+        }
+        lines.add((bad == 0 && !lang.isEmpty() ? "PASS  " : "FAIL  ") + "ponder text: " + lang.size() + " lines in the language file");
+        try {
+            com.google.gson.JsonObject json = new com.google.gson.JsonObject();
+            lang.forEach(json::addProperty);
+            Files.writeString(Path.of("cnaadditions-ponder-lang.json"), new com.google.gson.GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(json));
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+        return bad == 0 && !lang.isEmpty() ? 0 : Math.max(bad, 1);
     }
 }

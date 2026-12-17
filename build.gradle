@@ -40,12 +40,21 @@ neoForge {
             server()
             sourceSet = sourceSets.gametest
             systemProperty 'cnaadditions.selftest', 'true'
+            // The self-test also writes the Ponder scene schematics into the mod's assets.
+            systemProperty 'cnaadditions.ponderdir', file('src/main/resources/assets/cnaadditions/ponder').absolutePath
             programArgument '--nogui'
         }
         clientSelfTest {
             client()
             sourceSet = sourceSets.gametest
             systemProperty 'cnaadditions.clientselftest', 'true'
+        }
+        ponderShots {
+            client()
+            sourceSet = sourceSets.gametest
+            systemProperty 'cnaadditions.clientselftest', 'true'
+            systemProperty 'cnaadditions.pondershots', 'true'
+            programArguments.addAll '--quickPlaySingleplayer', 'ponder'
         }
     }
 
@@ -75,7 +84,14 @@ tasks.register('prepareRun') {
         if (!props.exists()) props.text = 'level-type=minecraft\\:flat\ngenerate-structures=false\nspawn-monsters=false\n'
     }
 }
-tasks.matching { it.name in ['runClient', 'runSelfTest', 'runClientSelfTest'] }.configureEach { dependsOn 'prepareRun' }
+tasks.matching { it.name in ['runClient', 'runSelfTest', 'runClientSelfTest', 'runPonderShots'] }.configureEach { dependsOn 'prepareRun' }
+// Ponder needs a world, so the screenshot run opens a copy of the self-test's world (run runSelfTest first).
+tasks.register('preparePonderWorld', Sync) {
+    from 'run/world'
+    into 'run/saves/ponder'
+    exclude 'session.lock'
+}
+tasks.matching { it.name == 'runPonderShots' }.configureEach { dependsOn 'preparePonderWorld' }
 
 tasks.named('processResources', ProcessResources) {
     inputs.property 'version', mod_version
