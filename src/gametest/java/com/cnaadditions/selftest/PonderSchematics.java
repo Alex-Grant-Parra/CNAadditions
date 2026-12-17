@@ -106,6 +106,13 @@ final class PonderSchematics {
                 ex.fluidHandler().getFluidInTank(1).getAmount());
         int lost = LOOP_WATER - port.coldAmount();
         check.accept("ponder coolant loop circulates through real pumps and pipes: " + state, loopConverted > 1000 && lost < loopConverted / 4);
+        BlockPos exPos = o.offset(PonderLayouts.LOOP_EXCHANGER);
+        int comparator = level.getBlockState(exPos).getAnalogOutputSignal(level, exPos);
+        double perMb = com.cnaadditions.CnaConfig.params().waterHeatPerMb;
+        check.accept(String.format("heat exchanger reports its conversion: %d mB/s, %.0f heat/s, comparator %d",
+                        ex.mbPerSecond(), ex.heatPerSecond(), comparator),
+                ex.mbPerSecond() > 0 && Math.abs(ex.heatPerSecond() - ex.mbPerSecond() * perMb) <= perMb
+                        && comparator == HeatExchangerBlockEntity.comparatorLevel(ex.heatPerSecond()) && comparator > 0);
     }
 
     private static void build(ServerLevel level, BlockPos origin, BiConsumer<String, Boolean> check) {

@@ -31,6 +31,10 @@ public class HeatExchangerBlockEntity extends SmartBlockEntity implements HeatBl
     public static final float HEAT_LIMIT = 8000;
     /** Most hot coolant converted per tick. */
     public static final int RATE = 500;
+    /** Ticks over which the conversion rate is counted. */
+    static final int WINDOW = 20;
+    /** Heat per second for each comparator level: one seething CNA Heater's worth. */
+    public static final float COMPARATOR_STEP = 500;
 
     private final FluidTank hot = new FluidTank(CAPACITY, this::acceptsHot) {
         @Override
@@ -48,6 +52,12 @@ public class HeatExchangerBlockEntity extends SmartBlockEntity implements HeatBl
     private float heat;
     private int transferIn, syncIn;
     private boolean dirty;
+    /** Counted over the current window; the rates below are the last full window, per second. */
+    private int windowTicks, windowMb;
+    private double windowHeat;
+    private int mbPerSecond;
+    private float heatPerSecond;
+    private int signal;
 
     public HeatExchangerBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
@@ -77,6 +87,7 @@ public class HeatExchangerBlockEntity extends SmartBlockEntity implements HeatBl
         super.tick();
         if (level == null || level.isClientSide) return;
         exchange();
+        if (++windowTicks >= WINDOW) closeWindow();
         if (++transferIn >= 10) {
             transferIn = 0;
             HeatBlockEntity.transferAround(this);
@@ -101,7 +112,47 @@ public class HeatExchangerBlockEntity extends SmartBlockEntity implements HeatBl
         hot.drain(n, IFluidHandler.FluidAction.EXECUTE);
         cold.fill(new FluidStack(out, n), IFluidHandler.FluidAction.EXECUTE);
         heat += (float) (n * perMb);
+        windowMb += n;
+        windowHeat += n * perMb;
         changed();
+    }
+
+    /** Publishes the last second's conversion and updates comparators when their level changes. */
+    private void closeWindow() {
+        double scale = 20.0 / windowTicks;
+        int mb = (int) Math.round(windowMb * scale);
+        float rate = (float) (windowHeat * scale);
+        windowTicks = 0;
+        windowMb = 0;
+        windowHeat = 0;
+        if (mb != mbPerSecond || Math.abs(rate - heatPerSecond) > 0.5f) {
+            mbPerSecond = mb;
+            heatPerSecond = rate;
+            changed();
+        }
+        int s = comparatorLevel(heatPerSecond);
+        if (s != signal) {
+            signal = s;
+            level.updateNeighbourForOutputSignal(worldPosition, getBlockState().getBlock());
+        }
+    }
+
+    /** One level per {@link #COMPARATOR_STEP} heat per second, rounded up so any conversion reads at least 1. */
+    public static int comparatorLevel(float heatPerSecond) {
+        if (heatPerSecond <= 0) return 0;
+        return (int) Math.min(15, Math.ceil(heatPerSecond / COMPARATOR_STEP - 1e-6));
+    }
+
+    public int signal() {
+        return signal;
+    }
+
+    public int mbPerSecond() {
+        return mbPerSecond;
+    }
+
+    public float heatPerSecond() {
+        return heatPerSecond;
     }
 
     @Override
@@ -127,6 +178,9 @@ public class HeatExchangerBlockEntity extends SmartBlockEntity implements HeatBl
         tag.put("Hot", hot.writeToNBT(registries, new CompoundTag()));
         tag.put("Cold", cold.writeToNBT(registries, new CompoundTag()));
         tag.putFloat("Heat", heat);
+        tag.putInt("MbPerSecond", mbPerSecond);
+        tag.putFloat("HeatPerSecond", heatPerSecond);
+        tag.putInt("Signal", signal);
     }
 
     @Override
@@ -135,12 +189,20 @@ public class HeatExchangerBlockEntity extends SmartBlockEntity implements HeatBl
         hot.readFromNBT(registries, tag.getCompound("Hot"));
         cold.readFromNBT(registries, tag.getCompound("Cold"));
         heat = tag.getFloat("Heat");
+        mbPerSecond = tag.getInt("MbPerSecond");
+        heatPerSecond = tag.getFloat("HeatPerSecond");
+        signal = tag.getInt("Signal");
     }
 
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         tooltip.add(Component.literal("    ").append(Component.translatable("block.cnaadditions.heat_exchanger")).withStyle(ChatFormatting.WHITE));
         HeatBlockEntity.addToolTips(this, tooltip);
+        Component fluid = hot.isEmpty() ? Component.translatable("cnaadditions.goggles.hot_coolant") : hot.getFluid().getHoverName();
+        tooltip.add(Component.literal("    ").append(Component.translatable("cnaadditions.goggles.converting", mbPerSecond, fluid))
+                .withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.literal("    ").append(Component.translatable("cnaadditions.goggles.heat_output",
+                        Math.round(heatPerSecond), signal)).withStyle(heatPerSecond > 0 ? ChatFormatting.GOLD : ChatFormatting.DARK_GRAY));
         tooltip.add(CoolantPortBlockEntity.tankLine("cnaadditions.goggles.coolant_hot", hot));
         tooltip.add(CoolantPortBlockEntity.tankLine("cnaadditions.goggles.coolant_cold", cold));
         return true;

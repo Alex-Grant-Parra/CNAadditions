@@ -99,6 +99,13 @@ final class PhysicsSelfTest {
                         && !com.cnaadditions.reactor.control.ReactorControllerBlockEntity.ormWarning(com.cnaadditions.reactor.physics.ReactorType.UNCLASSIFIED, true, 0.5, false)
                         && !com.cnaadditions.reactor.control.ReactorControllerBlockEntity.ormWarning(com.cnaadditions.reactor.physics.ReactorType.MAGNOX, true, 0.5, false)
                         && !com.cnaadditions.reactor.control.ReactorControllerBlockEntity.ormWarning(com.cnaadditions.reactor.physics.ReactorType.RBMK, true, 0.5, true));
+        check.accept("heat exchanger comparator: 1 level per 500 heat/s, any flow reads at least 1, capped at 15",
+                com.cnaadditions.coolant.HeatExchangerBlockEntity.comparatorLevel(0) == 0
+                        && com.cnaadditions.coolant.HeatExchangerBlockEntity.comparatorLevel(1) == 1
+                        && com.cnaadditions.coolant.HeatExchangerBlockEntity.comparatorLevel(500) == 1
+                        && com.cnaadditions.coolant.HeatExchangerBlockEntity.comparatorLevel(501) == 2
+                        && com.cnaadditions.coolant.HeatExchangerBlockEntity.comparatorLevel(6300) == 13
+                        && com.cnaadditions.coolant.HeatExchangerBlockEntity.comparatorLevel(1e6f) == 15);
         in.scramSignal = true;
         double peak = peakDuring(10);
         check.accept(String.format("RBMK positive scram: SCRAM at zero ORM first raises power, peak %.0f%% from 50%%", peak * 100), peak > 0.75);
