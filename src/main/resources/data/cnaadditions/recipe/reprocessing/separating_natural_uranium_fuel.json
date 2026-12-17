@@ -1,0 +1,24 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "type": "neoforge:single",
+      "amount": 500,
+      "fluid": "cnaadditions:dissolved_natural_uranium_fuel"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:depleted_uranium_oxide",
+      "count": 3
+    },
+    {
+      "id": "cnaadditions:depleted_uranium_oxide",
+      "chance": 0.5
+    },
+    {
+      "id": "cnaadditions:fission_product_waste",
+      "amount": 250
+    }
+  ]
+}

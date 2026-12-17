@@ -20,6 +20,8 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
  *   monazite when its thorium is processed.</li>
  *   <li>Hydrogen fluoride and fluorine: HF from bone meal and sulfuric acid (as fluorine is won from phosphate rock),
  *   F2 from HF in the Electrolysis Cell.</li>
+ *   <li>Dissolved fuel: cooled spent fuel in acid, one fluid per kind of fuel because each gives back something else;
+ *   and the fission product waste left when its uranium and thorium are taken out.</li>
  *   <li>Uranium hexafluoride, one fluid per enrichment grade: natural feed, LEU product and depleted tails.</li>
  * </ul>
  */
@@ -35,6 +37,11 @@ public final class ProcessFluids {
     public static final Entry UF6 = gas("uranium_hexafluoride", 340, 0xFFE8E4D0);
     public static final Entry LEU2_UF6 = gas("leu2_uranium_hexafluoride", 340, 0xFFD0E6C8);
     public static final Entry DEPLETED_UF6 = gas("depleted_uranium_hexafluoride", 340, 0xFFA8A8A0);
+    public static final Entry DISSOLVED_NATURAL = liquid("dissolved_natural_uranium_fuel", 1300, 320, 0xFFB7B23C);
+    public static final Entry DISSOLVED_LEU2 = liquid("dissolved_leu2_fuel", 1300, 320, 0xFF9DBB45);
+    public static final Entry DISSOLVED_THORIUM = liquid("dissolved_thorium_fuel", 1300, 320, 0xFF7FA6A0);
+    public static final Entry DISSOLVED_IRRADIATED_THORIUM = liquid("dissolved_irradiated_thorium", 1300, 320, 0xFF8E9AA8);
+    public static final Entry FISSION_PRODUCT_WASTE = liquid("fission_product_waste", 1400, 350, 0xFF6B4A1E);
 
     /** A registered fluid: its type and its source and flowing forms. */
     public static final class Entry {

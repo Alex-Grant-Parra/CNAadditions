@@ -29,7 +29,8 @@ import org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntit
  *   <li>{@link PortMode#AUTO_SWAP}: every few seconds, loads an empty channel, else swaps out an assembly that is
  *   (nearly) spent (past the discharge burnup, so channels never run dry in a running core), else,
  *   when the Reactor Controller is running short of excess reactivity, swaps out the most burnt one. One channel per swap
- *   interval, so refuelling is staggered on its own. A redstone signal pauses it.</li>
+ *   interval, so refuelling is staggered on its own. A redstone signal pauses it. Thorium blankets are only swapped
+ *   for blankets and fuel only for fuel, so each keeps its place in the core.</li>
  *   <li>{@link PortMode#PUSH_THROUGH}: each redstone pulse pushes a fresh assembly into the line behind the port. Every
  *   assembly moves one channel along and the one at the far end leaves into whatever is there: another port (its
  *   output slots) or any inventory. With nowhere to go, the push does not happen.</li>
@@ -132,24 +133,27 @@ public final class RefuellingPort {
             st.status = "cnaadditions.port.status.no_channels";
             return false;
         }
+        // An empty channel takes fuel first; a blanket only when the port has nothing else.
         ReactorRodBlockEntity target = null;
+        boolean blanketReady = !peekFresh(port.container, true).isEmpty();
+        boolean blanket = blanketReady && peekFresh(port.container, false).isEmpty();
         for (ReactorRodBlockEntity rod : all) if (!channel(rod).cnaadditions$hasAssembly()) { target = rod; break; }
         if (target == null) {
-            // Spent, or nearly: the most burnt assembly past the discharge burnup.
-            for (ReactorRodBlockEntity rod : all) {
-                double burnup = channel(rod).cnaadditions$burnup();
-                if (burnup >= p.dischargeBurnup && (target == null || burnup > channel(target).cnaadditions$burnup())) target = rod;
-            }
+            // Spent, or nearly: the most burnt assembly past the discharge burnup. A finished blanket waits for a new
+            // one to replace it, and never holds up the fuel.
+            target = mostBurnt(all, false, p.dischargeBurnup);
+            if (target == null && blanketReady) target = mostBurnt(all, true, p.dischargeBurnup);
+            blanket = target != null && isBlanket(target);
         }
         if (target == null) {
             // Burnt down to where the regulator is nearly out of reactivity: replace the most burnt assembly, if a
             // fresh one would actually be better.
             ReactorRodBlockEntity most = null;
             for (ReactorRodBlockEntity rod : all) {
-                if (!fuelLimited(rod, p)) continue;
+                if (isBlanket(rod) || !fuelLimited(rod, p)) continue;
                 if (most == null || channel(rod).cnaadditions$burnup() > channel(most).cnaadditions$burnup()) most = rod;
             }
-            ItemStack fresh = peekFresh(port.container);
+            ItemStack fresh = peekFresh(port.container, false);
             if (most != null && !fresh.isEmpty()
                     && channel(most).cnaadditions$burnup()
                     >= FuelAssemblyItem.burnup(fresh, FuelAssemblyItem.remaining(fresh)) + 0.05) target = most;
@@ -163,7 +167,7 @@ public final class RefuellingPort {
             st.status = "cnaadditions.port.status.output_full";
             return false;
         }
-        ItemStack fresh = takeFresh(port.container);
+        ItemStack fresh = takeFresh(port.container, blanket);
         if (fresh.isEmpty()) {
             st.status = "cnaadditions.port.status.no_fuel";
             return false;
@@ -174,6 +178,21 @@ public final class RefuellingPort {
         port.setChanged();
         st.status = "cnaadditions.port.status.swapped";
         return true;
+    }
+
+    private static boolean isBlanket(ReactorRodBlockEntity rod) {
+        return FuelAssemblyItem.isBlanket(channel(rod).cnaadditions$assembly());
+    }
+
+    /** The most burnt blanket, or the most burnt other assembly, at or past the given burnup; null when there is none. */
+    private static ReactorRodBlockEntity mostBurnt(List<ReactorRodBlockEntity> rods, boolean blankets, double atLeast) {
+        ReactorRodBlockEntity most = null;
+        for (ReactorRodBlockEntity rod : rods) {
+            double burnup = channel(rod).cnaadditions$burnup();
+            if (isBlanket(rod) != blankets || burnup < atLeast) continue;
+            if (most == null || burnup > channel(most).cnaadditions$burnup()) most = rod;
+        }
+        return most;
     }
 
     private static boolean fuelLimited(ReactorRodBlockEntity rod, Params p) {
@@ -202,7 +221,7 @@ public final class RefuellingPort {
         ReactorRodBlockEntity last = line.getLast();
         if (channel(last).cnaadditions$hasAssembly()) {
             BlockPos outlet = last.getBlockPos().relative(dir);
-            ItemStack outgoing = FuelAssemblyItem.withRemaining(channel(last).cnaadditions$assembly().copy(), channel(last).cnaadditions$remaining());
+            ItemStack outgoing = FuelAssemblyItem.discharged(channel(last).cnaadditions$assembly().copy(), channel(last).cnaadditions$remaining());
             if (!acceptsAtOutlet(level, outlet, dir, outgoing, true)) {
                 st.status = "cnaadditions.port.status.no_outlet";
                 return false;
@@ -243,27 +262,43 @@ public final class RefuellingPort {
         return -1;
     }
 
-    /** The assembly the port would load next, without taking it. */
+    /** True when a port's inputs already hold a blanket: they take only one, so blankets can never crowd the fuel out. */
+    public static boolean hasBlanket(SimpleContainer c) {
+        for (int i = 0; i < Math.min(INPUT_SLOTS, c.getContainerSize()); i++) if (FuelAssemblyItem.isBlanket(c.getItem(i))) return true;
+        return false;
+    }
+
+    /** The assembly the port would load next, of either sort, without taking it. */
     public static ItemStack peekFresh(SimpleContainer c) {
+        ItemStack fuel = peekFresh(c, false);
+        return fuel.isEmpty() ? peekFresh(c, true) : fuel;
+    }
+
+    /** The next thorium blanket, or the next assembly that is not one, without taking it. */
+    public static ItemStack peekFresh(SimpleContainer c, boolean blanket) {
         int fuel = 0;
         for (int i = 0; i < Math.min(INPUT_SLOTS, c.getContainerSize()); i++) {
             ItemStack s = c.getItem(i);
-            if (FuelAssemblyItem.isLoadable(s)) return s;
+            if (FuelAssemblyItem.isLoadable(s) && FuelAssemblyItem.isBlanket(s) == blanket) return s;
             if (s.is(CNATags.Item.NUCLEAR_FUEL.tag)) fuel += s.getCount();
         }
-        return fuel >= FUEL_PER_ASSEMBLY ? new ItemStack(Registration.LEGACY_FUEL_ASSEMBLY.get()) : ItemStack.EMPTY;
+        return !blanket && fuel >= FUEL_PER_ASSEMBLY ? new ItemStack(Registration.LEGACY_FUEL_ASSEMBLY.get()) : ItemStack.EMPTY;
     }
 
     /** Takes the next assembly, packing 12 Nuclear Fuel into a legacy assembly if no ready assembly is stored. */
     public static ItemStack takeFresh(SimpleContainer c) {
+        return takeFresh(c, peekFresh(c, false).isEmpty());
+    }
+
+    private static ItemStack takeFresh(SimpleContainer c, boolean blanket) {
         for (int i = 0; i < Math.min(INPUT_SLOTS, c.getContainerSize()); i++) {
             ItemStack s = c.getItem(i);
-            if (FuelAssemblyItem.isLoadable(s)) {
+            if (FuelAssemblyItem.isLoadable(s) && FuelAssemblyItem.isBlanket(s) == blanket) {
                 c.setItem(i, ItemStack.EMPTY);
                 return s;
             }
         }
-        if (peekFresh(c).isEmpty()) return ItemStack.EMPTY;
+        if (peekFresh(c, blanket).isEmpty()) return ItemStack.EMPTY;
         int need = FUEL_PER_ASSEMBLY;
         for (int i = 0; i < Math.min(INPUT_SLOTS, c.getContainerSize()) && need > 0; i++) {
             ItemStack s = c.getItem(i);

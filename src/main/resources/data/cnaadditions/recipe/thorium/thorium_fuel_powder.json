@@ -1,0 +1,23 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "item": "cnaadditions:uranium_233_oxide"
+    },
+    {
+      "item": "create_new_age:radioactive_thorium"
+    },
+    {
+      "item": "create_new_age:radioactive_thorium"
+    },
+    {
+      "item": "create_new_age:radioactive_thorium"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:thorium_fuel_powder",
+      "count": 4
+    }
+  ]
+}

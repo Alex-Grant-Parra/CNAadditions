@@ -120,13 +120,14 @@ public final class ReactorCore {
     /**
      * Moves the fuel counted in the core toward what is in the channels: at most {@link Params#fuelLoadRate} rods
      * per second, and fuel reactivity rises by at most {@link Params#fuelReactivityRate} dollars per second, as a
-     * fuelling machine inserts an assembly gradually; below one dollar under critical it is not limited. Burnup and
-     * removal (falling reactivity) follow at once.
+     * fuelling machine inserts an assembly gradually; below one dollar under critical it is not limited. Loading
+     * something that absorbs more than it gives (a thorium blanket) is gradual too, at {@link Params#absorberLoadRate},
+     * so the rods can make up for it. Burnup and removal follow at once.
      */
     private void loadFuel(Inputs in, Params p) {
         double dN = in.fuelledRods - loadedRods, dK = in.fuelKSum - loadedK;
-        if (dN <= 0 && dK <= 0) {
-            // Fuel taken out (or burnt) is gone at once: an emptied channel must not go on making fission heat.
+        if (dN < 0 && dK <= 0) {
+            // Fuel taken out (or burnt up) is gone at once: an emptied channel must not go on making fission heat.
             loadedRods = in.fuelledRods;
             loadedK = in.fuelKSum;
             return;
@@ -138,6 +139,9 @@ public final class ReactorCore {
         // Deep subcritical (below one dollar under critical) fuel may enter freely, as at source level.
         double maxRise = p.fuelReactivityRate * p.beta * DT + Math.max(0, -p.beta - rhoNow);
         if (rise > maxRise) f *= maxRise / rise;
+        // Ordinary burnup is far slower than this, so it passes unlimited.
+        double maxFall = p.absorberLoadRate * p.beta * DT;
+        if (rise < -maxFall && rhoNow > -p.beta) f *= maxFall / -rise;
         loadedRods += f * dN;
         loadedK += f * dK;
     }

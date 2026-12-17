@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "cnaadditions:item/incomplete_thorium_fuel_rod"
+  }
+}

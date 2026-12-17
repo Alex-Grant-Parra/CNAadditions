@@ -18,7 +18,11 @@ import net.minecraft.world.item.TooltipFlag;
  * life, in ticks at full power, is stored on the stack. A stack with no value is fresh.
  * <p>
  * Each assembly item is one {@link FuelKind}, which sets its life and its reactivity in each type of core:
- * the legacy assembly (CNA's thorium fuel, 12 Nuclear Fuel to an assembly) and the natural uranium assembly.
+ * the legacy assembly (CNA's thorium fuel, 12 Nuclear Fuel to an assembly), uranium and thorium assemblies, and
+ * the thorium blanket.
+ * <p>
+ * Once any of its life is used an assembly is hot: it keeps making decay heat until it has cooled in a
+ * {@link SpentFuelRackBlock}. Its cooled form is a separate item, which the reprocessing recipes take.
  */
 public class FuelAssemblyItem extends Item {
     private final FuelKind kind;
@@ -54,8 +58,63 @@ public class FuelAssemblyItem extends Item {
         return stack;
     }
 
+    /** An assembly coming out of a channel with the given life left: hot again if it burnt any since it went in. */
+    public static ItemStack discharged(ItemStack stack, int remaining) {
+        if (remaining(stack) != Math.max(0, remaining)) stack.remove(Registration.COOLING_LEFT.get());
+        return withRemaining(stack, remaining);
+    }
+
+    /**
+     * Ticks under water until an assembly has cooled; 0 for fresh or cooled ones. With no stored value (just discharged,
+     * or spent before cooling existed) it is the full time, in proportion to burnup.
+     */
+    public static int coolingLeft(ItemStack stack) {
+        if (!isAssembly(stack)) return 0;
+        Integer stored = stack.get(Registration.COOLING_LEFT.get());
+        int full = (int) Math.ceil(CnaConfig.params().spentCoolingTicks * Math.clamp(burnup(stack, remaining(stack)), 0, 1));
+        return stored == null ? full : Math.clamp(stored, 0, full);
+    }
+
+    /** True for an assembly that still makes decay heat. */
+    public static boolean isHot(ItemStack stack) {
+        return coolingLeft(stack) > 0;
+    }
+
+    /** Cools an assembly for some ticks under water. Once it has cooled fully this returns its cooled form. */
+    public static ItemStack cool(ItemStack stack, int ticks) {
+        int left = coolingLeft(stack) - ticks;
+        stack.set(Registration.COOLING_LEFT.get(), Math.max(0, left));
+        return left > 0 ? stack : cooledForm(stack);
+    }
+
+    /**
+     * What a cooled assembly is. Any life it had left is given up, except a blanket taken out too early: it has not bred
+     * enough U-233 to be worth reprocessing, so it stays a blanket that can go back into a reactor.
+     */
+    private static ItemStack cooledForm(ItemStack stack) {
+        FuelKind kind = kind(stack);
+        if (kind == FuelKind.THORIUM_BLANKET && burnup(stack, remaining(stack)) < CnaConfig.params().blanketMinIrradiation) return stack;
+        return new ItemStack(cooledItem(kind));
+    }
+
+    /** The item a spent assembly of this kind becomes once it has cooled. */
+    public static Item cooledItem(FuelKind kind) {
+        return switch (kind) {
+            case LEGACY -> Registration.COOLED_LEGACY_FUEL_ASSEMBLY.get();
+            case NATURAL_URANIUM -> Registration.COOLED_NATURAL_URANIUM_FUEL_ASSEMBLY.get();
+            case LEU_2 -> Registration.COOLED_LEU2_FUEL_ASSEMBLY.get();
+            case THORIUM_U233 -> Registration.COOLED_THORIUM_FUEL_ASSEMBLY.get();
+            case THORIUM_BLANKET -> Registration.COOLED_THORIUM_BLANKET_ASSEMBLY.get();
+        };
+    }
+
     public static boolean isAssembly(ItemStack stack) {
         return stack.getItem() instanceof FuelAssemblyItem;
+    }
+
+    /** A thorium blanket, which breeds U-233 instead of driving the core. */
+    public static boolean isBlanket(ItemStack stack) {
+        return isAssembly(stack) && !kind(stack).drivesCore();
     }
 
     /** An assembly with life left: something a port can load. */
@@ -94,9 +153,11 @@ public class FuelAssemblyItem extends Item {
         tooltip.add(Component.translatable("cnaadditions.tooltip.assembly.burnup",
                 String.format(Locale.ROOT, "%.1f%%", burnup(stack, remaining) * 100)).withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("cnaadditions.tooltip.assembly.life", formatTicks(remaining)).withStyle(ChatFormatting.GRAY));
+        int cooling = coolingLeft(stack);
+        if (cooling > 0) tooltip.add(Component.translatable("cnaadditions.tooltip.assembly.hot", formatTicks(cooling)).withStyle(ChatFormatting.RED));
         String info = "cnaadditions.tooltip." + BuiltInRegistries.ITEM.getKey(this).getPath();
         tooltip.add(Component.translatable(info).withStyle(ChatFormatting.DARK_GRAY));
-        if (kind == FuelKind.NATURAL_URANIUM) tooltip.add(Component.translatable(info + ".1").withStyle(ChatFormatting.DARK_GRAY));
+        if (kind != FuelKind.LEGACY && kind != FuelKind.LEU_2) tooltip.add(Component.translatable(info + ".1").withStyle(ChatFormatting.DARK_GRAY));
     }
 
     public static String formatTicks(int ticks) {

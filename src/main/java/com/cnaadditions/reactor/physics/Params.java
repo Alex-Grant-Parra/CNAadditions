@@ -37,12 +37,49 @@ public final class Params {
     public int leu2LifeTicks = 518_400;
     /** LEU 2%'s multiplication factor relative to an RBMK core: with CO2 (Magnox), and with no moderator. */
     public double leu2MagnoxFactor = 1.035, leu2UnmoderatedFactor = 0.5;
+    /**
+     * Thorium + U-233 in a graphite-CO2 core, fresh and at the end of its life: breeding replaces most of the U-233
+     * burnt, so reactivity falls far less than uranium fuel's.
+     */
+    public double thoriumKFresh = 1.10, thoriumKEnd = 1.05;
+    /** Life of a thorium + U-233 assembly in ticks at full power. */
+    public int thoriumLifeTicks = 518_400;
+    /** Thorium fuel's multiplication factor relative to a graphite-CO2 core: with light water (RBMK), and with no moderator. */
+    public double thoriumLightWaterFactor = 0.98, thoriumUnmoderatedFactor = 0.6;
+    /** A thorium blanket, fresh and fully irradiated: below 1, so it costs the core reactivity, less as U-233 builds up. */
+    public double blanketKFresh = 0.75, blanketKEnd = 0.90;
+    /** Ticks at full power until a blanket holds all the U-233 it will. */
+    public int blanketLifeTicks = 345_600;
+    /** Heat a blanket makes compared with a fuel channel in the same flux. */
+    public double blanketHeatShare = 0.3;
+    /** A blanket taken out with less than this share of its irradiation holds too little U-233 to reprocess. */
+    public double blanketMinIrradiation = 0.9;
+
+    // --- Spent fuel.
+    /** Ticks a fully burnt assembly must spend under water in a Spent Fuel Rack before it can be reprocessed. */
+    public int spentCoolingTicks = 72_000;
+    /** Whether a hot rack out of water melts down. When false it only stops cooling. */
+    public boolean rackMeltdown = true;
+    /**
+     * A rack out of water, per tick: each freshly discharged assembly adds 1 / {@code rackMeltTicks} of the way to
+     * melting, and air carries away 1 / {@code rackAirTicks} of the stored heat. So half of one fresh assembly's decay
+     * heat can be held by air for ever; a full rack of eight melts in about two minutes.
+     */
+    public double rackMeltTicks = 18_000, rackAirTicks = 36_000;
+    /** Time constant of a rack's heat under water, ticks. */
+    public double rackWaterTicks = 100;
+
     /** Leakage size: k_eff = sum(kInf) / (N + leakageRods). Small cores leak more neutrons and need more rods. */
     public double leakageRods = 0.5;
     /** Fuel rods per second that can enter or leave the core's reactivity balance. */
     public double fuelLoadRate = 0.2;
     /** Fastest rise of fuel reactivity as assemblies are loaded, in dollars per second (a fuelling machine's pace). */
     public double fuelReactivityRate = 0.1;
+    /**
+     * Fastest fall of fuel reactivity as a thorium blanket is loaded, in dollars per second: a little slower than
+     * {@link #regulatorRampDollars}, so the automatic rods keep up and power holds.
+     */
+    public double absorberLoadRate = 0.04;
     /** The core asks for fresh fuel when the automatic rods hold less excess reactivity than this, in dollars. */
     public double refuelExcessDollars = 0.5;
     /** Seconds the excess reactivity must stay below {@link #refuelExcessDollars} before the core asks for fuel. */
@@ -152,6 +189,27 @@ public final class Params {
     /** Infinite multiplication factor of LEU 2% in a graphite-light water core with the given share of its life used. */
     public double leu2K(double burnup) {
         return leu2KFresh - (leu2KFresh - leu2KEnd) * Math.clamp(burnup, 0, 1);
+    }
+
+    /** Infinite multiplication factor of thorium + U-233 fuel in a graphite-CO2 core with the given share of its life used. */
+    public double thoriumK(double burnup) {
+        return thoriumKFresh - (thoriumKFresh - thoriumKEnd) * Math.clamp(burnup, 0, 1);
+    }
+
+    /** Infinite multiplication factor of a thorium blanket with the given share of its irradiation done. */
+    public double blanketK(double burnup) {
+        return blanketKFresh + (blanketKEnd - blanketKFresh) * Math.clamp(burnup, 0, 1);
+    }
+
+    /**
+     * Rack heat (0 cold, 1 melting) one step of {@code ticks} later.
+     *
+     * @param hotAssemblies the stored assemblies' decay heat, in freshly discharged assemblies
+     */
+    public double rackHeat(double heat, double hotAssemblies, boolean underWater, int ticks) {
+        if (underWater) return heat * Math.exp(-ticks / rackWaterTicks);
+        double settles = hotAssemblies * rackAirTicks / rackMeltTicks;
+        return settles + (heat - settles) * Math.exp(-ticks / rackAirTicks);
     }
 
     /** Infinite multiplication factor of natural uranium in a graphite-CO2 core with the given share of its life used. */

@@ -1,0 +1,24 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "type": "neoforge:single",
+      "amount": 500,
+      "fluid": "cnaadditions:dissolved_leu2_fuel"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:uranium_dioxide",
+      "count": 3
+    },
+    {
+      "id": "cnaadditions:uranium_dioxide",
+      "chance": 0.5
+    },
+    {
+      "id": "cnaadditions:fission_product_waste",
+      "amount": 250
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "R": {
+      "item": "cnaadditions:thorium_blanket_rod"
+    }
+  },
+  "pattern": [
+    "R",
+    "R",
+    "R",
+    "R"
+  ],
+  "result": {
+    "count": 1,
+    "id": "cnaadditions:thorium_blanket_assembly"
+  }
+}

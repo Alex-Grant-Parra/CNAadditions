@@ -33,6 +33,7 @@ public final class PonderLayouts {
         PLATES.put("coolant_loop", 9);
         PLATES.put("electrolysis_cell", 5);
         PLATES.put("gas_centrifuge", 5);
+        PLATES.put("spent_fuel_rack", 5);
     }
 
     /** Height of a scene's schematic (plate plus room above it): 4 unless a scene needs more. */
@@ -82,6 +83,9 @@ public final class PonderLayouts {
     public static final BlockPos[] FEED_LINE = {new BlockPos(1, FEED_Y, 2), new BlockPos(0, FEED_Y, 2)};
     public static final BlockPos[] PRODUCT_LINE = {new BlockPos(1, COLUMN_TOP, 2), new BlockPos(0, COLUMN_TOP, 2)};
     public static final BlockPos[] TAILS_LINE = {new BlockPos(1, COLUMN_BOTTOM, 2), new BlockPos(0, COLUMN_BOTTOM, 2)};
+
+    // spent_fuel_rack: a glass pool two blocks deep (x, z 0..4) with the rack on its floor in the middle.
+    public static final BlockPos RACK = new BlockPos(2, 1, 2);
 
     private PonderLayouts() {}
 
@@ -170,6 +174,16 @@ public final class PonderLayouts {
                 for (int y = COLUMN_BOTTOM; y <= COLUMN_TOP; y++) set.accept(new BlockPos(2, y, 2), Registration.GAS_CENTRIFUGE.get().defaultBlockState());
                 for (BlockPos[] line : new BlockPos[][] {FEED_LINE, PRODUCT_LINE, TAILS_LINE})
                     for (BlockPos p : line) set.accept(p, block("create", "fluid_pipe"));
+            }
+            case "spent_fuel_rack" -> {
+                for (int pass = 0; pass < 2; pass++) // walls before water, so none of it runs out
+                    for (int x = 0; x < 5; x++)
+                        for (int z = 0; z < 5; z++)
+                            for (int y = 1; y <= 2; y++) {
+                                boolean wall = x % 4 == 0 || z % 4 == 0;
+                                if (wall == (pass == 0)) set.accept(new BlockPos(x, y, z), (wall ? Blocks.GLASS : Blocks.WATER).defaultBlockState());
+                            }
+                set.accept(RACK, Registration.SPENT_FUEL_RACK.get().defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true));
             }
             default -> throw new IllegalArgumentException(scene);
         }

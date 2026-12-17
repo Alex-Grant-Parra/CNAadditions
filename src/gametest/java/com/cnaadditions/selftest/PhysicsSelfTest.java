@@ -1,6 +1,7 @@
 package com.cnaadditions.selftest;
 
 import com.cnaadditions.reactor.physics.ControlRod;
+import com.cnaadditions.reactor.physics.FluxSplit;
 import com.cnaadditions.reactor.physics.FuelKind;
 import com.cnaadditions.reactor.physics.Params;
 import com.cnaadditions.reactor.physics.ReactorCore;
@@ -28,6 +29,9 @@ final class PhysicsSelfTest {
     private List<ControlRod> rods;
     /** Remaining life of each channel's assembly in ticks; null when a scenario sets fuel directly. */
     private double[] channels;
+    /** Life left of each thorium blanket beside the fuel channels, or null; and how many have been finished and replaced. */
+    private double[] blankets;
+    private int blanketsDone;
     private int swapIn, swaps, limitedSwaps;
     private double dischargeBurnup;
     private double storedHeat;
@@ -164,6 +168,9 @@ final class PhysicsSelfTest {
 
         fuelCycle(check);
         naturalUranium(check);
+        thorium(check);
+        fluxSplit(check);
+        rackHeat(check);
         reactorTypes(check);
     }
 
@@ -359,6 +366,99 @@ final class PhysicsSelfTest {
         p.naturalLifeTicks = Params.defaults().naturalLifeTicks;
     }
 
+    /**
+     * Thorium + U-233 fuel runs both graphite types for hours. Two thorium blankets in a 24-channel natural uranium core
+     * cost it reactivity, but it still holds full power while it breeds one blanket after another.
+     */
+    private void thorium(BiConsumer<String, Boolean> check) {
+        double bare = ReactorCore.fuelReactivity(1000, 1000 * FuelKind.THORIUM_U233.k(p, ReactorType.UNCLASSIFIED, 0), p);
+        double blanketOnly = ReactorCore.fuelReactivity(1000, 1000 * FuelKind.THORIUM_BLANKET.k(p, ReactorType.MAGNOX, 1), p);
+        check.accept(String.format("thorium fuel needs a moderator (%.3f without), and blankets alone never go critical (%.3f)", bare, blanketOnly),
+                bare < 0 && blanketOnly < 0);
+        int life = 72_000;
+        p.thoriumLifeTicks = p.naturalLifeTicks = p.blanketLifeTicks = life;
+        for (ReactorType core : new ReactorType[] {ReactorType.MAGNOX, ReactorType.RBMK})
+            longRun(check, "thorium + U-233 in a " + core + " core", FuelKind.THORIUM_U233, core, 16, 0);
+        longRun(check, "natural uranium Magnox with thorium blankets", FuelKind.NATURAL_URANIUM, ReactorType.MAGNOX, 22, 2);
+        check.accept("... and finishes a blanket per place per life: " + blanketsDone, blanketsDone >= 4);
+        blankets = null;
+        channels = null;
+        build(23, RodType.BORON_CARBIDE, 2);
+        runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        runFor(120);
+        in.fuelledRods++;
+        in.fuelKSum += p.blanketKFresh;
+        double[] loading = holdRange(300, false);
+        check.accept(String.format("loading a blanket into an empty channel at full power: the rods make up for it (%.1f%%..%.1f%%)", loading[0] * 100, loading[1] * 100),
+                loading[0] > 0.97 && loading[1] < 1.03 && !core.tripped());
+        fuelKind = FuelKind.LEGACY;
+        fuelCore = ReactorType.UNCLASSIFIED;
+        Params d = Params.defaults();
+        p.thoriumLifeTicks = d.thoriumLifeTicks;
+        p.naturalLifeTicks = d.naturalLifeTicks;
+        p.blanketLifeTicks = d.blanketLifeTicks;
+    }
+
+    /** Three hours, with fuel life cut to one, of staggered refuelling at full power. */
+    private void longRun(BiConsumer<String, Boolean> check, String name, FuelKind kind, ReactorType coreType, int n, int blanketCount) {
+        fuelKind = kind;
+        fuelCore = coreType;
+        blankets = null;
+        build(n, RodType.BORON_CARBIDE, 2);
+        channels = new double[n];
+        for (int i = 0; i < n; i++) channels[i] = life() * (i + 0.5) / n;
+        if (blanketCount > 0) {
+            blankets = new double[blanketCount];
+            for (int i = 0; i < blanketCount; i++) blankets[i] = p.blanketLifeTicks * (i + 1.0) / blanketCount;
+        }
+        blanketsDone = swaps = limitedSwaps = 0;
+        dischargeBurnup = 0;
+        int reached = runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        runFor(120);
+        minPeriod = Double.POSITIVE_INFINITY;
+        double[] range = holdRange(3 * 3600, false);
+        check.accept(String.format("%s, %d channels + %d blankets: holds 100%% for 3 h (3 fuel lives): %.2f%%..%.2f%%, %d swaps, start-up %d s, shortest period %.0f s",
+                name, n, blanketCount, range[0] * 100, range[1] * 100, swaps, reached, minPeriod),
+                reached >= 0 && range[0] > 0.98 && range[1] < 1.02 && !core.tripped() && swaps >= 2 * n && minPeriod > p.tripPeriod);
+    }
+
+    private void fluxSplit(BiConsumer<String, Boolean> check) {
+        double[] flux = {1, 0.5, 1, 0.8};
+        FluxSplit plain = FluxSplit.of(flux, new double[] {1, 1, 1, 1}, 4, 4);
+        double heat = 0, burn = 0;
+        for (int i = 0; i < 4; i++) {
+            heat += plain.heat[i];
+            burn += plain.burn[i];
+        }
+        check.accept(String.format("heat and burnup over 4 fuel channels add up to 4 (%.3f, %.3f) and follow the flux", heat, burn),
+                Math.abs(heat - 4) < 1e-9 && Math.abs(burn - 4) < 1e-9 && Math.abs(plain.heat[1] / plain.heat[0] - 0.5) < 1e-9);
+        double h = p.blanketHeatShare;
+        FluxSplit mixed = FluxSplit.of(new double[] {1, 1, 1, 1}, new double[] {1, 1, 1, h}, 3 + h, 3 + h);
+        check.accept(String.format("a blanket makes %.0f%% of a fuel channel's heat, is irradiated at the full rate, and leaves the fuel at full power (%.3f)",
+                mixed.heat[3] * 100, mixed.heat[0]), Math.abs(mixed.heat[3] - h) < 1e-9 && Math.abs(mixed.heat[0] - 1) < 1e-9 && Math.abs(mixed.burn[3] - 1) < 1e-9);
+        check.accept("a core with nothing to heat gets no heat", FluxSplit.of(new double[2], new double[2], 2, 0).heat[0] == 0);
+    }
+
+    /** Spent fuel racks at real time scale. */
+    private void rackHeat(BiConsumer<String, Boolean> check) {
+        int full = secondsToMelt(8), one = secondsToMelt(1);
+        check.accept(String.format("a dry rack of 8 fresh spent assemblies melts in %d s, one with a single assembly in %d s", full, one),
+                full > 60 && full < 300 && one > 900 && one < 3600);
+        check.accept("air alone holds an assembly that is more than half cooled", secondsToMelt(0.45) < 0);
+        double h = 0.9;
+        for (int t = 0; t < 600; t += 20) h = p.rackHeat(h, 8, true, 20);
+        check.accept(String.format("flooding a rack 90%% of the way to melting cools it within 30 s (%.4f)", h), h < 0.01);
+    }
+
+    private int secondsToMelt(double hot) {
+        double h = 0;
+        for (int s = 1; s <= 24 * 3600; s++) {
+            h = p.rackHeat(h, hot, false, 20);
+            if (h >= 1) return s;
+        }
+        return -1;
+    }
+
     private void refuel() {
         if (channels == null) return;
         if (--swapIn > 0) return;
@@ -424,10 +524,20 @@ final class PhysicsSelfTest {
                 in.fuelledRods++;
                 in.fuelKSum += fuelKind.k(p, fuelCore, 1 - c / life());
             }
+            if (blankets != null) for (double b : blankets) {
+                in.fuelledRods++;
+                in.fuelKSum += FuelKind.THORIUM_BLANKET.k(p, fuelCore, 1 - b / p.blanketLifeTicks);
+            }
         }
         core.step(in, p);
         if (channels != null) {
             for (int i = 0; i < channels.length; i++) if (channels[i] > 0) channels[i] = Math.max(0, channels[i] - core.power());
+            if (blankets != null) for (int i = 0; i < blankets.length; i++) {
+                blankets[i] -= core.power();
+                if (blankets[i] > (1 - p.dischargeBurnup) * p.blanketLifeTicks) continue;
+                blankets[i] = p.blanketLifeTicks;
+                blanketsDone++;
+            }
             refuel();
         }
         double period = core.period();

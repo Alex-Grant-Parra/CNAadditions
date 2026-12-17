@@ -1,0 +1,14 @@
+{
+  "type": "create:pressing",
+  "ingredients": [
+    {
+      "item": "cnaadditions:thorium_fuel_powder"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:thorium_green_fuel_pellet",
+      "count": 2
+    }
+  ]
+}

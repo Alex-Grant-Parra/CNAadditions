@@ -19,7 +19,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Shows the steps that happen in this mod's own machines rather than in Create recipes: splitting hydrogen fluoride
- * in the Electrolysis Cell, and enriching uranium hexafluoride in a Gas Centrifuge column. Every other step of the
+ * in the Electrolysis Cell, enriching uranium hexafluoride in a Gas Centrifuge column, and cooling spent fuel. Every other step of the
  * fuel chain is an ordinary Create or vanilla recipe, which JEI already lists.
  */
 @JeiPlugin
@@ -39,19 +39,21 @@ public final class CnaJeiPlugin implements IModPlugin {
     @Override
     public void registerCategories(IRecipeCategoryRegistration registration) {
         var gui = registration.getJeiHelpers().getGuiHelper();
-        registration.addRecipeCategories(new ElectrolysisCategory(gui), new CentrifugeCategory(gui));
+        registration.addRecipeCategories(new ElectrolysisCategory(gui), new CentrifugeCategory(gui), new SpentCoolingCategory(gui));
     }
 
     @Override
     public void registerRecipes(IRecipeRegistration registration) {
         registration.addRecipes(ElectrolysisCategory.TYPE, List.of(ElectrolysisRecipe.of(200)));
         registration.addRecipes(CentrifugeCategory.TYPE, List.of(CentrifugeRecipe.reference(CnaConfig.params(), 1000)));
+        registration.addRecipes(SpentCoolingCategory.TYPE, SpentCoolingCategory.recipes());
     }
 
     @Override
     public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
         registration.addRecipeCatalysts(ElectrolysisCategory.TYPE, Registration.ELECTROLYSIS_CELL.get());
         registration.addRecipeCatalysts(CentrifugeCategory.TYPE, Registration.GAS_CENTRIFUGE.get());
+        registration.addRecipeCatalysts(SpentCoolingCategory.TYPE, Registration.SPENT_FUEL_RACK.get());
     }
 
     @Override

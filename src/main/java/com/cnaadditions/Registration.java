@@ -13,6 +13,8 @@ import com.cnaadditions.fuel.FuelAssemblyItem;
 import com.simibubi.create.api.stress.BlockStressValues;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import com.cnaadditions.fuel.HintItem;
+import com.cnaadditions.fuel.SpentFuelRackBlock;
+import com.cnaadditions.fuel.SpentFuelRackBlockEntity;
 import com.cnaadditions.fuel.ProcessFluids;
 import com.cnaadditions.reactor.physics.FuelKind;
 import com.simibubi.create.content.processing.sequenced.SequencedAssemblyItem;
@@ -56,6 +58,10 @@ public final class Registration {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> FUEL_REMAINING =
             COMPONENTS.registerComponentType("fuel_remaining", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
 
+    /** Ticks under water until a used assembly has cooled. Absent means it has not started to (or is fresh). */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> COOLING_LEFT =
+            COMPONENTS.registerComponentType("cooling_left", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
+
     private static BlockBehaviour.Properties metal() {
         return BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(5f, 6f).requiresCorrectToolForDrops().sound(SoundType.NETHERITE_BLOCK);
     }
@@ -79,6 +85,11 @@ public final class Registration {
             metal().noOcclusion());
     public static final DeferredBlock<Block> DEPLETED_URANIUM_BLOCK = block("depleted_uranium_block", Block::new,
             BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).strength(10f, 1200f).requiresCorrectToolForDrops().sound(SoundType.NETHERITE_BLOCK));
+
+    public static final DeferredBlock<SpentFuelRackBlock> SPENT_FUEL_RACK = block("spent_fuel_rack", SpentFuelRackBlock::new, metal().noOcclusion());
+    public static final DeferredBlock<Block> VITRIFIED_WASTE_BLOCK = block("vitrified_waste_block", Block::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(5f, 1200f).requiresCorrectToolForDrops().sound(SoundType.GLASS));
+    public static final DeferredBlock<Block> CLADDING_SCRAP_BLOCK = block("cladding_scrap_block", Block::new);
 
     public static final DeferredHolder<Item, Item> GRAPHITE = ITEMS.register("graphite", () -> new Item(new Item.Properties()));
 
@@ -110,6 +121,39 @@ public final class Registration {
     public static final DeferredHolder<Item, Item> LEU2_FUEL_ROD = item("leu2_fuel_rod");
     public static final DeferredHolder<Item, FuelAssemblyItem> LEU2_FUEL_ASSEMBLY =
             ITEMS.register("leu2_fuel_assembly", () -> new FuelAssemblyItem(FuelKind.LEU_2, new Item.Properties()));
+
+    // Thorium cycle: Radioactive Thorium -> blanket -> U-233 -> thorium fuel -> U-233 again.
+    public static final DeferredHolder<Item, SequencedAssemblyItem> INCOMPLETE_THORIUM_BLANKET_ROD =
+            ITEMS.register("incomplete_thorium_blanket_rod", () -> new SequencedAssemblyItem(new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, Item> THORIUM_BLANKET_ROD = item("thorium_blanket_rod");
+    public static final DeferredHolder<Item, FuelAssemblyItem> THORIUM_BLANKET_ASSEMBLY =
+            ITEMS.register("thorium_blanket_assembly", () -> new FuelAssemblyItem(FuelKind.THORIUM_BLANKET, new Item.Properties()));
+    public static final DeferredHolder<Item, Item> URANIUM_233_OXIDE = item("uranium_233_oxide");
+    public static final DeferredHolder<Item, Item> THORIUM_FUEL_POWDER = item("thorium_fuel_powder");
+    public static final DeferredHolder<Item, Item> THORIUM_GREEN_FUEL_PELLET = item("thorium_green_fuel_pellet");
+    public static final DeferredHolder<Item, Item> THORIUM_FUEL_PELLET = item("thorium_fuel_pellet");
+    public static final DeferredHolder<Item, SequencedAssemblyItem> INCOMPLETE_THORIUM_FUEL_ROD =
+            ITEMS.register("incomplete_thorium_fuel_rod", () -> new SequencedAssemblyItem(new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, Item> THORIUM_FUEL_ROD = item("thorium_fuel_rod");
+    public static final DeferredHolder<Item, FuelAssemblyItem> THORIUM_FUEL_ASSEMBLY =
+            ITEMS.register("thorium_fuel_assembly", () -> new FuelAssemblyItem(FuelKind.THORIUM_U233, new Item.Properties()));
+
+    // Reprocessing: cooled assembly -> chopped fuel + hulls -> dissolved fuel -> recovered material + waste -> glass.
+    public static final DeferredHolder<Item, Item> COOLED_LEGACY_FUEL_ASSEMBLY = cooled("cooled_legacy_fuel_assembly");
+    public static final DeferredHolder<Item, Item> COOLED_NATURAL_URANIUM_FUEL_ASSEMBLY = cooled("cooled_natural_uranium_fuel_assembly");
+    public static final DeferredHolder<Item, Item> COOLED_LEU2_FUEL_ASSEMBLY = cooled("cooled_leu2_fuel_assembly");
+    public static final DeferredHolder<Item, Item> COOLED_THORIUM_FUEL_ASSEMBLY = cooled("cooled_thorium_fuel_assembly");
+    public static final DeferredHolder<Item, Item> COOLED_THORIUM_BLANKET_ASSEMBLY = cooled("cooled_thorium_blanket_assembly");
+    public static final DeferredHolder<Item, Item> CHOPPED_NATURAL_URANIUM_FUEL = item("chopped_natural_uranium_fuel");
+    public static final DeferredHolder<Item, Item> CHOPPED_LEU2_FUEL = item("chopped_leu2_fuel");
+    public static final DeferredHolder<Item, Item> CHOPPED_THORIUM_FUEL = item("chopped_thorium_fuel");
+    public static final DeferredHolder<Item, Item> CHOPPED_IRRADIATED_THORIUM = item("chopped_irradiated_thorium");
+    public static final DeferredHolder<Item, Item> CLADDING_HULL = item("cladding_hull");
+    public static final DeferredHolder<Item, Item> VITRIFIED_WASTE = item("vitrified_waste");
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SpentFuelRackBlockEntity>> SPENT_FUEL_RACK_BE =
+            BLOCK_ENTITIES.register("spent_fuel_rack", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new SpentFuelRackBlockEntity(Registration.SPENT_FUEL_RACK_BE.get(), pos, state), SPENT_FUEL_RACK.get()).build(null));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ReactorControllerBlockEntity>> REACTOR_CONTROLLER_BE =
             BLOCK_ENTITIES.register("reactor_controller", () -> BlockEntityType.Builder
@@ -167,6 +211,28 @@ public final class Registration {
                 output.accept(LEU2_FUEL_ASSEMBLY.get());
                 output.accept(DEPLETED_URANIUM_OXIDE.get());
                 output.accept(DEPLETED_URANIUM_BLOCK.get());
+                output.accept(THORIUM_BLANKET_ROD.get());
+                output.accept(THORIUM_BLANKET_ASSEMBLY.get());
+                output.accept(URANIUM_233_OXIDE.get());
+                output.accept(THORIUM_FUEL_POWDER.get());
+                output.accept(THORIUM_GREEN_FUEL_PELLET.get());
+                output.accept(THORIUM_FUEL_PELLET.get());
+                output.accept(THORIUM_FUEL_ROD.get());
+                output.accept(THORIUM_FUEL_ASSEMBLY.get());
+                output.accept(SPENT_FUEL_RACK.get());
+                output.accept(COOLED_LEGACY_FUEL_ASSEMBLY.get());
+                output.accept(COOLED_NATURAL_URANIUM_FUEL_ASSEMBLY.get());
+                output.accept(COOLED_LEU2_FUEL_ASSEMBLY.get());
+                output.accept(COOLED_THORIUM_FUEL_ASSEMBLY.get());
+                output.accept(COOLED_THORIUM_BLANKET_ASSEMBLY.get());
+                output.accept(CHOPPED_NATURAL_URANIUM_FUEL.get());
+                output.accept(CHOPPED_LEU2_FUEL.get());
+                output.accept(CHOPPED_THORIUM_FUEL.get());
+                output.accept(CHOPPED_IRRADIATED_THORIUM.get());
+                output.accept(CLADDING_HULL.get());
+                output.accept(CLADDING_SCRAP_BLOCK.get());
+                output.accept(VITRIFIED_WASTE.get());
+                output.accept(VITRIFIED_WASTE_BLOCK.get());
             })
             .build());
 
@@ -174,6 +240,11 @@ public final class Registration {
 
     private static DeferredHolder<Item, Item> item(String name) {
         return ITEMS.register(name, () -> new HintItem(new Item.Properties()));
+    }
+
+    /** A cooled spent assembly: bulky like the assembly it was, so one to a stack. */
+    private static DeferredHolder<Item, Item> cooled(String name) {
+        return ITEMS.register(name, () -> new HintItem(new Item.Properties().stacksTo(1)));
     }
 
     private static <B extends Block> DeferredBlock<B> block(String name, Function<BlockBehaviour.Properties, B> factory) {
@@ -204,6 +275,7 @@ public final class Registration {
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, HEAT_EXCHANGER_BE.get(), (be, side) -> be.fluidHandler());
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, ELECTROLYSIS_CELL_BE.get(), (be, side) -> be.fluidHandler(side));
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, ELECTROLYSIS_CELL_BE.get(), (be, side) -> be.energy());
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, SPENT_FUEL_RACK_BE.get(), (be, side) -> be.itemHandler());
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, GAS_CENTRIFUGE_BE.get(), (be, side) -> be.fluidHandler());
     }
 }

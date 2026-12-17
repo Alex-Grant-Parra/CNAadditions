@@ -130,7 +130,7 @@ public abstract class ReactorRodBlockEntityMixin extends BlockEntity implements 
     public ItemStack cnaadditions$unload() {
         cnaadditions$syncFuel();
         if (cnaadditions$assembly.isEmpty()) return ItemStack.EMPTY;
-        ItemStack out = FuelAssemblyItem.withRemaining(cnaadditions$assembly, fuel);
+        ItemStack out = FuelAssemblyItem.discharged(cnaadditions$assembly, fuel);
         cnaadditions$assembly = ItemStack.EMPTY;
         fuel = 0;
         cnaadditions$burnCarry = 0;

@@ -1,0 +1,18 @@
+{
+  "type": "create:cutting",
+  "ingredients": [
+    {
+      "item": "cnaadditions:cooled_legacy_fuel_assembly"
+    }
+  ],
+  "processing_time": 200,
+  "results": [
+    {
+      "id": "cnaadditions:chopped_irradiated_thorium"
+    },
+    {
+      "id": "cnaadditions:cladding_hull",
+      "count": 2
+    }
+  ]
+}

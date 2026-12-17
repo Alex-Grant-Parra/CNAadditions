@@ -20,7 +20,18 @@ public enum FuelKind {
      * core; CO2 absorbs even less, so it runs hotter still in a Magnox core. Fast neutrons still cannot sustain it, so
      * it needs a moderator. More U-235 to burn makes it last longer than natural uranium.
      */
-    LEU_2;
+    LEU_2,
+    /**
+     * Thorium driven by recovered U-233. Th-232 becomes U-233 about as fast as U-233 is burnt, so its reactivity hardly
+     * falls over a long life. Graphite loses few neutrons, so it runs in both graphite cores, best with CO2.
+     */
+    THORIUM_U233,
+    /**
+     * Thorium with no fissile driver. It absorbs neutrons that would keep the reaction going (a cost in reactivity) and
+     * makes little heat, but the thorium becomes U-233, which is recovered by reprocessing. As U-233 builds up it
+     * costs the core less. It cannot run a core by itself.
+     */
+    THORIUM_BLANKET;
 
     /** Life of a fresh assembly in ticks at 100% power, before the reactor type's life multiplier. */
     public int lifeTicks(Params p) {
@@ -28,6 +39,8 @@ public enum FuelKind {
             case LEGACY -> p.legacyLifeTicks;
             case NATURAL_URANIUM -> p.naturalLifeTicks;
             case LEU_2 -> p.leu2LifeTicks;
+            case THORIUM_U233 -> p.thoriumLifeTicks;
+            case THORIUM_BLANKET -> p.blanketLifeTicks;
         };
     }
 
@@ -45,7 +58,23 @@ public enum FuelKind {
                 case MAGNOX -> p.leu2MagnoxFactor;
                 case UNCLASSIFIED -> p.leu2UnmoderatedFactor;
             };
+            case THORIUM_U233 -> p.thoriumK(burnup) * switch (type) {
+                case MAGNOX -> 1.0;
+                case RBMK -> p.thoriumLightWaterFactor;
+                case UNCLASSIFIED -> p.thoriumUnmoderatedFactor;
+            };
+            case THORIUM_BLANKET -> p.blanketK(burnup);
         };
+    }
+
+    /** Heat this fuel makes in the same flux, relative to ordinary fuel. */
+    public double heatShare(Params p) {
+        return this == THORIUM_BLANKET ? p.blanketHeatShare : 1;
+    }
+
+    /** True for fuel that keeps a core going; false for a blanket, which only absorbs and breeds. */
+    public boolean drivesCore() {
+        return this != THORIUM_BLANKET;
     }
 
     /** The largest multiplication factor this fuel can have in a core of the given type: fresh. */

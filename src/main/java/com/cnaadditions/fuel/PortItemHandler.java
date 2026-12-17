@@ -32,6 +32,7 @@ public final class PortItemHandler implements IItemHandler {
     @Override
     public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
         if (stack.isEmpty() || !isItemValid(slot, stack)) return stack;
+        if (FuelAssemblyItem.isBlanket(stack) && RefuellingPort.hasBlanket(container)) return stack;
         ItemStack current = container.getItem(slot);
         int limit = Math.min(getSlotLimit(slot), stack.getMaxStackSize());
         if (!current.isEmpty() && (!ItemStack.isSameItemSameComponents(current, stack) || current.getCount() >= limit)) return stack;

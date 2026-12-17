@@ -4,6 +4,7 @@ import com.cnaadditions.reactor.physics.Params;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec.BooleanValue;
 import net.neoforged.neoforge.common.ModConfigSpec.DoubleValue;
 import net.neoforged.neoforge.common.ModConfigSpec.IntValue;
 
@@ -13,7 +14,9 @@ public final class CnaConfig {
 
     private static final DoubleValue LEAKAGE, DOPPLER, FUEL_LOAD_RATE;
     private static final DoubleValue LEGACY_K_FRESH, LEGACY_K_END, FUEL_RHO_RATE, FUEL_LIMITED_DELAY, PORT_SWAP_INTERVAL, REFUEL_EXCESS, DISCHARGE_BURNUP;
-    private static final IntValue LEGACY_LIFE, NATURAL_LIFE, LEU2_LIFE;
+    private static final IntValue LEGACY_LIFE, NATURAL_LIFE, LEU2_LIFE, THORIUM_LIFE, BLANKET_LIFE, SPENT_COOLING;
+    private static final DoubleValue THORIUM_K_FRESH, THORIUM_K_END, BLANKET_K_FRESH, BLANKET_K_END, BLANKET_HEAT, RACK_MELT;
+    private static final BooleanValue RACK_MELTDOWN;
     private static final DoubleValue NATURAL_K_FRESH, NATURAL_K_END, LEU2_K_FRESH, LEU2_K_END;
     private static final DoubleValue GRAPHITE_WORTH, BORON_WORTH, SHUTDOWN_MARGIN, TIP_FRACTION, ORM_FRACTION;
     private static final DoubleValue GRAPHITE_STROKE, GRAPHITE_SCRAM, BORON_STROKE, BORON_SCRAM;
@@ -62,6 +65,20 @@ public final class CnaConfig {
                 .defineInRange("leu2KEnd", d.leu2KEnd, 0.5, 2.0);
         LEU2_LIFE = b.comment("Life of an LEU 2% assembly in ticks at 100% power, before the reactor type's life multiplier.")
                 .defineInRange("leu2LifeTicks", d.leu2LifeTicks, 20, Integer.MAX_VALUE);
+        THORIUM_K_FRESH = b.comment("Infinite multiplication factor of a fresh thorium + U-233 assembly in a graphite, CO2-cooled (Magnox) core. Light water lowers it slightly; no moderator lowers it below critical.")
+                .defineInRange("thoriumKFresh", d.thoriumKFresh, 0.5, 2.0);
+        THORIUM_K_END = b.comment("Infinite multiplication factor of a thorium + U-233 assembly at the end of its life. Breeding keeps it close to the fresh value.")
+                .defineInRange("thoriumKEnd", d.thoriumKEnd, 0.5, 2.0);
+        THORIUM_LIFE = b.comment("Life of a thorium + U-233 assembly in ticks at 100% power, before the reactor type's life multiplier.")
+                .defineInRange("thoriumLifeTicks", d.thoriumLifeTicks, 20, Integer.MAX_VALUE);
+        BLANKET_K_FRESH = b.comment("Infinite multiplication factor of a fresh thorium blanket. Lower costs the core more reactivity.")
+                .defineInRange("blanketKFresh", d.blanketKFresh, 0.0, 1.0);
+        BLANKET_K_END = b.comment("Infinite multiplication factor of a fully irradiated thorium blanket.")
+                .defineInRange("blanketKEnd", d.blanketKEnd, 0.0, 1.0);
+        BLANKET_LIFE = b.comment("Ticks at 100% power until a thorium blanket has bred all its U-233, before the reactor type's life multiplier.")
+                .defineInRange("blanketLifeTicks", d.blanketLifeTicks, 20, Integer.MAX_VALUE);
+        BLANKET_HEAT = b.comment("Heat a thorium blanket makes compared with a fuel assembly in the same place.")
+                .defineInRange("blanketHeatShare", d.blanketHeatShare, 0.01, 1.0);
         REFUEL_EXCESS = b.comment("The reactor asks for fresh fuel when its automatically driven control rods hold less excess reactivity than this, in dollars.")
                 .defineInRange("refuelExcessDollars", d.refuelExcessDollars, 0.0, 100.0);
         FUEL_LIMITED_DELAY = b.comment("Seconds the excess reactivity must stay that low before auto-swap ports replace the most burnt assembly.")
@@ -70,6 +87,15 @@ public final class CnaConfig {
                 .defineInRange("dischargeBurnup", d.dischargeBurnup, 0.0, 1.0);
         PORT_SWAP_INTERVAL = b.comment("Seconds a refuelling port in auto-swap mode waits between two swaps.")
                 .defineInRange("portSwapInterval", d.portSwapInterval, 0.05, 3600.0);
+        b.pop();
+
+        b.comment("Spent fuel.").push("spentFuel");
+        SPENT_COOLING = b.comment("Ticks a fully burnt assembly must cool in a Spent Fuel Rack under water before it can be reprocessed. Less burnt ones take less, in proportion.")
+                .defineInRange("coolingTicks", d.spentCoolingTicks, 20, Integer.MAX_VALUE);
+        RACK_MELTDOWN = b.comment("Whether a Spent Fuel Rack of hot fuel left out of water melts into corium. When false it just stops cooling.")
+                .define("rackMeltdown", d.rackMeltdown);
+        RACK_MELT = b.comment("Ticks one freshly discharged assembly's heat would take to melt a rack out of water if air carried none away. Lower melts sooner.")
+                .defineInRange("rackMeltTicks", d.rackMeltTicks, 20.0, 1.0e9);
         b.pop();
 
         b.comment("Reactor types, recognised from the build. A core is graphite moderated when enough of its fuel channels touch graphite;",
@@ -147,6 +173,16 @@ public final class CnaConfig {
         p.leu2KFresh = LEU2_K_FRESH.get();
         p.leu2KEnd = Math.min(LEU2_K_END.get(), p.leu2KFresh);
         p.leu2LifeTicks = LEU2_LIFE.get();
+        p.thoriumKFresh = THORIUM_K_FRESH.get();
+        p.thoriumKEnd = Math.min(THORIUM_K_END.get(), p.thoriumKFresh);
+        p.thoriumLifeTicks = THORIUM_LIFE.get();
+        p.blanketKFresh = BLANKET_K_FRESH.get();
+        p.blanketKEnd = BLANKET_K_END.get();
+        p.blanketLifeTicks = BLANKET_LIFE.get();
+        p.blanketHeatShare = BLANKET_HEAT.get();
+        p.spentCoolingTicks = SPENT_COOLING.get();
+        p.rackMeltdown = RACK_MELTDOWN.get();
+        p.rackMeltTicks = RACK_MELT.get();
         p.fuelReactivityRate = FUEL_RHO_RATE.get();
         p.fuelLimitedDelay = FUEL_LIMITED_DELAY.get();
         p.refuelExcessDollars = REFUEL_EXCESS.get();

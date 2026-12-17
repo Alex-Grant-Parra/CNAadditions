@@ -73,12 +73,13 @@ final class JeiSelfTest {
         return 0;
     }
 
-    /** Opens JEI on the recipes that make the given fluid, for a screenshot. False when JEI is not running. */
-    static boolean showMaking(Fluid fluid) {
+    /** Opens JEI on the recipes that make the given fluid or item, for a screenshot. False when JEI is not running. */
+    static boolean showMaking(Object made) {
         IJeiRuntime jei = CnaJeiPlugin.runtime();
         if (jei == null) return false;
-        jei.getRecipesGui().show(jei.getJeiHelpers().getFocusFactory()
-                .createFocus(RecipeIngredientRole.OUTPUT, NeoForgeTypes.FLUID_STACK, new FluidStack(fluid, 1000)));
+        var focus = jei.getJeiHelpers().getFocusFactory();
+        if (made instanceof Fluid fluid) jei.getRecipesGui().show(focus.createFocus(RecipeIngredientRole.OUTPUT, NeoForgeTypes.FLUID_STACK, new FluidStack(fluid, 1000)));
+        else jei.getRecipesGui().show(focus.createFocus(RecipeIngredientRole.OUTPUT, VanillaTypes.ITEM_STACK, new ItemStack((Item) made)));
         return true;
     }
 

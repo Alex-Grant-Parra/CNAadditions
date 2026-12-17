@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "cnaadditions:block/spent_fuel_rack_top",
+    "bottom": "cnaadditions:block/spent_fuel_rack_bottom",
+    "side": "cnaadditions:block/spent_fuel_rack_side"
+  }
+}

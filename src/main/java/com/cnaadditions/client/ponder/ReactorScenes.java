@@ -710,6 +710,81 @@ final class ReactorScenes {
         scene.markAsFinished();
     }
 
+    // ------------------------------------------------------------------ Spent fuel rack
+
+    static void spentFuelRack(SceneBuilder scene, SceneBuildingUtil util) {
+        scene.title("spent_fuel_rack", "Cooling spent fuel");
+        scene.configureBasePlate(0, 0, PLATES.get("spent_fuel_rack"));
+        scene.showBasePlate();
+        scene.idle(10);
+        Selection pool = util.select().fromTo(0, 1, 0, 4, 2, 4).substract(util.select().position(RACK));
+        Selection water = util.select().fromTo(1, 1, 1, 3, 2, 3).substract(util.select().position(RACK));
+        scene.world().showSection(util.select().position(RACK), Direction.DOWN);
+        scene.idle(15);
+        ItemStack spent = com.cnaadditions.fuel.FuelAssemblyItem.withRemaining(new ItemStack(Registration.LEU2_FUEL_ASSEMBLY.get()), 0);
+        scene.overlay().showControls(util.vector().topOf(RACK), Pointing.DOWN, 60).rightClick().withItem(spent);
+        scene.overlay().showText(90)
+                .text("Fuel that has been used in a reactor is hot. It keeps making heat, and its radiation harms anyone carrying it")
+                .pointAt(util.vector().topOf(RACK))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(100);
+
+        scene.world().showSection(pool, Direction.UP);
+        scene.idle(15);
+        scene.world().modifyBlock(RACK, s -> s.setValue(com.cnaadditions.fuel.SpentFuelRackBlock.GLOWING, true), false);
+        scene.overlay().showText(90)
+                .colored(PonderPalette.BLUE)
+                .text("A Spent Fuel Rack cools eight assemblies at once, but only under water, so build it into a pool")
+                .pointAt(util.vector().topOf(RACK))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(100);
+        scene.overlay().showText(90)
+                .text("Fill it with funnels or chutes, or by hand. A refuelling port can also push spent fuel straight into it")
+                .pointAt(util.vector().topOf(RACK))
+                .placeNearTarget();
+        scene.idle(100);
+        scene.overlay().showText(90)
+                .text("A fully burnt assembly takes an hour to cool. Funnels and chutes only take out assemblies that have cooled")
+                .pointAt(util.vector().topOf(RACK))
+                .placeNearTarget();
+        scene.idle(100);
+
+        scene.world().setBlocks(water, Blocks.AIR.defaultBlockState(), false);
+        scene.world().modifyBlock(RACK, s -> s.setValue(com.cnaadditions.fuel.SpentFuelRackBlock.GLOWING, false)
+                .setValue(BlockStateProperties.WATERLOGGED, false), false);
+        scene.idle(15);
+        scene.overlay().showText(90)
+                .colored(PonderPalette.RED)
+                .text("If the water is lost, the fuel stops cooling and heats the rack up. A comparator shows how hot it is")
+                .pointAt(util.vector().topOf(RACK))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(100);
+        scene.world().setBlock(RACK, BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("create_new_age", "corium")).defaultBlockState(), true);
+        scene.idle(10);
+        scene.overlay().showText(80)
+                .colored(PonderPalette.RED)
+                .text("A full rack of hot fuel melts into corium within minutes")
+                .pointAt(util.vector().topOf(RACK))
+                .placeNearTarget();
+        scene.idle(90);
+
+        scene.world().setBlocks(water, Blocks.WATER.defaultBlockState(), false);
+        scene.world().setBlock(RACK, Registration.SPENT_FUEL_RACK.get().defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true), false);
+        scene.idle(10);
+        scene.overlay().showControls(util.vector().topOf(RACK), Pointing.DOWN, 60).withItem(new ItemStack(Registration.COOLED_LEU2_FUEL_ASSEMBLY.get()));
+        scene.overlay().showText(110)
+                .colored(PonderPalette.GREEN)
+                .text("Cut cooled assemblies with a Mechanical Saw, dissolve the pieces in sulfuric acid, then mix the solution to get uranium, thorium and U-233 back")
+                .pointAt(util.vector().topOf(RACK))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(120);
+        scene.markAsFinished();
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private static Selection line(SceneBuildingUtil util, BlockPos[] positions) {

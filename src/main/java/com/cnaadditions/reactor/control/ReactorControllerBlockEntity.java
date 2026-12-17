@@ -5,6 +5,7 @@ import com.cnaadditions.coolant.CoolantPortBlockEntity;
 import com.cnaadditions.fuel.FuelAssemblyItem;
 import com.cnaadditions.fuel.FuelChannel;
 import com.cnaadditions.reactor.physics.ControlRod;
+import com.cnaadditions.reactor.physics.FluxSplit;
 import com.cnaadditions.reactor.physics.Params;
 import com.cnaadditions.reactor.physics.ReactorCore;
 import com.cnaadditions.reactor.physics.ReactorType;
@@ -384,26 +385,30 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
      * 100% power gives the whole reactor CNA's normal heat for every channel, so a controlled reactor at full power
      * makes as much heat as the same reactor did before. Rods next to inserted control rods see less flux and get
      * less of it. Channels with no assembly never get heat. With no fuel left, the decay heat goes to the channels
-     * still holding spent assemblies; with none, it left the core with them.
+     * still holding spent assemblies; with none, it left the core with them. Thorium blankets make only part of a fuel
+     * channel's heat, and the core's total is that much lower, so they never push its fuel past full power.
      */
     private void addHeatAndBurnFuel(List<ControlRod> rods, int fuelled, Params p) {
-        double total = baseRodHeat() * type.heatMultiplier(p) * core.thermalPower() * fuelRods.size();
+        double perChannel = baseRodHeat() * type.heatMultiplier(p) * core.thermalPower();
         double life = type.lifeMultiplier(p);
-        double[] shape = new double[fuelRods.size()];
-        double shapeSum = 0;
+        double[] shape = new double[fuelRods.size()], share = new double[fuelRods.size()];
+        double channels = fuelRods.size(), burning = 0;
         for (int i = 0; i < fuelRods.size(); i++) {
             FuelChannel channel = (FuelChannel) fuelRods.get(i);
             if (!channel.cnaadditions$hasAssembly()) continue;
             if (fuelled > 0 && channel.cnaadditions$remaining() <= 0) continue;
+            share[i] = FuelAssemblyItem.kind(channel.cnaadditions$assembly()).heatShare(p);
+            channels -= 1 - share[i];
+            burning += share[i];
             double shadow = 0;
             for (int j : fuelNeighbours[i]) shadow += ControlRod.integralWorth(rods.get(j).insertion);
             shape[i] = 1 / (1 + 0.5 * shadow);
-            shapeSum += shape[i];
         }
+        FluxSplit split = FluxSplit.of(shape, share, channels, burning);
         heatAddedLastTick = 0;
         for (int i = 0; i < fuelRods.size(); i++) {
             ReactorRodBlockEntity rod = fuelRods.get(i);
-            float add = shape[i] > 0 && shapeSum > 0 ? (float) (total * shape[i] / shapeSum) : 0;
+            float add = (float) (perChannel * split.heat[i]);
             if (add > 0) {
                 rod.addHeat(add);
                 heatAddedLastTick += add;
@@ -414,7 +419,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
             // tick of life per tick, as in CNA. Channels shaded by control rods burn more slowly.
             FuelChannel ch = (FuelChannel) rod;
             if (fuelled > 0 && shape[i] > 0 && ch.cnaadditions$remaining() > 0) {
-                double carry = ch.cnaadditions$burnCarry() + core.power() * shape[i] * fuelled / shapeSum / life;
+                double carry = ch.cnaadditions$burnCarry() + core.power() * split.burn[i] / life;
                 int whole = (int) Math.floor(carry);
                 ch.cnaadditions$setBurnCarry(carry - whole);
                 if (whole > 0) {

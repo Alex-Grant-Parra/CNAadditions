@@ -1,0 +1,37 @@
+{
+  "type": "create:compacting",
+  "ingredients": [
+    {
+      "item": "cnaadditions:cladding_hull"
+    },
+    {
+      "item": "cnaadditions:cladding_hull"
+    },
+    {
+      "item": "cnaadditions:cladding_hull"
+    },
+    {
+      "item": "cnaadditions:cladding_hull"
+    },
+    {
+      "item": "cnaadditions:cladding_hull"
+    },
+    {
+      "item": "cnaadditions:cladding_hull"
+    },
+    {
+      "item": "cnaadditions:cladding_hull"
+    },
+    {
+      "item": "cnaadditions:cladding_hull"
+    },
+    {
+      "item": "cnaadditions:cladding_hull"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:cladding_scrap_block"
+    }
+  ]
+}

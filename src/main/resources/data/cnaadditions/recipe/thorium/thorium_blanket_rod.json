@@ -1,0 +1,62 @@
+{
+  "type": "create:sequenced_assembly",
+  "ingredient": {
+    "item": "cnaadditions:cladding_tube"
+  },
+  "loops": 1,
+  "results": [
+    {
+      "id": "cnaadditions:thorium_blanket_rod"
+    }
+  ],
+  "sequence": [
+    {
+      "type": "create:deploying",
+      "ingredients": [
+        {
+          "item": "cnaadditions:incomplete_thorium_blanket_rod"
+        },
+        {
+          "item": "create_new_age:radioactive_thorium"
+        }
+      ],
+      "results": [
+        {
+          "id": "cnaadditions:incomplete_thorium_blanket_rod"
+        }
+      ]
+    },
+    {
+      "type": "create:deploying",
+      "ingredients": [
+        {
+          "item": "cnaadditions:incomplete_thorium_blanket_rod"
+        },
+        {
+          "item": "create_new_age:radioactive_thorium"
+        }
+      ],
+      "results": [
+        {
+          "id": "cnaadditions:incomplete_thorium_blanket_rod"
+        }
+      ]
+    },
+    {
+      "type": "create:pressing",
+      "ingredients": [
+        {
+          "item": "cnaadditions:incomplete_thorium_blanket_rod"
+        }
+      ],
+      "results": [
+        {
+          "id": "cnaadditions:incomplete_thorium_blanket_rod"
+        }
+      ]
+    }
+  ],
+  "transitional_item": {
+    "id": "cnaadditions:incomplete_thorium_blanket_rod"
+  }
+}

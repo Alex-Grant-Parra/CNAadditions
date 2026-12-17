@@ -30,7 +30,7 @@ public final class PonderShots {
     private static int inWorld;
     private static int subject, time, wait;
     private static PonderUI ui;
-    /** JEI pages to screenshot before the Ponder scenes: the fluid each page makes, and the file name. */
+    /** JEI pages to screenshot before the Ponder scenes: the fluid or item each page makes, and the file name. */
     private static final List<Object[]> JEI_PAGES = new ArrayList<>();
     private static int jeiPage = -1, jeiWait;
 
@@ -40,6 +40,8 @@ public final class PonderShots {
         JeiSelfTest.run();
         JEI_PAGES.add(new Object[] {com.cnaadditions.fuel.ProcessFluids.FLUORINE.get(), "electrolysis"});
         JEI_PAGES.add(new Object[] {com.cnaadditions.fuel.ProcessFluids.LEU2_UF6.get(), "gas_centrifuge"});
+        JEI_PAGES.add(new Object[] {Registration.COOLED_THORIUM_BLANKET_ASSEMBLY.get(), "spent_cooling"});
+        JEI_PAGES.add(new Object[] {Registration.URANIUM_233_OXIDE.get(), "uranium_233"});
         nextJeiPage();
     }
 
@@ -47,7 +49,7 @@ public final class PonderShots {
     private static void nextJeiPage() {
         jeiPage++;
         if (jeiPage < JEI_PAGES.size()
-                && JeiSelfTest.showMaking((net.minecraft.world.level.material.Fluid) JEI_PAGES.get(jeiPage)[0])) {
+                && JeiSelfTest.showMaking(JEI_PAGES.get(jeiPage)[0])) {
             jeiWait = 40;
             return;
         }
@@ -58,7 +60,8 @@ public final class PonderShots {
     private static void startPonder() {
         SUBJECTS.addAll(List.of(Registration.REACTOR_CONTROLLER.get(), Registration.BORON_CARBIDE_CONTROL_ROD.get(),
                 Registration.NEUTRON_DETECTOR.get(), Registration.LEGACY_FUEL_ASSEMBLY.get(), Registration.GRAPHITE_BLOCK.get(),
-                Registration.HEAT_EXCHANGER.get(), Registration.ELECTROLYSIS_CELL.get(), Registration.GAS_CENTRIFUGE.get()));
+                Registration.HEAT_EXCHANGER.get(), Registration.ELECTROLYSIS_CELL.get(), Registration.GAS_CENTRIFUGE.get(),
+                Registration.SPENT_FUEL_RACK.get()));
         running = true;
         subject = -1;
         next();

@@ -9,6 +9,9 @@
     "cnaadditions:heat_exchanger",
     "cnaadditions:electrolysis_cell",
     "cnaadditions:gas_centrifuge",
-    "cnaadditions:depleted_uranium_block"
+    "cnaadditions:depleted_uranium_block",
+    "cnaadditions:spent_fuel_rack",
+    "cnaadditions:vitrified_waste_block",
+    "cnaadditions:cladding_scrap_block"
   ]
 }

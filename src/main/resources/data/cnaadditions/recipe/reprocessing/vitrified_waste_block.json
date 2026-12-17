@@ -1,0 +1,22 @@
+{
+  "type": "create:compacting",
+  "ingredients": [
+    {
+      "item": "cnaadditions:vitrified_waste"
+    },
+    {
+      "item": "cnaadditions:vitrified_waste"
+    },
+    {
+      "item": "cnaadditions:vitrified_waste"
+    },
+    {
+      "item": "cnaadditions:vitrified_waste"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:vitrified_waste_block"
+    }
+  ]
+}

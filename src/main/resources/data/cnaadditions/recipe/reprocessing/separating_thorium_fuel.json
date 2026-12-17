@@ -1,0 +1,28 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "type": "neoforge:single",
+      "amount": 500,
+      "fluid": "cnaadditions:dissolved_thorium_fuel"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:uranium_233_oxide",
+      "chance": 0.95
+    },
+    {
+      "id": "create_new_age:radioactive_thorium",
+      "count": 2
+    },
+    {
+      "id": "create_new_age:radioactive_thorium",
+      "chance": 0.7
+    },
+    {
+      "id": "cnaadditions:fission_product_waste",
+      "amount": 250
+    }
+  ]
+}

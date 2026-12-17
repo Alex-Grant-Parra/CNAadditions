@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "glowing=false": {
+      "model": "cnaadditions:block/spent_fuel_rack"
+    },
+    "glowing=true": {
+      "model": "cnaadditions:block/spent_fuel_rack_glowing"
+    }
+  }
+}

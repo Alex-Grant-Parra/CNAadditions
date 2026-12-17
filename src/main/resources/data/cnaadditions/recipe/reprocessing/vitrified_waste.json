@@ -1,0 +1,19 @@
+{
+  "type": "create:mixing",
+  "heat_requirement": "heated",
+  "ingredients": [
+    {
+      "tag": "c:sands"
+    },
+    {
+      "type": "neoforge:single",
+      "amount": 250,
+      "fluid": "cnaadditions:fission_product_waste"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:vitrified_waste"
+    }
+  ]
+}
