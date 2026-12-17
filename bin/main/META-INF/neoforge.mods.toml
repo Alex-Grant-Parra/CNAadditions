@@ -1,0 +1,40 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "All Rights Reserved"
+
+[[mods]]
+modId = "cnaadditions"
+version = "${version}"
+displayName = "CNA Additions"
+description = '''Makes Create: New Age heat and reactor blocks and Create's Display Link waterloggable, and adds Display Link sources for reactor heat maps and statistics.'''
+
+[[mixins]]
+config = "cnaadditions.mixins.json"
+
+[[dependencies.cnaadditions]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.0,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.cnaadditions]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1]"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.cnaadditions]]
+modId = "create_new_age"
+type = "required"
+versionRange = "[1.2.0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.cnaadditions]]
+modId = "create"
+type = "required"
+versionRange = "[6.0.0,)"
+ordering = "AFTER"
+side = "BOTH"

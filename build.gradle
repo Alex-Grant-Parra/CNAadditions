@@ -1,0 +1,82 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.80'
+}
+
+version = mod_version
+group = 'com.cnaadditions'
+base { archivesName = 'cnaadditions' }
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+// Self-test code lives in its own source set so it never ships in the release jar.
+sourceSets { gametest }
+
+def localMods = files("${mods_dir}/${cna_jar}", "${mods_dir}/${create_jar}")
+
+// Create ships Flywheel, Ponder (which holds catnip) and Registrate inside its jar. The display-source code
+// compiles against their classes, so they are unpacked next to the build; at runtime Create provides them.
+def createLibsDir = layout.buildDirectory.dir('createLibs')
+def extractCreateLibs = tasks.register('extractCreateLibs', Sync) {
+    from(zipTree("${mods_dir}/${create_jar}")) {
+        include 'META-INF/jarjar/*.jar'
+        eachFile { path = name }
+        includeEmptyDirs = false
+    }
+    into createLibsDir
+}
+def createLibs = files(createLibsDir.map { it.asFileTree.matching { include '*.jar' } }).builtBy(extractCreateLibs)
+
+neoForge {
+    version = neo_version
+    addModdingDependenciesTo sourceSets.gametest
+
+    runs {
+        client {
+            client()
+            sourceSet = sourceSets.gametest
+        }
+        selfTest {
+            server()
+            sourceSet = sourceSets.gametest
+            systemProperty 'cnaadditions.selftest', 'true'
+            programArgument '--nogui'
+        }
+        clientSelfTest {
+            client()
+            sourceSet = sourceSets.gametest
+            systemProperty 'cnaadditions.clientselftest', 'true'
+        }
+    }
+
+    mods {
+        cnaadditions {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.gametest
+        }
+    }
+}
+
+dependencies {
+    compileOnly localMods
+    compileOnly createLibs
+    gametestImplementation sourceSets.main.output
+    gametestCompileOnly localMods
+    gametestCompileOnly createLibs
+}
+
+// Dev runs load Create and Create: New Age from run/mods; the self-test server also needs an accepted EULA and a flat world.
+tasks.register('prepareRun') {
+    doLast {
+        copy { from localMods; into 'run/mods' }
+        file('run/eula.txt').text = 'eula=true\n'
+        def props = file('run/server.properties')
+        if (!props.exists()) props.text = 'level-type=minecraft\\:flat\ngenerate-structures=false\nspawn-monsters=false\n'
+    }
+}
+tasks.matching { it.name in ['runClient', 'runSelfTest', 'runClientSelfTest'] }.configureEach { dependsOn 'prepareRun' }
+
+tasks.named('processResources', ProcessResources) {
+    inputs.property 'version', mod_version
+    filesMatching('META-INF/neoforge.mods.toml') { expand version: mod_version }
+}

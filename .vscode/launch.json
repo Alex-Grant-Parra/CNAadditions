@@ -1,0 +1,71 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "request": "launch",
+      "name": "Client",
+      "presentation": {
+        "group": "Mod Development - cnaadditions",
+        "order": 0
+      },
+      "projectName": "cnaadditions",
+      "mainClass": "net.neoforged.devlaunch.Main",
+      "args": [
+        "@C:\\Users\\alexg\\Documents\\modFixes\\heatFix\\build\\moddev\\clientRunProgramArgs.txt"
+      ],
+      "vmArgs": [
+        "@C:\\Users\\alexg\\Documents\\modFixes\\heatFix\\build\\moddev\\clientRunVmArgs.txt",
+        "-Dfml.modFolders\u003dcnaadditions%%C:\\Users\\alexg\\Documents\\modFixes\\heatFix\\bin\\main;cnaadditions%%C:\\Users\\alexg\\Documents\\modFixes\\heatFix\\bin\\gametest"
+      ],
+      "cwd": "${workspaceFolder}\\run",
+      "env": {},
+      "console": "internalConsole",
+      "shortenCommandLine": "none"
+    },
+    {
+      "type": "java",
+      "request": "launch",
+      "name": "ClientSelfTest",
+      "presentation": {
+        "group": "Mod Development - cnaadditions",
+        "order": 1
+      },
+      "projectName": "cnaadditions",
+      "mainClass": "net.neoforged.devlaunch.Main",
+      "args": [
+        "@C:\\Users\\alexg\\Documents\\modFixes\\heatFix\\build\\moddev\\clientSelfTestRunProgramArgs.txt"
+      ],
+      "vmArgs": [
+        "@C:\\Users\\alexg\\Documents\\modFixes\\heatFix\\build\\moddev\\clientSelfTestRunVmArgs.txt",
+        "-Dfml.modFolders\u003dcnaadditions%%C:\\Users\\alexg\\Documents\\modFixes\\heatFix\\bin\\main;cnaadditions%%C:\\Users\\alexg\\Documents\\modFixes\\heatFix\\bin\\gametest"
+      ],
+      "cwd": "${workspaceFolder}\\run",
+      "env": {},
+      "console": "internalConsole",
+      "shortenCommandLine": "none"
+    },
+    {
+      "type": "java",
+      "request": "launch",
+      "name": "SelfTest",
+      "presentation": {
+        "group": "Mod Development - cnaadditions",
+        "order": 2
+      },
+      "projectName": "cnaadditions",
+      "mainClass": "net.neoforged.devlaunch.Main",
+      "args": [
+        "@C:\\Users\\alexg\\Documents\\modFixes\\heatFix\\build\\moddev\\selfTestRunProgramArgs.txt"
+      ],
+      "vmArgs": [
+        "@C:\\Users\\alexg\\Documents\\modFixes\\heatFix\\build\\moddev\\selfTestRunVmArgs.txt",
+        "-Dfml.modFolders\u003dcnaadditions%%C:\\Users\\alexg\\Documents\\modFixes\\heatFix\\bin\\main;cnaadditions%%C:\\Users\\alexg\\Documents\\modFixes\\heatFix\\bin\\gametest"
+      ],
+      "cwd": "${workspaceFolder}\\run",
+      "env": {},
+      "console": "internalConsole",
+      "shortenCommandLine": "none"
+    }
+  ]
+}

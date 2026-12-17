@@ -1,0 +1,7 @@
+{
+  "parent": "create_new_age:block/reactor_rod",
+  "textures": {
+    "2": "create_new_age:block/reactor_rod_on",
+    "particle": "create_new_age:block/reactor_rod_on"
+  }
+}

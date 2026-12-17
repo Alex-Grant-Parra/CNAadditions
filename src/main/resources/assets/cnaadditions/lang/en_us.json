@@ -1,0 +1,22 @@
+{
+  "cnaadditions.display_source.reactor_map": "Reactor Heat Map",
+  "cnaadditions.display_source.reactor_map.column": "Column colour",
+  "cnaadditions.display_source.reactor_map.column.hottest": "Hottest rod",
+  "cnaadditions.display_source.reactor_map.column.average": "Average of rods",
+  "cnaadditions.display_source.reactor_map.summary": "Summary line",
+  "cnaadditions.display_source.reactor_map.summary.show": "Show",
+  "cnaadditions.display_source.reactor_map.summary.hide": "Hide",
+
+  "cnaadditions.display_source.reactor_status": "Reactor Status",
+  "cnaadditions.display_source.reactor_status.display": "Displayed Info",
+  "cnaadditions.display_source.reactor_status.hotspot": "Hotspot temperature",
+  "cnaadditions.display_source.reactor_status.average": "Average rod temperature",
+  "cnaadditions.display_source.reactor_status.meltdown": "Hotspot % of meltdown",
+  "cnaadditions.display_source.reactor_status.fuel_level": "Fuel level %",
+  "cnaadditions.display_source.reactor_status.fuel_time": "Fuel time left",
+  "cnaadditions.display_source.reactor_status.active_rods": "Fuelled rods",
+  "cnaadditions.display_source.reactor_status.fuel_items": "Fuel in acceptors",
+  "cnaadditions.display_source.reactor_status.vent_heat": "Average vent temperature",
+
+  "cnaadditions.display_source.no_reactor": "No reactor"
+}

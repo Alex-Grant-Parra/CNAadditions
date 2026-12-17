@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.cnaadditions.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "PatchedBlocksMixin",
+    "StateDefinitionBuilderMixin",
+    "BlockMixin",
+    "BlockBehaviourMixin",
+    "BlockStateBaseMixin",
+    "BlockItemMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
