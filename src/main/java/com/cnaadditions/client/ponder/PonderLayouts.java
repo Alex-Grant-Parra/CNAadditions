@@ -30,6 +30,7 @@ public final class PonderLayouts {
         PLATES.put("refuelling", 7);
         PLATES.put("graphite_core", 9);
         PLATES.put("heat_exchanger", 5);
+        PLATES.put("coolant_loop", 9);
     }
 
     /** Height of every schematic (plate plus room above it). */
@@ -48,6 +49,17 @@ public final class PonderLayouts {
     public static final BlockPos COOLANT_PORT = new BlockPos(3, 1, 2), CORE_CONTROLLER = new BlockPos(1, 1, 4);
     // heat_exchanger: exchanger in the middle, steam pipe from the north, water pipe to the south, heat pipes west.
     public static final BlockPos EXCHANGER = new BlockPos(2, 1, 2);
+
+    /*
+     * coolant_loop: the graphite_core checker again (x 4..8, z 5..7: 7 fuel rods, control rods in the middle row), with
+     * its controller west. One port (5, 1, 4) north of it: steam leaves north through a pump to the exchanger (2, 1, 1); water returns
+     * from the exchanger south and east through a second pump into the port's west face. The two lines never touch, so
+     * they stay separate pipe networks. Heat pipes leave the exchanger west.
+     */
+    public static final BlockPos LOOP_PORT = new BlockPos(5, 1, 4), LOOP_EXCHANGER = new BlockPos(2, 1, 1), LOOP_CONTROLLER = new BlockPos(3, 1, 6);
+    public static final BlockPos STEAM_PUMP = new BlockPos(5, 1, 2), WATER_PUMP = new BlockPos(3, 1, 4);
+    public static final BlockPos[] STEAM_LINE = {new BlockPos(5, 1, 3), STEAM_PUMP, new BlockPos(5, 1, 1), new BlockPos(4, 1, 1), new BlockPos(3, 1, 1)};
+    public static final BlockPos[] WATER_LINE = {new BlockPos(2, 1, 2), new BlockPos(2, 1, 3), new BlockPos(2, 1, 4), WATER_PUMP, new BlockPos(4, 1, 4)};
 
     private PonderLayouts() {}
 
@@ -106,6 +118,24 @@ public final class PonderLayouts {
                 for (int z : new int[] {0, 1, 3, 4}) set.accept(new BlockPos(2, 1, z), block("create", "fluid_pipe"));
                 set.accept(new BlockPos(1, 1, 2), cna("heat_pipe"));
                 set.accept(new BlockPos(0, 1, 2), cna("heat_pipe"));
+            }
+            case "coolant_loop" -> {
+                for (int x = 4; x <= 8; x++)
+                    for (int z = 5; z <= 7; z++) {
+                        BlockPos pos = new BlockPos(x, 1, z);
+                        if ((x + z) % 2 == 0) set.accept(pos, rod(Direction.Axis.Y));
+                        else if (z == 6) set.accept(pos, Registration.BORON_CARBIDE_CONTROL_ROD.get().defaultBlockState());
+                        else set.accept(pos, Registration.GRAPHITE_BLOCK.get().defaultBlockState());
+                    }
+                set.accept(LOOP_CONTROLLER, controller(Direction.WEST));
+                set.accept(LOOP_PORT, Registration.COOLANT_PORT.get().defaultBlockState());
+                set.accept(LOOP_EXCHANGER, Registration.HEAT_EXCHANGER.get().defaultBlockState());
+                for (BlockPos p : STEAM_LINE) if (!p.equals(STEAM_PUMP)) set.accept(p, block("create", "fluid_pipe"));
+                for (BlockPos p : WATER_LINE) if (!p.equals(WATER_PUMP)) set.accept(p, block("create", "fluid_pipe"));
+                set.accept(STEAM_PUMP, block("create", "mechanical_pump").setValue(BlockStateProperties.FACING, Direction.NORTH));
+                set.accept(WATER_PUMP, block("create", "mechanical_pump").setValue(BlockStateProperties.FACING, Direction.EAST));
+                set.accept(new BlockPos(1, 1, 1), cna("heat_pipe"));
+                set.accept(new BlockPos(0, 1, 1), cna("heat_pipe"));
             }
             default -> throw new IllegalArgumentException(scene);
         }

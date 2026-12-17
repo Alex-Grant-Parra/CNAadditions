@@ -12,7 +12,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import com.cnaadditions.coolant.HeatExchangerBlockEntity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
@@ -37,14 +42,70 @@ final class PonderSchematics {
     private static final int SPACING = 12;
     private static final Map<String, BlockPos> origins = new LinkedHashMap<>();
 
+    private static final int LOOP_WATER = 4000;
+    private static final int PUMP_RPM = Integer.getInteger("cnaadditions.pumprpm", 128);
+    private static double loopConverted;
+
     private PonderSchematics() {}
 
     static void tick(ServerLevel level, int tick, BlockPos origin, BiConsumer<String, Boolean> check) {
+        if (tick > 60 && tick <= 240) {
+            boil(level);
+            drainExchanger(level);
+        }
         switch (tick) {
             case 30 -> build(level, origin, check);
+            case 60 -> fullPower(level, check);
             case 200 -> verify(level, check);
+            case 240 -> verifyLoop(level, check);
             default -> {}
         }
+    }
+
+    /** The coolant loop's controller recognises its core. */
+    private static void fullPower(ServerLevel level, BiConsumer<String, Boolean> check) {
+        BlockPos o = origins.get("coolant_loop");
+        if (!(level.getBlockEntity(o.offset(PonderLayouts.LOOP_CONTROLLER)) instanceof ReactorControllerBlockEntity c)) {
+            check.accept("ponder coolant loop has its controller", false);
+            return;
+        }
+        check.accept(String.format("ponder coolant loop is an RBMK-style core its controller runs (%s, %s)", c.reactorType(), c.status()),
+                c.reactorType() == ReactorType.RBMK && c.status().operating);
+    }
+
+    /**
+     * Boils water in the port as a core at power does (TypesSelfTest covers the reactor doing it; raising a real core
+     * to power takes minutes). 20 mB a tick is about 900 heat a tick, a large core's worth.
+     */
+    private static void boil(ServerLevel level) {
+        if (level.getBlockEntity(origins.get("coolant_loop").offset(PonderLayouts.LOOP_PORT)) instanceof CoolantPortBlockEntity port) {
+            int taken = port.takeCold(Math.min(20, port.hotRoom()));
+            port.putHot(ReactorType.Coolant.WATER, taken);
+        }
+    }
+
+    /** Something using all the exchanger's heat, as a player's engines would; counts the steam it turned to water. */
+    private static void drainExchanger(ServerLevel level) {
+        BlockPos o = origins.get("coolant_loop");
+        if (o != null && level.getBlockEntity(o.offset(PonderLayouts.LOOP_EXCHANGER)) instanceof HeatExchangerBlockEntity ex) {
+            loopConverted += ex.getHeat() / com.cnaadditions.CnaConfig.params().waterHeatPerMb;
+            ex.setHeat(0);
+        }
+    }
+
+    /**
+     * Real Create pumps and pipes: the steam must reach the exchanger and the water come back, so the port keeps most
+     * of its water although far more than that has been boiled.
+     */
+    private static void verifyLoop(ServerLevel level, BiConsumer<String, Boolean> check) {
+        BlockPos o = origins.get("coolant_loop");
+        CoolantPortBlockEntity port = (CoolantPortBlockEntity) level.getBlockEntity(o.offset(PonderLayouts.LOOP_PORT));
+        HeatExchangerBlockEntity ex = (HeatExchangerBlockEntity) level.getBlockEntity(o.offset(PonderLayouts.LOOP_EXCHANGER));
+        String state = String.format("%.0f mB of steam turned back to water; port %d mB water, %d mB steam; exchanger %d mB steam, %d mB water",
+                loopConverted, port.coldAmount(), port.hotAmount(), ex.fluidHandler().getFluidInTank(0).getAmount(),
+                ex.fluidHandler().getFluidInTank(1).getAmount());
+        int lost = LOOP_WATER - port.coldAmount();
+        check.accept("ponder coolant loop circulates through real pumps and pipes: " + state, loopConverted > 1000 && lost < loopConverted / 4);
     }
 
     private static void build(ServerLevel level, BlockPos origin, BiConsumer<String, Boolean> check) {
@@ -98,6 +159,27 @@ final class PonderSchematics {
         }
         if (level.getBlockEntity(origins.get("graphite_core").offset(PonderLayouts.COOLANT_PORT)) instanceof CoolantPortBlockEntity port)
             port.fluidHandler().fill(new FluidStack(Fluids.WATER, 8000), FluidAction.EXECUTE);
+        // The coolant loop: fuel, water, and a creative motor turning each pump through a cogwheel above it.
+        BlockPos loop = origins.get("coolant_loop");
+        for (BlockPos p : BlockPos.betweenClosed(loop, loop.offset(9, 1, 9)))
+            if (level.getBlockEntity(p) instanceof ReactorRodBlockEntity rod) rod.fuel = com.cnaadditions.CnaConfig.params().legacyLifeTicks;
+        if (level.getBlockEntity(loop.offset(PonderLayouts.LOOP_PORT)) instanceof CoolantPortBlockEntity port)
+            port.fluidHandler().fill(new FluidStack(Fluids.WATER, LOOP_WATER), FluidAction.EXECUTE);
+        power(level, loop.offset(PonderLayouts.STEAM_PUMP), Direction.Axis.Z, Direction.SOUTH);
+        power(level, loop.offset(PonderLayouts.WATER_PUMP), Direction.Axis.X, Direction.EAST);
+    }
+
+    /** A cogwheel on top of the pump, turned by a creative motor beside it on the pump's axis. */
+    private static void power(ServerLevel level, BlockPos pump, Direction.Axis axis, Direction motorFacing) {
+        BlockPos cog = pump.above();
+        level.setBlock(cog, BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("create", "cogwheel")).defaultBlockState()
+                .setValue(BlockStateProperties.AXIS, axis), 3);
+        level.setBlock(cog.relative(motorFacing.getOpposite()), BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("create", "creative_motor"))
+                .defaultBlockState().setValue(BlockStateProperties.FACING, motorFacing), 3);
+        if (level.getBlockEntity(cog.relative(motorFacing.getOpposite())) instanceof com.simibubi.create.foundation.blockEntity.SmartBlockEntity motor) {
+            var speed = motor.getBehaviour(com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollValueBehaviour.TYPE);
+            if (speed != null) speed.setValue(PUMP_RPM);
+        }
     }
 
     private static void verify(ServerLevel level, BiConsumer<String, Boolean> check) {

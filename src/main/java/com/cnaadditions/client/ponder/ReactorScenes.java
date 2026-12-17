@@ -391,6 +391,12 @@ final class ReactorScenes {
                 .pointAt(util.vector().topOf(4, 1, 4))
                 .placeNearTarget();
         scene.idle(90);
+        scene.overlay().showText(90)
+                .colored(PonderPalette.RED)
+                .text("Small cores lose too many neutrons: with fewer than six fuel rods a reactor never reaches power")
+                .pointAt(util.vector().topOf(4, 1, 4))
+                .placeNearTarget();
+        scene.idle(100);
 
         scene.world().showSection(util.select().position(CORE_CONTROLLER), Direction.DOWN);
         scene.idle(10);
@@ -480,7 +486,108 @@ final class ReactorScenes {
         scene.markAsFinished();
     }
 
+    // ------------------------------------------------------------------ A whole coolant loop
+
+    static void coolantLoop(SceneBuilder scene, SceneBuildingUtil util) {
+        scene.title("coolant_loop", "Building a coolant loop");
+        scene.configureBasePlate(0, 0, PLATES.get("coolant_loop"));
+        scene.scaleSceneView(0.8f);
+        scene.showBasePlate();
+        scene.idle(10);
+        Selection core = util.select().fromTo(4, 1, 5, 8, 1, 7).add(util.select().position(LOOP_CONTROLLER));
+        Selection steam = line(util, STEAM_LINE);
+        Selection water = line(util, WATER_LINE);
+        Selection heatPipes = util.select().fromTo(0, 1, 1, 1, 1, 1);
+
+        scene.world().showSection(core, Direction.DOWN);
+        scene.idle(15);
+        scene.overlay().showText(80)
+                .text("This graphite core will be cooled by water, making it an RBMK-style reactor")
+                .pointAt(util.vector().topOf(6, 1, 6))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.world().showSection(util.select().position(LOOP_PORT), Direction.DOWN);
+        scene.idle(15);
+        scene.overlay().showText(80)
+                .text("One Coolant Port is enough: pipes can fill it with cold coolant and drain hot coolant from it")
+                .pointAt(util.vector().topOf(LOOP_PORT))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.world().showSection(steam, Direction.DOWN);
+        scene.idle(10);
+        scene.world().showSection(util.select().position(LOOP_EXCHANGER), Direction.DOWN);
+        scene.idle(15);
+        spin(scene, util, STEAM_PUMP);
+        scene.overlay().showOutline(PonderPalette.RED, "steam", steam, 90);
+        scene.overlay().showText(90)
+                .text("A Mechanical Pump pointing away from the port pulls the steam out and sends it to a Heat Exchanger")
+                .pointAt(util.vector().topOf(STEAM_PUMP))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(100);
+
+        scene.world().showSection(heatPipes, Direction.EAST);
+        scene.idle(15);
+        scene.overlay().showText(80)
+                .text("The exchanger turns the steam back into water and gives its heat to heat pipes")
+                .pointAt(util.vector().topOf(LOOP_EXCHANGER))
+                .placeNearTarget();
+        scene.idle(90);
+
+        scene.world().showSection(water, Direction.DOWN);
+        scene.idle(15);
+        spin(scene, util, WATER_PUMP);
+        scene.overlay().showOutline(PonderPalette.BLUE, "water", water, 90);
+        scene.overlay().showText(90)
+                .text("A second pump, pointing towards the port, brings the water back to it")
+                .pointAt(util.vector().topOf(WATER_PUMP))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(100);
+
+        scene.overlay().showText(90)
+                .colored(PonderPalette.RED)
+                .text("Keep the two lines apart: pipes that touch join into one network, and the loop stops working")
+                .pointAt(util.vector().topOf(4, 1, 1))
+                .placeNearTarget();
+        scene.idle(100);
+        scene.overlay().showText(90)
+                .text("Pumps need rotation: 64 RPM or more, or the steam backs up. Fill the loop with water before raising the power")
+                .pointAt(util.vector().topOf(WATER_PUMP))
+                .placeNearTarget();
+        scene.idle(100);
+        scene.overlay().showText(90)
+                .colored(PonderPalette.RED)
+                .text("If the heat is not used, the exchanger stops, steam backs up and the reactor trips on low coolant")
+                .pointAt(util.vector().topOf(LOOP_EXCHANGER))
+                .placeNearTarget();
+        scene.idle(100);
+        scene.overlay().showText(100)
+                .text("Fill the same build with TFMG carbon dioxide instead and it is a Magnox-style reactor: only the coolant decides")
+                .pointAt(util.vector().topOf(LOOP_PORT))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(110);
+        scene.markAsFinished();
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    private static Selection line(SceneBuildingUtil util, BlockPos[] positions) {
+        Selection s = util.select().position(positions[0]);
+        for (int i = 1; i < positions.length; i++) s = s.add(util.select().position(positions[i]));
+        return s;
+    }
+
+    /** Shows a pump turning (Create reads a kinetic block's speed from its data). */
+    private static void spin(SceneBuilder scene, SceneBuildingUtil util, BlockPos pump) {
+        scene.world().modifyBlockEntityNBT(util.select().position(pump), com.simibubi.create.content.kinetics.base.KineticBlockEntity.class,
+                nbt -> nbt.putFloat("Speed", 32));
+    }
 
     private static void lightRods(SceneBuilder scene, Selection rods, boolean lit) {
         scene.world().modifyBlocks(rods, s -> s.hasProperty(BlockStateProperties.LIT) ? s.setValue(BlockStateProperties.LIT, lit) : s, false);

@@ -36,6 +36,8 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .addStoryBoard("refuelling", ReactorScenes::refuelling, TAG);
         h.forComponents(Registration.GRAPHITE_BLOCK.get(), Registration.COOLANT_PORT.get())
                 .addStoryBoard("graphite_core", ReactorScenes::graphiteCore, TAG);
+        h.forComponents(Registration.COOLANT_PORT.get(), Registration.HEAT_EXCHANGER.get())
+                .addStoryBoard("coolant_loop", ReactorScenes::coolantLoop, TAG);
         h.forComponents(Registration.HEAT_EXCHANGER.get(), Registration.COOLANT_PORT.get())
                 .addStoryBoard("heat_exchanger", ReactorScenes::heatExchanger, TAG);
     }
