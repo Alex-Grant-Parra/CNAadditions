@@ -14,7 +14,7 @@ import net.minecraft.network.chat.MutableComponent;
 public final class ReactorReadout {
     public enum Stat {
         STATUS, POWER, THERMAL_POWER, TARGET_POWER, PERIOD, REACTIVITY, FUEL_TEMPERATURE, ROD_INSERTION, ORM,
-        DECAY_HEAT, SHUTDOWN_MARGIN, FUELLED_RODS, REACTOR_TYPE, FUEL_BURNUP, REFUEL, COOLANT_LEVEL, STEAM_VOID;
+        DECAY_HEAT, SHUTDOWN_MARGIN, FUELLED_RODS, REACTOR_TYPE, FUEL_BURNUP, REFUEL, COOLANT_LEVEL, STEAM_VOID, XENON, XENON_RESTART;
 
         public String key() {
             return "cnaadditions.display_source.reactor_control." + name().toLowerCase(Locale.ROOT);
@@ -82,6 +82,16 @@ public final class ReactorReadout {
                 yield Component.literal(level < 0 ? "-" : String.format(Locale.ROOT, "%.0f%%", level * 100));
             }
             case STEAM_VOID -> Component.literal(r.getBoolean("Voids") ? String.format(Locale.ROOT, "%.0f%%", r.getDouble("Void") * 100) : "-");
+            case XENON -> {
+                if (!r.getBoolean("XenonOn")) yield Component.literal("-");
+                yield Component.literal(String.format(Locale.ROOT, "%.2f $ ", r.getDouble("Xenon")))
+                        .append(Component.translatable(r.getBoolean("XenonRising") ? "cnaadditions.goggles.xenon_rising" : "cnaadditions.goggles.xenon_falling"));
+            }
+            case XENON_RESTART -> {
+                double wait = r.getDouble("XenonWait");
+                if (Double.isInfinite(wait)) yield Component.translatable("cnaadditions.goggles.xenon_needs_fuel");
+                yield wait > 0 ? Component.literal(minutes(wait)) : Component.literal("-");
+            }
         };
     }
 
@@ -140,6 +150,12 @@ public final class ReactorReadout {
             Component orm = line("orm", value(Stat.ORM));
             lines.add(r.getBoolean("OrmLow") ? orm.copy().withStyle(ChatFormatting.RED) : orm);
         }
+        if (r.getBoolean("XenonOn")) lines.add(line("xenon", value(Stat.XENON)));
+        double xenonWait = r.getDouble("XenonWait");
+        if (Double.isInfinite(xenonWait))
+            lines.add(Component.translatable("cnaadditions.goggles.xenon_needs_fuel").withStyle(ChatFormatting.GOLD));
+        else if (xenonWait > 0)
+            lines.add(Component.translatable("cnaadditions.goggles.xenon_pit", minutes(xenonWait)).withStyle(ChatFormatting.GOLD));
         if (r.getBoolean("FuelLimited"))
             lines.add(Component.translatable("cnaadditions.goggles.refuel_needed").withStyle(ChatFormatting.GOLD));
         double restart = r.getDouble("Restart");
@@ -171,6 +187,12 @@ public final class ReactorReadout {
         double pct = fraction * 100;
         if (pct != 0 && Math.abs(pct) < 0.1) return String.format(Locale.ROOT, "%.1e%%", pct);
         return String.format(Locale.ROOT, "%.1f%%", pct);
+    }
+
+    /** A wait as minutes and seconds, rounded up to the next 10 s. */
+    public static String minutes(double seconds) {
+        long s = (long) Math.ceil(seconds / 10) * 10;
+        return s >= 60 ? String.format(Locale.ROOT, "%d min %02d s", s / 60, s % 60) : s + " s";
     }
 
     public static String period(double seconds) {

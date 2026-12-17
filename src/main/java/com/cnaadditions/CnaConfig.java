@@ -23,6 +23,7 @@ public final class CnaConfig {
     private static final DoubleValue GRAPHITE_STROKE, GRAPHITE_SCRAM, BORON_STROKE, BORON_SCRAM;
     private static final DoubleValue REG_MIN_PERIOD, REG_TAU;
     private static final DoubleValue DECAY_TIME_SCALE;
+    private static final DoubleValue XENON_DOLLARS, IODINE_HALF_LIFE, XENON_HALF_LIFE, XENON_BURN, RESTART_EXCESS;
     private static final DoubleValue TRIP_POWER, TRIP_PERIOD, TRIP_FUEL_TEMP, TRIP_COOLING, TRIP_COOLANT, RESTART_DELAY;
     private static final DoubleValue MODERATED_SHARE, RBMK_HEAT, RBMK_LIFE, MAGNOX_HEAT, MAGNOX_LIFE, RATED_HEAT, WATER_HEAT, CO2_HEAT, VOID_DOLLARS, NOMINAL_VOID;
     private static final IntValue GRAPHITE_FACES;
@@ -155,6 +156,20 @@ public final class CnaConfig {
         RESTART_DELAY = b.comment("Seconds every condition must stay safe before an automatic restart.").defineInRange("restartDelay", d.restartDelay, 0.0, 3600.0);
         b.pop();
 
+        b.comment("Xenon-135 poisoning. Fission makes iodine-135, which decays into xenon-135, a strong neutron absorber. At steady",
+                "power the regulator holds it; after a trip or a power cut xenon peaks minutes later (the iodine pit) and can stop a",
+                "restart until it decays. Real half-lives (6.6 h and 9.2 h) run 60 times faster by default.").push("xenon");
+        XENON_DOLLARS = b.comment("Reactivity of the xenon in a core at steady 100% power, in dollars. After a full-power trip it peaks at about",
+                "2.4 times this. 0 turns xenon off. The fuel's multiplication factors already include this much, so steady",
+                "full-power operation does not depend on it.").defineInRange("fullPowerWorth", d.xenonDollars, 0.0, 3.5);
+        IODINE_HALF_LIFE = b.comment("Half-life of iodine-135, in seconds.").defineInRange("iodineHalfLife", d.iodineHalfLife, 1.0, 1.0e6);
+        XENON_HALF_LIFE = b.comment("Half-life of xenon-135, in seconds.").defineInRange("xenonHalfLife", d.xenonHalfLife, 1.0, 1.0e6);
+        XENON_BURN = b.comment("Xenon burnt by the neutron flux at 100% power, relative to its own decay. Higher makes the peak after a trip higher.")
+                .defineInRange("burnRatio", d.xenonBurnRatio, 0.0, 100.0);
+        RESTART_EXCESS = b.comment("Excess reactivity, in dollars, a tripped core must keep with its rods out through the coming xenon peak",
+                "before it restarts automatically.").defineInRange("restartExcess", d.restartExcessDollars, 0.0, 100.0);
+        b.pop();
+
         RadiationParams r = RadiationParams.defaults();
         b.comment("Radiation. Dose rates are in mSv per second at one block from a source with nothing in between, and fall with",
                 "the square of distance and by half for every half-value layer of blocks in the way (see the cnaadditions:radiation_shielding",
@@ -236,6 +251,12 @@ public final class CnaConfig {
         p.tripFuelTemp = TRIP_FUEL_TEMP.get();
         p.tripCooling = TRIP_COOLING.get();
         p.restartDelay = RESTART_DELAY.get();
+        p.xenonDollars = XENON_DOLLARS.get();
+        p.iodineHalfLife = IODINE_HALF_LIFE.get();
+        p.xenonHalfLife = XENON_HALF_LIFE.get();
+        if (Math.abs(p.iodineHalfLife - p.xenonHalfLife) < 1e-3 * p.xenonHalfLife) p.xenonHalfLife *= 1.01; // the shut-down solution needs them apart
+        p.xenonBurnRatio = XENON_BURN.get();
+        p.restartExcessDollars = RESTART_EXCESS.get();
         p.tripCoolantLevel = TRIP_COOLANT.get();
         p.graphiteFacesPerChannel = GRAPHITE_FACES.get();
         p.moderatedShare = MODERATED_SHARE.get();

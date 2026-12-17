@@ -172,6 +172,107 @@ final class PhysicsSelfTest {
         fluxSplit(check);
         rackHeat(check);
         reactorTypes(check);
+        xenon(check);
+    }
+
+    // ------------------------------------------------------------------ xenon
+
+    /** Mid-life fuel for every channel such that the core, with its rods out and steady full-power xenon, has this much excess. */
+    private void fuelForExcess(int n, double dollars) {
+        double kEff = 1 / (1 - dollars * p.beta);
+        fuel(n, kEff * (n + p.leakageRods) / n);
+    }
+
+    private void scramPulse() {
+        in.scramSignal = true;
+        tick();
+        in.scramSignal = false;
+    }
+
+    /**
+     * Xenon at real time scale (60 times faster than real): it builds up after a start-up, peaks after a trip, holds a
+     * low-excess core down until it decays, and the automatic restart waits for that, then restarts on its own.
+     */
+    private void xenon(BiConsumer<String, Boolean> check) {
+        build(16, RodType.BORON_CARBIDE, 2);
+        fuelForExcess(16, 2.0);
+        int reached = runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        runFor(120);
+        double[] range = holdRange(2 * 3600, false);
+        check.accept(String.format("xenon builds up after a start-up (%.3f of its full-power level after 2 h) while the regulator holds 100%%: %.2f%%..%.2f%%",
+                core.xenon(), range[0] * 100, range[1] * 100), reached >= 0 && Math.abs(core.xenon() - 1) < 0.03
+                && range[0] > 0.995 && range[1] < 1.005 && !core.tripped());
+
+        // Trip from full power with 2 $ of excess reactivity: the iodine pit.
+        in.autoRestart = true;
+        scramPulse();
+        runFor(1);
+        double predicted = core.xenonWait();
+        double peak = 0, peakAt = 0, restartAt = -1, fullAt = -1;
+        boolean askedForFuel = false;
+        for (int t = 0; t < 90 * 60 * TICKS_PER_SECOND; t++) {
+            tick();
+            double s = t / (double) TICKS_PER_SECOND;
+            if (core.xenon() > peak) {
+                peak = core.xenon();
+                peakAt = s;
+            }
+            if (core.tripped() || restartAt < 0) askedForFuel |= core.fuelLimited(p);
+            if (restartAt < 0 && !core.tripped()) restartAt = s;
+            if (restartAt >= 0 && fullAt < 0 && Math.abs(core.power() - 1) < 0.01) fullAt = s;
+        }
+        check.accept(String.format("after a full-power trip xenon peaks at %.2f times its full-power level, %.1f min later", peak, peakAt / 60),
+                peak > 2.2 && peak < 2.6 && peakAt > 7 * 60 && peakAt < 11 * 60);
+        check.accept(String.format("with 2 $ of excess the controller predicts the pit holds it down for %.1f min", predicted / 60),
+                predicted > 15 * 60 && predicted < 40 * 60);
+        check.accept(String.format("automatic restart waits out the xenon: restarts after %.1f min, back at 100%% after %.1f min", restartAt / 60, fullAt / 60),
+                restartAt >= predicted && restartAt < predicted + p.restartDelay + 60 && fullAt > restartAt && fullAt < 75 * 60);
+        check.accept("... and never asks for fresh fuel while waiting for xenon", !askedForFuel);
+
+        // Load follow: 100% -> 50% -> 100% with the same core, xenon settled again first.
+        runFor(90 * 60);
+        in.targetPower = 0.5;
+        runUntil(10 * 60, () -> Math.abs(core.power() - 0.5) < 0.005);
+        double low = Double.MAX_VALUE, high = 0, xenonTop = 0;
+        askedForFuel = false;
+        for (int t = 0; t < 3600 * TICKS_PER_SECOND; t++) {
+            tick();
+            low = Math.min(low, core.power());
+            high = Math.max(high, core.power());
+            xenonTop = Math.max(xenonTop, core.xenon());
+            askedForFuel |= core.fuelLimited(p);
+        }
+        check.accept(String.format("cut to 50%%: xenon swells to %.2f, the rods make up for it, power holds %.1f%%..%.1f%%, no call for fuel",
+                xenonTop, low * 100, high * 100), xenonTop > 1.2 && low > 0.49 && high < 0.51 && !askedForFuel && !core.tripped());
+        in.targetPower = 1;
+        reached = runUntil(15 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        check.accept("back to 100% after the cut in " + reached + " s, no trip", reached >= 0 && !core.tripped());
+
+        // A core that could never restart, even once its xenon has gone, asks for fresh fuel; given it, restarts by itself.
+        scramPulse();
+        fuelForExcess(16, -3.0);
+        runFor(5 * 60);
+        check.accept(String.format("tripped core too weak to restart even without xenon: asks for fuel (%s), wait %s",
+                core.fuelLimited(p), core.xenonWait()), core.fuelLimited(p) && Double.isInfinite(core.xenonWait()) && core.tripped());
+        fuelForExcess(16, 2.0);
+        reached = runUntil(90 * 60, () -> !core.tripped() && Math.abs(core.power() - 1) < 0.01);
+        check.accept("... refuelled, it restarts by itself and returns to 100% in " + reached / 60 + " min", reached >= 0);
+        in.autoRestart = false;
+        runFor(90 * 60); // xenon steady again
+
+        // A save from before xenon existed starts with steady xenon for its power, so loading it changes nothing.
+        net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+        core.save(tag);
+        tag.remove("Iodine");
+        tag.remove("Xenon");
+        tag.remove("XenonWait");
+        double before = core.power();
+        core = new ReactorCore();
+        core.load(tag);
+        double[] after = holdRange(60, false);
+        check.accept(String.format("loading a reactor saved before xenon: xenon starts at its steady level (%.3f), power stays put (%.1f%%..%.1f%%)",
+                core.xenon(), after[0] * 100, after[1] * 100), Math.abs(core.xenon() - p.xenonEquilibrium(before)) < 0.01
+                && after[0] > 0.98 && after[1] < 1.02);
     }
 
     // ------------------------------------------------------------------ reactor types

@@ -140,6 +140,27 @@ public final class Params {
     /** How fast the regulator may change reactivity, in dollars per second. */
     public double regulatorRampDollars = 0.05;
 
+    // --- Xenon. Iodine-135 from fission decays into xenon-135, a strong absorber burnt away by the flux. Real half-lives
+    // (6.6 h and 9.2 h) run 60 times faster. Xenon is counted relative to its level at steady 100% power, which the
+    // fuel's multiplication factors already include, so a core at steady full power behaves as it did before xenon.
+    /** Reactivity of the xenon in a core at steady 100% power, in dollars. 0 turns xenon off. */
+    public double xenonDollars = 3.0;
+    /** Half-lives of iodine-135 and xenon-135, s. */
+    public double iodineHalfLife = 394, xenonHalfLife = 548;
+    /**
+     * Xenon burnt by the flux at 100% power, relative to its own decay. Sets how high xenon peaks after a trip: 5.5 gives
+     * a peak of about 2.4 times the full-power level some 9 minutes after a trip from full power.
+     */
+    public double xenonBurnRatio = 5.5;
+    /** Share of the xenon that comes through iodine; the rest is made directly by fission. */
+    public double iodineShare = 0.95;
+    /**
+     * Excess reactivity, in dollars, the core must still have with the automatic rods fully out, through the coming
+     * xenon peak, before an automatic restart. A core that will never have it, even with all its xenon decayed, asks
+     * for fresh fuel instead.
+     */
+    public double restartExcessDollars = 0.5;
+
     // --- Decay heat: three exponential groups, fractions of full power, time constants in s.
     public double[] decayFractions = {0.02, 0.02, 0.025};
     public double[] decayTaus = {5, 200, 3000};
@@ -232,6 +253,20 @@ public final class Params {
     public double voidFraction(double thermalPower, double coolantShortfall) {
         double boiling = Math.min(1, rbmkNominalVoid * Math.sqrt(Math.max(0, thermalPower)));
         return 1 - (1 - boiling) * (1 - Math.clamp(coolantShortfall, 0, 1));
+    }
+
+    /** Steady xenon at the given power, relative to its level at 100%. */
+    public double xenonEquilibrium(double power) {
+        double p = Math.max(0, power);
+        return (1 + xenonBurnRatio) * p / (1 + xenonBurnRatio * p);
+    }
+
+    public double iodineLambda() {
+        return Math.log(2) / iodineHalfLife;
+    }
+
+    public double xenonLambda() {
+        return Math.log(2) / xenonHalfLife;
     }
 
     public double worth(RodType type) {

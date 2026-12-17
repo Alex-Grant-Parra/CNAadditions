@@ -25,7 +25,7 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public class NeutronDetectorBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {
     public enum Mode implements INamedIconOptions {
-        LINEAR_POWER(AllIcons.I_PRIORITY_HIGH), LOG_POWER(AllIcons.I_PRIORITY_VERY_HIGH), PERIOD(AllIcons.I_REFRESH), ALARM(AllIcons.I_STOP);
+        LINEAR_POWER(AllIcons.I_PRIORITY_HIGH), LOG_POWER(AllIcons.I_PRIORITY_VERY_HIGH), PERIOD(AllIcons.I_REFRESH), ALARM(AllIcons.I_STOP), XENON(AllIcons.I_PRIORITY_LOW);
 
         private final AllIcons icon;
 
@@ -101,6 +101,8 @@ public class NeutronDetectorBlockEntity extends SmartBlockEntity implements IHav
                 boolean warning = c.ormWarning(CnaConfig.params()) || core.coolingRatio() < 0.75;
                 yield warning ? 8 : 0;
             }
+            // 15 at 2.5 times the steady full-power level, about the peak after a trip from full power.
+            case XENON -> CnaConfig.params().xenonDollars <= 0 ? 0 : (int) Math.clamp(Math.round(core.xenon() * 6), 0, 15);
         };
     }
 

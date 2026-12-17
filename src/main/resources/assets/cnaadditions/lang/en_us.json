@@ -278,7 +278,7 @@
   "cnaadditions.ponder.neutron_detector.text_2": "Read it with a comparator. It never powers the blocks around it, so it cannot SCRAM the reactor by accident",
   "cnaadditions.ponder.neutron_detector.text_3": "Use the panel to choose what it measures",
   "cnaadditions.ponder.neutron_detector.text_4": "Power, on a straight scale (15 is full power) or a log scale that also shows a start-up from near zero",
-  "cnaadditions.ponder.neutron_detector.text_5": "Period: how fast the power is rising, with 15 at the trip limit. Alarm: 8 is a warning, 15 a SCRAM",
+  "cnaadditions.ponder.neutron_detector.text_5": "Period: how fast the power is rising, with 15 at the trip limit. Alarm: 8 is a warning, 15 a SCRAM. Xenon: the neutron poison that builds up after power falls",
   "cnaadditions.ponder.reactor_controller.header": "Running a reactor with the Reactor Controller",
   "cnaadditions.ponder.reactor_controller.text_1": "Create: New Age reactor rods are the fuel channels. Each holds one fuel assembly",
   "cnaadditions.ponder.reactor_controller.text_10": "Right-click the controller to reset it after a SCRAM. Sneak-right-click turns automatic restart on or off",
@@ -505,5 +505,15 @@
   "cnaadditions.tooltip.hazmat.piece": "Stops %s of radiation",
   "cnaadditions.tooltip.hazmat.suit": "A full suit stops %s; Radiation Protection on every piece makes it 100%%. Leather alone no longer protects.",
   "enchantment.cnaadditions.radiation_protection": "Radiation Protection",
-  "enchantment.cnaadditions.radiation_protection.desc": "Each level stops a quarter of the radiation reaching that part of the body. Any level makes lead-lined armour stop all of it."
+  "enchantment.cnaadditions.radiation_protection.desc": "Each level stops a quarter of the radiation reaching that part of the body. Any level makes lead-lined armour stop all of it.",
+  "cnaadditions.controller.reset_done_xenon": "Trip reset, but xenon will hold the reactor below critical for about %s",
+  "cnaadditions.controller.reset_done_no_excess": "Trip reset, but the core lacks the reactivity to restart: it needs fresh fuel",
+  "cnaadditions.detector.mode.xenon": "Xenon (15 = 2.5 x full-power level)",
+  "cnaadditions.goggles.xenon": "Xenon",
+  "cnaadditions.goggles.xenon_rising": "(rising)",
+  "cnaadditions.goggles.xenon_falling": "(falling)",
+  "cnaadditions.goggles.xenon_pit": "Xenon blocks restart for %s",
+  "cnaadditions.goggles.xenon_needs_fuel": "Too little reactivity to restart: needs fresh fuel",
+  "cnaadditions.display_source.reactor_control.xenon": "Xenon",
+  "cnaadditions.display_source.reactor_control.xenon_restart": "Xenon restart wait"
 }

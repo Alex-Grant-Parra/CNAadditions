@@ -262,7 +262,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         if (fuelRods.isEmpty()) status = Status.NO_REACTOR;
         else if (!primary.equals(worldPosition)) status = Status.SECONDARY;
         else if (controlRods.isEmpty()) status = Status.NO_CONTROL_RODS;
-        else if (shutdownMargin < p.minShutdownMargin) status = Status.LOW_SHUTDOWN_MARGIN;
+        else if (shutdownMargin < requiredShutdownMargin(p)) status = Status.LOW_SHUTDOWN_MARGIN;
         else if (typeProblem != null) status = typeProblem;
         else if (!status.operating) status = core.tripped() ? Status.TRIPPED : Status.SHUT_DOWN;
 
@@ -280,6 +280,14 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
             for (ControlRodBlockEntity rod : controlRods) rod.update(rod.insertion(), ControlRodBlockEntity.Drive.IDLE);
         }
         if (before != status) setChanged();
+    }
+
+    /**
+     * The fuel's multiplication factors include steady full-power xenon, so a core whose xenon has decayed is that much
+     * more reactive. The margin rule must still leave it shut down then (with the default settings it always does).
+     */
+    public static double requiredShutdownMargin(Params p) {
+        return Math.max(p.minShutdownMargin, p.xenonDollars * p.beta + 0.001);
     }
 
     /**
@@ -524,7 +532,12 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         }
         if (core.tripped() && lastInputs != null) {
             TripReason blocker = core.reset(lastInputs, CnaConfig.params());
-            if (blocker == null) return Component.translatable("cnaadditions.controller.reset_done");
+            if (blocker == null) {
+                double wait = core.xenonWait();
+                if (Double.isInfinite(wait)) return Component.translatable("cnaadditions.controller.reset_done_no_excess");
+                if (wait > 0) return Component.translatable("cnaadditions.controller.reset_done_xenon", ReactorReadout.minutes(wait));
+                return Component.translatable("cnaadditions.controller.reset_done");
+            }
             return Component.translatable("cnaadditions.controller.reset_blocked", Component.translatable(blocker.key()));
         }
         return statusLine(Component.translatable(status.key()));
@@ -612,7 +625,11 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         readout.putBoolean("HotBackup", type.coolantCooled() && hotSideFull());
         readout.putDouble("Void", core.voidFraction());
         readout.putBoolean("Voids", type.voidDollars(p) > 0);
-        readout.putDouble("Restart", autoRestart && core.tripped() ? Math.max(0, p.restartDelay - core.restartTimer()) : -1);
+        readout.putDouble("Restart", autoRestart && core.tripped() && core.xenonWait() == 0 ? Math.max(0, p.restartDelay - core.restartTimer()) : -1);
+        readout.putDouble("Xenon", core.xenon() * p.xenonDollars);
+        readout.putBoolean("XenonOn", p.xenonDollars > 0);
+        readout.putBoolean("XenonRising", core.xenonRising(p));
+        readout.putDouble("XenonWait", core.tripped() ? core.xenonWait() : 0);
     }
 
     /** Mean burnup of the assemblies in the reactor's channels, 0 to 1; NaN when no channel holds one. */

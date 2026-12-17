@@ -11,7 +11,7 @@ import net.minecraft.nbt.CompoundTag;
  *   <li>the protection system checks every limit (so a reloaded reactor is checked before power resumes),</li>
  *   <li>control rods move: SCRAM, the rods' own redstone, or the power regulator,</li>
  *   <li>point kinetics (one delayed group) is solved exactly over the tick for the new reactivity,</li>
- *   <li>decay heat follows the fission power.</li>
+ *   <li>decay heat, iodine-135 and xenon-135 follow the fission power.</li>
  * </ol>
  * Power is a fraction of nominal: 1.0 is 100%, where each fuelled CNA rod makes CNA's normal heat per tick.
  */
@@ -73,12 +73,25 @@ public final class ReactorCore {
     private double lastCoolingRatio = 1;
 
     private double fuelLimitedTime;
+    // Xenon, relative to steady 100% power: iodine as the rate it decays into xenon (steady: iodineShare x power), and
+    // xenon (steady: Params#xenonEquilibrium).
+    private double iodine;
+    private double xenon;
+    /** Set when a save from before xenon existed is loaded: start the xenon at its steady level for the saved power. */
+    private boolean xenonUnset;
+    /** Seconds until xenon lets a tripped core restart; 0 when it does now, infinite when only fresh fuel will. */
+    private double xenonWait;
+    private int xenonWaitIn;
 
     public void step(Inputs in, Params p) {
         boolean fuelled = in.fuelledRods > 0;
 
         fuelTemp += (in.averageRodHeat - fuelTemp) * Math.min(1, DT / p.fuelTempTau);
         updateCooling(in, p);
+        if (xenonUnset) {
+            setXenonSteady(power, p);
+            xenonUnset = false;
+        }
 
         // Fuel enters or leaves the core at a finite rate, as with a real fuelling machine. This also stops a
         // refill of dry rods from adding all their reactivity in one tick.
@@ -88,25 +101,38 @@ public final class ReactorCore {
             loadedK = in.fuelKSum;
             started = true;
         }
+        double rodsBefore = loadedRods;
         loadFuel(in, p);
+        // Fresh fuel brings no xenon: the core's xenon is shared out over more fuel. Fuel taken out takes its own.
+        if (loadedRods > rodsBefore + 1e-12) {
+            double share = rodsBefore / loadedRods;
+            iodine *= share;
+            xenon *= share;
+        }
         double rhoFuel = fuelReactivity(loadedRods, loadedK, p);
         double rhoDoppler = p.dopplerPerHeat * fuelTemp;
         double voidDollars = in.type.voidDollars(p);
         double voidTarget = voidDollars > 0 ? p.voidFraction(thermalPower(), in.coolantShortfall) : 0;
         voidFraction += (voidTarget - voidFraction) * Math.min(1, DT / p.voidTau);
         double rhoVoid = voidDollars * p.beta * voidFraction;
+        double rhoXenon = xenonReactivity(p);
+        // The core with the automatic rods fully out and the hand-set rods where their signals put them, without xenon.
+        double rhoFree = rhoFuel + rhoDoppler + rhoVoid + manualRodsReactivity(in.rods, p);
 
         if (!tripped) {
             TripReason reason = in.scramSignal ? TripReason.MANUAL : checkLimits(in, p);
             if (reason != TripReason.NONE) trip(reason);
         } else {
-            updateAutoRestart(in, p);
+            updateAutoRestart(in, p, rhoFree);
         }
+        if (!tripped) xenonWait = 0;
 
-        moveRods(in, p, rhoFuel + rhoDoppler + rhoVoid);
+        moveRods(in, p, rhoFuel + rhoDoppler + rhoVoid + rhoXenon);
+        updateFuelLimited(in, p, rhoFree);
 
-        reactivity = rhoFuel + rhoDoppler + rhoVoid + rodReactivity(in.rods, p);
+        reactivity = rhoFuel + rhoDoppler + rhoVoid + rhoXenon + rodReactivity(in.rods, p);
         solveKinetics(reactivity, p, fuelled);
+        updateXenon(p);
 
         decayFraction = p.decayFraction();
         for (int i = 0; i < decay.length; i++) {
@@ -210,26 +236,97 @@ public final class ReactorCore {
     private void moveRods(Inputs in, Params p, double rhoOther) {
         if (tripped) {
             for (ControlRod r : in.rods) r.insertion = approach(r.insertion, 1, DT / p.stroke(r.type, true));
-            fuelLimitedTime = 0;
             return;
         }
         double autoTarget = regulatorInsertion(in, p, rhoOther);
-        // Running short of excess reactivity: the automatic rods are nearly out. Real plants refuel on this margin,
-        // while the rods can still absorb a fresh assembly's reactivity (fully out, they barely bite at first).
-        boolean anyAuto = false;
-        double excess = 0;
-        for (ControlRod r : in.rods) {
-            if (!r.automatic()) continue;
-            anyAuto = true;
-            excess += r.worth * ControlRod.integralWorth(r.insertion);
-        }
-        boolean limited = anyAuto && in.targetPower > 0 && in.fuelledRods > 0 && excess < p.refuelExcessDollars * p.beta;
-        fuelLimitedTime = limited ? fuelLimitedTime + DT : 0;
         for (ControlRod r : in.rods) {
             double target = r.automatic() ? autoTarget : r.manualTarget;
             r.insertion = approach(r.insertion, target, DT / p.stroke(r.type, false));
         }
     }
+
+    /**
+     * Running short of excess reactivity. Real plants refuel while the automatic rods still hold a margin, so they can
+     * absorb a fresh assembly's reactivity (fully out, they barely bite at first). The margin is judged with xenon at
+     * its steady level for the target power, so a xenon transient (after a trip or a power change) never calls for
+     * fuel: it passes by itself. A tripped core waiting to restart asks for fuel only when it could never restart,
+     * even with all its xenon gone.
+     */
+    private void updateFuelLimited(Inputs in, Params p, double rhoFree) {
+        boolean anyAuto = false;
+        for (ControlRod r : in.rods) anyAuto |= r.automatic();
+        boolean limited;
+        if (!anyAuto || in.targetPower <= 0 || in.fuelledRods == 0) limited = false;
+        else if (tripped) limited = in.autoRestart && resetBlocker(in, p) == null && rhoFree + xenonFreeBonus(p) < p.restartExcessDollars * p.beta;
+        else limited = rhoFree + xenonDollarsBeta(p) * (1 - p.xenonEquilibrium(in.targetPower)) < p.refuelExcessDollars * p.beta;
+        fuelLimitedTime = limited ? fuelLimitedTime + DT : 0;
+    }
+
+    private static double xenonDollarsBeta(Params p) {
+        return p.xenonDollars * p.beta;
+    }
+
+    /** Reactivity gained when all xenon has decayed, compared with steady full power. */
+    private static double xenonFreeBonus(Params p) {
+        return xenonDollarsBeta(p);
+    }
+
+    private static double manualRodsReactivity(List<ControlRod> rods, Params p) {
+        double rho = 0;
+        for (ControlRod r : rods) if (!r.automatic()) rho += ControlRod.reactivity(r.type, r.worth, r.manualTarget, p);
+        return rho;
+    }
+
+    // ---------------------------------------------------------------- xenon
+
+    /** Xenon reactivity: zero at steady 100% power, positive with less xenon, negative with more. */
+    public double xenonReactivity(Params p) {
+        return xenonDollarsBeta(p) * (1 - xenon);
+    }
+
+    /**
+     * One tick of iodine and xenon at the present fission power. Implicit in time, so it stays stable through power
+     * excursions far above nominal, where the flux burns xenon very fast.
+     */
+    private void updateXenon(Params p) {
+        double lI = p.iodineLambda(), lX = p.xenonLambda(), r = p.xenonBurnRatio, g = p.iodineShare;
+        iodine = (iodine + DT * lI * g * power) / (1 + DT * lI);
+        xenon = (xenon + DT * lX * (1 + r) * ((1 - g) * power + iodine)) / (1 + DT * lX * (1 + r * power));
+    }
+
+    private void setXenonSteady(double power, Params p) {
+        iodine = p.iodineShare * Math.max(0, power);
+        xenon = p.xenonEquilibrium(power);
+    }
+
+    /** Xenon t seconds from now if the core stays shut down. */
+    private double xenonShutDown(double t, Params p) {
+        double lI = p.iodineLambda(), lX = p.xenonLambda();
+        double eI = Math.exp(-lI * t), eX = Math.exp(-lX * t);
+        return xenon * eX + (1 + p.xenonBurnRatio) * iodine * lX / (lX - lI) * (eI - eX);
+    }
+
+    /**
+     * Seconds until a shut-down core can restart through its xenon: from then on, with the automatic rods out, it
+     * keeps at least {@link Params#restartExcessDollars} of excess reactivity, through the xenon peak still to come.
+     * 0 when it can now; infinite when it never can without fresh fuel.
+     */
+    public double restartWait(double rhoFree, Params p) {
+        double margin = p.restartExcessDollars * p.beta;
+        double w = xenonDollarsBeta(p);
+        if (w <= 0) return rhoFree >= margin ? 0 : Double.POSITIVE_INFINITY;
+        double allowed = 1 + (rhoFree - margin) / w; // most xenon the core can restart with
+        if (allowed < 0) return Double.POSITIVE_INFINITY;
+        // Shut down, xenon rises to one peak and then only falls: find the last time it is above the allowed level.
+        double step = 10, horizon = 12 * Math.max(p.iodineHalfLife, p.xenonHalfLife) + 3600;
+        double lastAbove = -1;
+        for (double t = 0; t <= horizon; t += step) if (xenonShutDown(t, p) > allowed) lastAbove = t;
+        if (lastAbove < 0) return 0;
+        if (lastAbove + step > horizon) return Double.POSITIVE_INFINITY;
+        return lastAbove + step;
+    }
+
+    // ---------------------------------------------------------------- control rods
 
     /**
      * Insertion for the automatically driven rods. The regulator asks for the reactivity that gives a power period
@@ -259,9 +356,10 @@ public final class ReactorCore {
         double rhoNeed = inhour(wanted, p);
         // The inhour relation assumes precursors in equilibrium. After a fast power drop they are not: power then
         // rebounds faster than the reactivity alone suggests. If the measured period gets shorter than the
-        // regulator's minimum, take off the reactivity difference between the two periods.
+        // regulator's minimum, take off the reactivity difference between the two periods. The 5% allowance keeps
+        // this out of an ordinary climb at exactly the minimum period, where rounding alone would make it chatter.
         double fastest = 1 / p.regulatorMinPeriod;
-        if (power > 1e-4 && omega > fastest) rhoNeed = Math.min(rhoNeed, rhoNow + inhour(fastest, p) - inhour(omega, p));
+        if (power > 1e-4 && omega > 1.05 * fastest) rhoNeed = Math.min(rhoNeed, rhoNow + inhour(fastest, p) - inhour(omega, p));
         // Adding reactivity makes power jump promptly by about (beta - rho_before)/(beta - rho_after), so the
         // withdrawal rate is limited to keep that prompt rise at half the regulator's allowed rate, plus a floor
         // rate near critical. Inserting rods is never limited beyond drive speed.
@@ -352,6 +450,7 @@ public final class ReactorCore {
         tripped = true;
         tripReason = reason;
         restartTimer = 0;
+        xenonWaitIn = 0;
     }
 
     /** Conditions that must hold before a tripped reactor may be reset; null when safe, else the blocking reason. */
@@ -375,8 +474,13 @@ public final class ReactorCore {
         return blocker;
     }
 
-    private void updateAutoRestart(Inputs in, Params p) {
-        if (!in.autoRestart || resetBlocker(in, p) != null || power > 0.01) {
+    private void updateAutoRestart(Inputs in, Params p, double rhoFree) {
+        // Xenon only changes over minutes: once a second is plenty.
+        if (--xenonWaitIn <= 0) {
+            xenonWaitIn = 20;
+            xenonWait = restartWait(rhoFree, p);
+        }
+        if (!in.autoRestart || resetBlocker(in, p) != null || power > 0.01 || xenonWait > 0) {
             restartTimer = 0;
             return;
         }
@@ -486,6 +590,29 @@ public final class ReactorCore {
     }
 
 
+    /** Xenon relative to its steady level at 100% power. */
+    public double xenon() {
+        return xenon;
+    }
+
+    /** Iodine, as the rate it becomes xenon, relative to steady 100% power. */
+    public double iodine() {
+        return iodine;
+    }
+
+    /** True while xenon is building up rather than burning or decaying away. */
+    public boolean xenonRising(Params p) {
+        return (1 + p.xenonBurnRatio) * ((1 - p.iodineShare) * power + iodine) > xenon * (1 + p.xenonBurnRatio * power);
+    }
+
+    /**
+     * While tripped: seconds until xenon lets the core restart (0 when it already does, infinite when only fresh fuel
+     * will). Not tripped: 0.
+     */
+    public double xenonWait() {
+        return xenonWait;
+    }
+
     /** Starts the core at a given power with everything in equilibrium (tests, and taking over a running core). */
     public void setSteadyState(double power, int fuelledRods, double kSum, Params p) {
         this.loadedRods = fuelledRods;
@@ -496,6 +623,15 @@ public final class ReactorCore {
         for (int i = 0; i < decay.length; i++) decay[i] = p.decayFractions[i] * power;
         this.decayFraction = p.decayFraction();
         this.omega = 0;
+        setXenonSteady(power, p);
+        xenonUnset = false;
+    }
+
+    /** Sets iodine and xenon directly, relative to steady 100% power (tests). */
+    public void setXenon(double iodine, double xenon) {
+        this.iodine = iodine;
+        this.xenon = xenon;
+        xenonUnset = false;
     }
 
     public void forceTrip(TripReason reason) {
@@ -520,6 +656,9 @@ public final class ReactorCore {
         tag.putString("TripReason", tripReason.name());
         tag.putDouble("RestartTimer", restartTimer);
         tag.putInt("FailedWindows", failedWindows);
+        tag.putDouble("Iodine", iodine);
+        tag.putDouble("Xenon", xenon);
+        tag.putDouble("XenonWait", xenonWait);
     }
 
     public void load(CompoundTag tag) {
@@ -543,6 +682,13 @@ public final class ReactorCore {
         }
         restartTimer = tag.getDouble("RestartTimer");
         failedWindows = tag.getInt("FailedWindows");
+        iodine = tag.getDouble("Iodine");
+        xenon = tag.getDouble("Xenon");
+        xenonWait = tag.getDouble("XenonWait");
+        xenonWaitIn = 0;
+        // Saved before xenon existed: start it at its steady level for the saved power, so a running reactor does not
+        // suddenly find itself without its xenon (several dollars of reactivity).
+        xenonUnset = !tag.contains("Xenon");
         // The cooling window restarts after a load: stored rod heat may have changed while unloaded.
         windowStartHeat = Double.NaN;
     }
