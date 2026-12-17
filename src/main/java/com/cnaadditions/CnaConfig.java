@@ -1,5 +1,6 @@
 package com.cnaadditions;
 
+import com.cnaadditions.radiation.RadiationParams;
 import com.cnaadditions.reactor.physics.Params;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.event.config.ModConfigEvent;
@@ -25,8 +26,11 @@ public final class CnaConfig {
     private static final DoubleValue TRIP_POWER, TRIP_PERIOD, TRIP_FUEL_TEMP, TRIP_COOLING, TRIP_COOLANT, RESTART_DELAY;
     private static final DoubleValue MODERATED_SHARE, RBMK_HEAT, RBMK_LIFE, MAGNOX_HEAT, MAGNOX_LIFE, RATED_HEAT, WATER_HEAT, CO2_HEAT, VOID_DOLLARS, NOMINAL_VOID;
     private static final IntValue GRAPHITE_FACES;
+    private static final BooleanValue RAD_ENABLED, RAD_MOBS;
+    private static final DoubleValue RAD_STRENGTH, RAD_ROD, RAD_HOT_FUEL, RAD_HALF_LIFE, RAD_MILD, RAD_SICK, RAD_SEVERE, RAD_LETHAL, RAD_SUIT;
 
     private static volatile Params params = Params.defaults();
+    private static volatile RadiationParams radiation = RadiationParams.defaults();
 
     static {
         Params d = Params.defaults();
@@ -151,6 +155,29 @@ public final class CnaConfig {
         RESTART_DELAY = b.comment("Seconds every condition must stay safe before an automatic restart.").defineInRange("restartDelay", d.restartDelay, 0.0, 3600.0);
         b.pop();
 
+        RadiationParams r = RadiationParams.defaults();
+        b.comment("Radiation. Dose rates are in mSv per second at one block from a source with nothing in between, and fall with",
+                "the square of distance and by half for every half-value layer of blocks in the way (see the cnaadditions:radiation_shielding",
+                "block data map). Doses are in mSv. Which items, blocks and fluids are radioactive is set by the cnaadditions:radioactivity data maps.")
+                .push("radiation");
+        RAD_ENABLED = b.comment("When false, radiation works as in Create: New Age: working reactor rods and corium poison anyone in sight",
+                "who is not wearing its leather suit.").define("enabled", r.enabled);
+        RAD_STRENGTH = b.comment("Multiplier on every radiation source.").defineInRange("strength", r.strength, 0.0, 100.0);
+        RAD_ROD = b.comment("Dose rate of a fuel channel at 100% power, and of a lit reactor rod with no Reactor Controller.")
+                .defineInRange("rodStrength", r.rodStrength, 0.0, 1.0e6);
+        RAD_HOT_FUEL = b.comment("Dose rate of a freshly discharged, fully burnt fuel assembly. It falls as the assembly cools.")
+                .defineInRange("hotFuelStrength", r.hotFuelStrength, 0.0, 1.0e6);
+        RAD_HALF_LIFE = b.comment("Minutes for the dose a body carries to halve once it is away from radiation.")
+                .defineInRange("doseHalfLifeMinutes", r.doseHalfLifeMinutes, 0.1, 10000.0);
+        RAD_MILD = b.comment("Dose for mild radiation sickness (hunger).").defineInRange("mildDose", r.mildDose, 1.0, 1.0e9);
+        RAD_SICK = b.comment("Dose for radiation sickness (weakness, mining fatigue).").defineInRange("sickDose", r.sickDose, 1.0, 1.0e9);
+        RAD_SEVERE = b.comment("Dose for severe radiation sickness (slowness, slow damage).").defineInRange("severeDose", r.severeDose, 1.0, 1.0e9);
+        RAD_LETHAL = b.comment("Dose for lethal radiation sickness (fast damage).").defineInRange("lethalDose", r.lethalDose, 1.0, 1.0e9);
+        RAD_SUIT = b.comment("Share of the dose a full lead-lined hazmat suit stops. Each piece stops its part of it.")
+                .defineInRange("suitProtection", r.suitProtection, 0.0, 1.0);
+        RAD_MOBS = b.comment("Whether mobs and animals take a dose too. When false, only players do.").define("affectsMobs", r.affectsMobs);
+        b.pop();
+
         SPEC = b.build();
     }
 
@@ -222,6 +249,25 @@ public final class CnaConfig {
         p.rbmkVoidDollars = VOID_DOLLARS.get();
         p.rbmkNominalVoid = NOMINAL_VOID.get();
         params = p;
+
+        RadiationParams r = RadiationParams.defaults();
+        r.enabled = RAD_ENABLED.get();
+        r.strength = RAD_STRENGTH.get();
+        r.rodStrength = RAD_ROD.get();
+        r.hotFuelStrength = RAD_HOT_FUEL.get();
+        r.doseHalfLifeMinutes = RAD_HALF_LIFE.get();
+        r.mildDose = RAD_MILD.get();
+        r.sickDose = Math.max(r.mildDose, RAD_SICK.get());
+        r.severeDose = Math.max(r.sickDose, RAD_SEVERE.get());
+        r.lethalDose = Math.max(r.severeDose, RAD_LETHAL.get());
+        r.suitProtection = RAD_SUIT.get();
+        r.affectsMobs = RAD_MOBS.get();
+        radiation = r;
+    }
+
+    /** Current radiation settings. Treat as read-only. */
+    public static RadiationParams radiation() {
+        return radiation;
     }
 
     /** Current reactor parameters. Treat as read-only. */

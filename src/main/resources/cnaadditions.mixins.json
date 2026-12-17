@@ -17,7 +17,8 @@
     "ReactorFuelAcceptorBlockMixin",
     "NeoForgeFuelAcceptorMixin",
     "ReactorHeatVentBlockEntityMixin",
-    "CnaHeatTickerMixin"
+    "CnaHeatTickerMixin",
+    "NuclearUtilMixin"
   ],
   "injectors": {
     "defaultRequire": 1

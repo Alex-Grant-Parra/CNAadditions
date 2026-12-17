@@ -1,0 +1,31 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "L": {
+      "tag": "c:storage_blocks/lead"
+    },
+    "D": {
+      "item": "cnaadditions:depleted_uranium_block"
+    },
+    "B": {
+      "item": "minecraft:book"
+    }
+  },
+  "pattern": [
+    "LDL",
+    "DBD",
+    "LDL"
+  ],
+  "result": {
+    "count": 1,
+    "id": "minecraft:enchanted_book",
+    "components": {
+      "minecraft:stored_enchantments": {
+        "levels": {
+          "cnaadditions:radiation_protection": 1
+        }
+      }
+    }
+  }
+}

@@ -3,7 +3,10 @@ package com.cnaadditions.mixin;
 import com.cnaadditions.Registration;
 import com.cnaadditions.fuel.FuelAssemblyItem;
 import com.cnaadditions.fuel.FuelChannel;
+import com.cnaadditions.radiation.Radiation;
+import com.cnaadditions.radiation.RadiationField;
 import com.cnaadditions.reactor.control.ControlledRod;
+import net.minecraft.server.level.ServerLevel;
 import com.cnaadditions.reactor.control.ReactorControllerBlockEntity;
 import net.minecraft.core.BlockPos;
 import java.util.List;
@@ -55,6 +58,8 @@ public abstract class ReactorRodBlockEntityMixin extends BlockEntity implements 
     @Unique private float cnaadditions$heatRate;
     @Unique private float cnaadditions$sentRate;
     @Unique private int cnaadditions$sinceSync;
+    /** Share of rated output the controller last gave this channel: what it radiates. Not saved; the controller sets it each tick. */
+    @Unique private float cnaadditions$output;
 
     private ReactorRodBlockEntityMixin(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
@@ -75,7 +80,10 @@ public abstract class ReactorRodBlockEntityMixin extends BlockEntity implements 
         BlockPos next = controller == null ? null : controller.immutable();
         if (java.util.Objects.equals(next, cnaadditions$controller)) return;
         cnaadditions$controller = next;
-        if (next == null) cnaadditions$heatRate = 0;
+        if (next == null) {
+            cnaadditions$heatRate = 0;
+            cnaadditions$output = 0;
+        }
         cnaadditions$changed(); // the client switches between its own CNA simulation and the controller's rate
     }
 
@@ -93,6 +101,11 @@ public abstract class ReactorRodBlockEntityMixin extends BlockEntity implements 
             cnaadditions$sinceSync = 0;
             cnaadditions$changed();
         }
+    }
+
+    @Override
+    public void cnaadditions$setOutput(float output) {
+        cnaadditions$output = output;
     }
 
     @Override
@@ -240,7 +253,13 @@ public abstract class ReactorRodBlockEntityMixin extends BlockEntity implements 
         if (++twoSeconds > 40) {
             transferAroundRodOnly(self);
             twoSeconds = 0;
-            if (active) NuclearUtil.createRadiation(8, world, pos);
+            // A controlled channel radiates with its output, which includes decay heat after shutdown; an
+            // uncontrolled one (inert fuel) does not fission. With radiation off, CNA's own rule applies.
+            if (!Radiation.params().enabled) {
+                if (active) NuclearUtil.createRadiation(8, world, pos);
+            } else if (world instanceof ServerLevel server) {
+                Radiation.emit(server, pos, cnaadditions$controller == null ? 0 : RadiationField.channelStrength(cnaadditions$output), 60);
+            }
         }
         if (active != working || state.getValue(ReactorRodBlock.ACTIVE) != active) {
             working = active;

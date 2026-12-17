@@ -1,0 +1,9 @@
+{
+  "values": {
+    "create_new_age:corium": 150,
+    "create_new_age:solid_corium": 30,
+    "cnaadditions:vitrified_waste_block": 0.2,
+    "cnaadditions:cladding_scrap_block": 0.08,
+    "cnaadditions:depleted_uranium_block": 0.003
+  }
+}

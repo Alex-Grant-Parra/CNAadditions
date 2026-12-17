@@ -415,6 +415,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
             }
             // Coolant cores lose this heat on the server only; their clients just show the synced heat.
             ((ControlledRod) rod).cnaadditions$setHeatRate(type.coolantCooled() ? 0 : add);
+            ((ControlledRod) rod).cnaadditions$setOutput((float) (perChannel * split.heat[i] / baseRodHeat()));
             // Fission burns each assembly in proportion to its flux: at 100% power the average channel uses one
             // tick of life per tick, as in CNA. Channels shaded by control rods burn more slowly.
             FuelChannel ch = (FuelChannel) rod;

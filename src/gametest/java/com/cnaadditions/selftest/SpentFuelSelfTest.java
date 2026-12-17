@@ -4,7 +4,9 @@ import com.cnaadditions.CnaConfig;
 import com.cnaadditions.Registration;
 import com.cnaadditions.fuel.FuelAssemblyItem;
 import com.cnaadditions.fuel.FuelChannel;
-import com.cnaadditions.fuel.HotFuelRadiation;
+import com.cnaadditions.radiation.Radiation;
+import com.cnaadditions.radiation.RadiationContent;
+import com.cnaadditions.radiation.RadiationField;
 import com.cnaadditions.fuel.PortMode;
 import com.cnaadditions.fuel.ProcessFluids;
 import com.cnaadditions.fuel.RefuellingPort;
@@ -34,11 +36,9 @@ import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.util.FakePlayer;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.items.IItemHandler;
-import org.antarcticgardens.cna.CNAEffects;
 import org.antarcticgardens.cna.content.nuclear.reactor.fuelacceptor.ReactorFuelAcceptorBlock;
 import org.antarcticgardens.cna.content.nuclear.reactor.fuelacceptor.ReactorFuelAcceptorBlockEntity;
 
@@ -263,21 +263,32 @@ final class SpentFuelSelfTest {
     // ------------------------------------------------------------------ radiation
 
     private static void radiation(ServerLevel level, BiConsumer<String, Boolean> check) {
-        check.accept("carrying a fresh or cooled assembly is harmless", !poisoned(level, new ItemStack(Registration.LEU2_FUEL_ASSEMBLY.get()), false)
-                && !poisoned(level, new ItemStack(Registration.COOLED_LEU2_FUEL_ASSEMBLY.get()), false));
-        check.accept("carrying hot spent fuel gives radiation poisoning", poisoned(level, used(Registration.LEU2_FUEL_ASSEMBLY.get(), 1), false));
-        check.accept("... but not in a full hazmat (leather) suit", !poisoned(level, used(Registration.LEU2_FUEL_ASSEMBLY.get(), 1), true));
+        double fresh = carried(level, new ItemStack(Registration.LEU2_FUEL_ASSEMBLY.get()), false);
+        double cooled = carried(level, new ItemStack(Registration.COOLED_LEU2_FUEL_ASSEMBLY.get()), false);
+        double hot = carried(level, used(Registration.LEU2_FUEL_ASSEMBLY.get(), 1), false);
+        double mild = Radiation.params().mildDose, halfLife = Radiation.params().doseHalfLifeMinutes * 60;
+        // Carried forever, a rate r settles at a dose of r * halfLife / ln 2.
+        check.accept(String.format("carrying a fresh assembly (%.4f mSv/s) or a cooled one (%.3f mSv/s) never reaches mild sickness", fresh, cooled),
+                Math.max(fresh, cooled) * halfLife / Math.log(2) < mild);
+        check.accept(String.format("carrying hot spent fuel is dangerous: %.0f mSv/s, mild sickness in %.0f s", hot, mild / hot), mild / hot < 60);
+        check.accept("a full lead-lined hazmat suit stops 90% of the dose",
+                Math.abs(protection(level, true) - 0.9) < 1e-9);
+        check.accept("a leather suit no longer protects", protection(level, false) == 0);
     }
 
-    private static boolean poisoned(ServerLevel level, ItemStack carried, boolean suit) {
+    private static double carried(ServerLevel level, ItemStack stack, boolean suit) {
         FakePlayer player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "spentfueltest"));
-        player.getInventory().setItem(5, carried);
-        if (suit) {
-            Item[] armour = {Items.LEATHER_BOOTS, Items.LEATHER_LEGGINGS, Items.LEATHER_CHESTPLATE, Items.LEATHER_HELMET};
-            for (int i = 0; i < 4; i++) player.getInventory().armor.set(i, new ItemStack(armour[i]));
-        }
-        HotFuelRadiation.onPlayerTick(new PlayerTickEvent.Post(player));
-        return player.hasEffect(CNAEffects.RADIATION_POISONING);
+        player.getInventory().setItem(5, stack);
+        return RadiationField.carried(player);
+    }
+
+    private static double protection(ServerLevel level, boolean lead) {
+        FakePlayer player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "spentfueltest"));
+        Item[] armour = lead
+                ? new Item[]{RadiationContent.HAZMAT_BOOTS.get(), RadiationContent.HAZMAT_LEGGINGS.get(), RadiationContent.HAZMAT_CHESTPLATE.get(), RadiationContent.HAZMAT_HELMET.get()}
+                : new Item[]{Items.LEATHER_BOOTS, Items.LEATHER_LEGGINGS, Items.LEATHER_CHESTPLATE, Items.LEATHER_HELMET};
+        for (int i = 0; i < 4; i++) player.getInventory().armor.set(i, new ItemStack(armour[i]));
+        return Radiation.protection(player);
     }
 
     // ------------------------------------------------------------------ helpers

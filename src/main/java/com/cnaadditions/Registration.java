@@ -233,6 +233,11 @@ public final class Registration {
                 output.accept(CLADDING_SCRAP_BLOCK.get());
                 output.accept(VITRIFIED_WASTE.get());
                 output.accept(VITRIFIED_WASTE_BLOCK.get());
+                output.accept(com.cnaadditions.radiation.RadiationContent.GEIGER_COUNTER.get());
+                output.accept(com.cnaadditions.radiation.RadiationContent.HAZMAT_HELMET.get());
+                output.accept(com.cnaadditions.radiation.RadiationContent.HAZMAT_CHESTPLATE.get());
+                output.accept(com.cnaadditions.radiation.RadiationContent.HAZMAT_LEGGINGS.get());
+                output.accept(com.cnaadditions.radiation.RadiationContent.HAZMAT_BOOTS.get());
             })
             .build());
 

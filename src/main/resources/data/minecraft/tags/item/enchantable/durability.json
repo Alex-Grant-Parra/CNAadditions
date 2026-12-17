@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "cnaadditions:lead_lined_hazmat_helmet",
+    "cnaadditions:lead_lined_hazmat_chestplate",
+    "cnaadditions:lead_lined_hazmat_leggings",
+    "cnaadditions:lead_lined_hazmat_boots"
+  ]
+}

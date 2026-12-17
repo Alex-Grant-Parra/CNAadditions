@@ -1,0 +1,13 @@
+{
+  "values": {
+    "cnaadditions:uranyl_sulfate_solution": 0.0005,
+    "cnaadditions:uranium_hexafluoride": 0.0005,
+    "cnaadditions:leu2_uranium_hexafluoride": 0.0007,
+    "cnaadditions:depleted_uranium_hexafluoride": 0.0003,
+    "cnaadditions:dissolved_natural_uranium_fuel": 0.1,
+    "cnaadditions:dissolved_leu2_fuel": 0.12,
+    "cnaadditions:dissolved_thorium_fuel": 0.15,
+    "cnaadditions:dissolved_irradiated_thorium": 0.05,
+    "cnaadditions:fission_product_waste": 0.5
+  }
+}
