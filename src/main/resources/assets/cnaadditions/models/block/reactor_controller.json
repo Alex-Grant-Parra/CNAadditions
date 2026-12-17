@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "cnaadditions:block/reactor_controller_front",
+    "side": "create_new_age:block/reactor_casing",
+    "top": "create_new_age:block/reactor_casing",
+    "particle": "create_new_age:block/reactor_casing"
+  }
+}

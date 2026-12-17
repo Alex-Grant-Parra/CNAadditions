@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import com.cnaadditions.reactor.control.ReactorStructure;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -13,14 +14,13 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.antarcticgardens.cna.CNATags;
 import org.antarcticgardens.cna.config.CNAConfig;
-import org.antarcticgardens.cna.content.nuclear.reactor.ReactorBlock;
 import org.antarcticgardens.cna.content.nuclear.reactor.fuelacceptor.ReactorFuelAcceptorBlockEntity;
 import org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntity;
 import org.antarcticgardens.cna.content.nuclear.reactor.vent.ReactorHeatVentBlockEntity;
 
 /**
- * A snapshot of one reactor. CNA has no multiblock controller, so a reactor is taken to be every reactor block
- * (casing, glass, rod, fuel acceptor, heat vent) connected face-to-face to the starting block.
+ * A snapshot of one reactor: every reactor block (CNA's casing, glass, rod, fuel acceptor and heat vent, plus this
+ * mod's controller, control rods and detectors) connected face-to-face to the starting block.
  * Only loaded chunks are read, and the search stops after {@link #MAX_BLOCKS} blocks.
  */
 public final class ReactorScan {
@@ -43,8 +43,9 @@ public final class ReactorScan {
 
     private ReactorScan() {}
 
+    /** CNA reactor blocks and this mod's controller, control rods and detectors all join a reactor. */
     public static boolean isReactorBlock(Level level, BlockPos pos) {
-        return level.getBlockState(pos).getBlock() instanceof ReactorBlock;
+        return ReactorStructure.isPart(level.getBlockState(pos).getBlock());
     }
 
     /** Scans the reactor that the block at start belongs to; null if that block is not a reactor block. */

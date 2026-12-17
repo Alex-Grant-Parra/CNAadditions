@@ -1,5 +1,12 @@
 package com.cnaadditions.selftest;
 
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.core.Direction;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.ItemStack;
+
 import com.cnaadditions.CnaAdditions;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -27,8 +34,18 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 public final class ClientSelfTest {
     private static final boolean ENABLED = Boolean.getBoolean("cnaadditions.clientselftest");
     private static final List<String> IDS = List.of("heat_pipe", "heat_pump", "reactor_casing", "reactor_rod", "reactor_fuel_acceptor", "reactor_heat_vent",
-            "create:display_link");
+            "create:display_link", "cnaadditions:reactor_controller", "cnaadditions:graphite_tipped_control_rod",
+            "cnaadditions:boron_carbide_control_rod", "cnaadditions:neutron_detector");
     private static boolean done;
+
+    private static boolean hasMissingTexture(BakedModel model, BlockState state) {
+        RandomSource random = RandomSource.create(0);
+        List<BakedQuad> quads = new ArrayList<>(model.getQuads(state, null, random));
+        for (Direction d : Direction.values()) quads.addAll(model.getQuads(state, d, random));
+        for (BakedQuad q : quads)
+            if (q.getSprite().contents().name().equals(MissingTextureAtlasSprite.getLocation())) return true;
+        return quads.isEmpty();
+    }
 
     @SubscribeEvent
     static void onScreenOpening(ScreenEvent.Opening event) {
@@ -43,10 +60,20 @@ public final class ClientSelfTest {
             int bad = 0;
             List<BlockState> states = block.getStateDefinition().getPossibleStates();
             for (BlockState state : states) {
-                if (mc.getBlockRenderer().getBlockModelShaper().getBlockModel(state) == missing) {
+                BakedModel model = mc.getBlockRenderer().getBlockModelShaper().getBlockModel(state);
+                if (model == missing) {
                     bad++;
                     lines.add("FAIL  missing model: " + state);
+                } else if (id.startsWith("cnaadditions:") && hasMissingTexture(model, state)) {
+                    bad++;
+                    lines.add("FAIL  missing texture: " + state);
                 }
+            }
+            if (id.startsWith("cnaadditions:")) {
+                boolean itemOk = mc.getItemRenderer().getModel(new ItemStack(block), null, null, 0) != mc.getModelManager().getMissingModel();
+                boolean named = I18n.exists(block.getDescriptionId());
+                if (!itemOk || !named) bad++;
+                lines.add((itemOk && named ? "PASS  " : "FAIL  ") + id + " item model " + itemOk + ", name '" + I18n.get(block.getDescriptionId()) + "'");
             }
             failures += bad;
             lines.add((bad == 0 ? "PASS  " : "FAIL  ") + id + ": " + (states.size() - bad) + "/" + states.size() + " states have a real model");

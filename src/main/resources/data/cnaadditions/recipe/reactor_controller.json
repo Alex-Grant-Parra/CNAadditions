@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    " T ",
+    "CPC",
+    " R "
+  ],
+  "key": {
+    "T": {
+      "item": "create:electron_tube"
+    },
+    "C": {
+      "item": "minecraft:comparator"
+    },
+    "P": {
+      "item": "create:precision_mechanism"
+    },
+    "R": {
+      "item": "create_new_age:reactor_casing"
+    }
+  },
+  "result": {
+    "id": "cnaadditions:reactor_controller",
+    "count": 1
+  }
+}

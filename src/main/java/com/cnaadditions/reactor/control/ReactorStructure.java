@@ -1,0 +1,91 @@
+package com.cnaadditions.reactor.control;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import org.antarcticgardens.cna.content.nuclear.reactor.ReactorBlock;
+import org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntity;
+
+/**
+ * Every reactor part connected face-to-face: CNA's reactor blocks plus this mod's controller, control rods and
+ * neutron detectors. One flood fill, cached by the controller and refreshed every few seconds.
+ */
+public final class ReactorStructure {
+    public static final int MAX_BLOCKS = 4096;
+
+    public final List<BlockPos> fuelRods = new ArrayList<>();
+    public final List<BlockPos> controlRods = new ArrayList<>();
+    public final List<BlockPos> controllers = new ArrayList<>();
+    /** Chunks the reactor occupies; the reactor runs only while all of them tick. */
+    public final Set<Long> chunks = new HashSet<>();
+    /** A neighbouring position was in an unloaded chunk, so part of the reactor may be missing. */
+    public boolean incomplete;
+    public boolean truncated;
+
+    public static boolean isPart(Block block) {
+        return block instanceof ReactorBlock || block instanceof ControlRodBlock || block instanceof ReactorControllerBlock
+                || block instanceof NeutronDetectorBlock;
+    }
+
+    public static ReactorStructure scan(Level level, BlockPos start) {
+        ReactorStructure s = new ReactorStructure();
+        Set<BlockPos> seen = new HashSet<>();
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+        if (!level.isLoaded(start) || !isPart(level.getBlockState(start).getBlock())) return s;
+        seen.add(start.immutable());
+        queue.add(start.immutable());
+        while (!queue.isEmpty()) {
+            BlockPos pos = queue.poll();
+            s.chunks.add(ChunkPos.asLong(pos));
+            Block block = level.getBlockState(pos).getBlock();
+            BlockEntity be = level.getBlockEntity(pos);
+            if (be instanceof ReactorRodBlockEntity) s.fuelRods.add(pos);
+            else if (block instanceof ControlRodBlock) s.controlRods.add(pos);
+            else if (block instanceof ReactorControllerBlock) s.controllers.add(pos);
+            for (Direction d : Direction.values()) {
+                BlockPos next = pos.relative(d);
+                if (seen.contains(next)) continue;
+                if (!level.isLoaded(next)) {
+                    s.incomplete = true;
+                    continue;
+                }
+                if (!isPart(level.getBlockState(next).getBlock())) continue;
+                if (seen.size() >= MAX_BLOCKS) {
+                    s.truncated = true;
+                    continue;
+                }
+                seen.add(next);
+                queue.add(next);
+            }
+        }
+        return s;
+    }
+
+    /** The controller in charge: the one with the lowest position, so two controllers never fight over a reactor. */
+    @Nullable
+    public BlockPos primaryController() {
+        BlockPos best = null;
+        for (BlockPos p : controllers) if (best == null || p.asLong() < best.asLong()) best = p;
+        return best;
+    }
+
+    /** The controller in charge of the reactor that pos belongs to, if any. */
+    @Nullable
+    public static ReactorControllerBlockEntity findController(Level level, BlockPos pos) {
+        if (level.getBlockEntity(pos) instanceof ReactorControllerBlockEntity self) {
+            BlockPos primary = level.getBlockEntity(self.primaryPos()) instanceof ReactorControllerBlockEntity ? self.primaryPos() : pos;
+            return level.getBlockEntity(primary) instanceof ReactorControllerBlockEntity c ? c : self;
+        }
+        BlockPos primary = scan(level, pos).primaryController();
+        return primary != null && level.getBlockEntity(primary) instanceof ReactorControllerBlockEntity c ? c : null;
+    }
+}

@@ -61,7 +61,8 @@ public final class SelfTest {
         if (tick == 140) checkAfterSettling(level);
         if (tick == 141) inWater.forEach(b -> level.destroyBlock(row(inWater.indexOf(b), 0), true));
         if (tick == 150) checkAfterBreaking(level);
-        if (tick == 160) finish(server);
+        if (origin != null) ControllerSelfTest.tick(level, tick, origin.offset(0, 0, 70), SelfTest::check);
+        if (tick == 230) finish(server);
     }
 
     // Channel rows, one per scenario, spaced along z.
@@ -108,6 +109,8 @@ public final class SelfTest {
             place(level, pipe, row(r, 1), Direction.UP);
             heat(level, row(r, 0)).setHeat(START_HEAT);
         }
+        // Reactor physics scenarios (pure model, hours of reactor time in a moment).
+        PhysicsSelfTest.run(SelfTest::check);
         // Reactor display sources, on a small reactor built clear of the channels.
         ReactorSelfTest.run(level, origin.offset(0, 0, 40), SelfTest::check);
         lines.add("setup done at " + origin);

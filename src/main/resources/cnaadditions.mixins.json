@@ -9,7 +9,8 @@
     "BlockMixin",
     "BlockBehaviourMixin",
     "BlockStateBaseMixin",
-    "BlockItemMixin"
+    "BlockItemMixin",
+    "ReactorRodBlockEntityMixin"
   ],
   "injectors": {
     "defaultRequire": 1

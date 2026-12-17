@@ -6,7 +6,7 @@ license = "All Rights Reserved"
 modId = "cnaadditions"
 version = "${version}"
 displayName = "CNA Additions"
-description = '''Makes Create: New Age heat and reactor blocks and Create's Display Link waterloggable, and adds Display Link sources for reactor heat maps and statistics.'''
+description = '''Realistic control for Create: New Age reactors (point kinetics, control rods, SCRAM, protection and power regulation), waterloggable CNA heat and reactor blocks, and Display Link sources for reactors.'''
 
 [[mixins]]
 config = "cnaadditions.mixins.json"

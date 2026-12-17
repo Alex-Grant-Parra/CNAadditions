@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "cnaadditions:block/neutron_detector_top",
+    "side": "cnaadditions:block/neutron_detector_side"
+  }
+}

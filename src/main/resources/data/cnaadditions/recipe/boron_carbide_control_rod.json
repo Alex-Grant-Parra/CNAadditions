@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "PSP",
+    "PDP",
+    "PDP"
+  ],
+  "key": {
+    "P": {
+      "item": "create:sturdy_sheet"
+    },
+    "S": {
+      "item": "create:shaft"
+    },
+    "D": {
+      "tag": "c:gems/diamond"
+    }
+  },
+  "result": {
+    "id": "cnaadditions:boron_carbide_control_rod",
+    "count": 2
+  }
+}

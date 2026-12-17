@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "axis=y": {
+      "model": "cnaadditions:block/boron_carbide_control_rod"
+    },
+    "axis=z": {
+      "model": "cnaadditions:block/boron_carbide_control_rod_horizontal",
+      "x": 90
+    },
+    "axis=x": {
+      "model": "cnaadditions:block/boron_carbide_control_rod_horizontal",
+      "x": 90,
+      "y": 90
+    }
+  }
+}

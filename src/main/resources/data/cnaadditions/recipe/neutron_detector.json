@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    " T ",
+    "GRG",
+    " B "
+  ],
+  "key": {
+    "T": {
+      "item": "create:electron_tube"
+    },
+    "G": {
+      "tag": "c:glass_blocks"
+    },
+    "R": {
+      "item": "create_new_age:radioactive_thorium"
+    },
+    "B": {
+      "item": "create:brass_casing"
+    }
+  },
+  "result": {
+    "id": "cnaadditions:neutron_detector",
+    "count": 1
+  }
+}

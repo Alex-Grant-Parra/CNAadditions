@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column_horizontal",
+  "textures": {
+    "end": "cnaadditions:block/graphite_tipped_control_rod_end",
+    "side": "cnaadditions:block/graphite_tipped_control_rod_side"
+  }
+}

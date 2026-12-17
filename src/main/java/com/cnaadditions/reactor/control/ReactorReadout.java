@@ -1,0 +1,136 @@
+package com.cnaadditions.reactor.control;
+
+import com.cnaadditions.reactor.physics.TripReason;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import net.minecraft.ChatFormatting;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+
+/** Formats a controller's readout (see ReactorControllerBlockEntity#updateReadout) for goggles and Display Links. */
+public final class ReactorReadout {
+    public enum Stat {
+        STATUS, POWER, THERMAL_POWER, TARGET_POWER, PERIOD, REACTIVITY, FUEL_TEMPERATURE, ROD_INSERTION, ORM,
+        DECAY_HEAT, SHUTDOWN_MARGIN, FUELLED_RODS, REACTOR_TYPE;
+
+        public String key() {
+            return "cnaadditions.display_source.reactor_control." + name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    private final CompoundTag r;
+    private final boolean autoRestart;
+
+    public ReactorReadout(CompoundTag readout, boolean autoRestart) {
+        this.r = readout;
+        this.autoRestart = autoRestart;
+    }
+
+    public ReactorControllerBlockEntity.Status status() {
+        try {
+            return ReactorControllerBlockEntity.Status.valueOf(r.getString("Status"));
+        } catch (IllegalArgumentException e) {
+            return ReactorControllerBlockEntity.Status.NO_REACTOR;
+        }
+    }
+
+    public TripReason trip() {
+        try {
+            return TripReason.valueOf(r.getString("Trip"));
+        } catch (IllegalArgumentException e) {
+            return TripReason.NONE;
+        }
+    }
+
+    public MutableComponent statusText() {
+        if (r.getBoolean("Frozen")) return Component.translatable("cnaadditions.status.waiting_for_chunks");
+        ReactorControllerBlockEntity.Status s = status();
+        if (s == ReactorControllerBlockEntity.Status.TRIPPED)
+            return Component.translatable("cnaadditions.status.tripped_reason", Component.translatable(trip().key()));
+        return Component.translatable(s.key());
+    }
+
+    public MutableComponent value(Stat stat) {
+        return switch (stat) {
+            case STATUS -> statusText();
+            case POWER -> Component.literal(percent(r.getDouble("Power")));
+            case THERMAL_POWER -> Component.literal(percent(r.getDouble("Thermal")));
+            case TARGET_POWER -> Component.literal(percent(r.getDouble("Target")));
+            case PERIOD -> Component.literal(period(r.getDouble("Period")));
+            case REACTIVITY -> Component.literal(String.format(Locale.ROOT, "%+.2f $", r.getDouble("Dollars")));
+            case FUEL_TEMPERATURE -> Component.literal(String.format(Locale.ROOT, "%.0f", r.getDouble("FuelTemp")));
+            case ROD_INSERTION -> Component.literal(String.format(Locale.ROOT, "%.0f%%", r.getDouble("Insertion") * 100));
+            case ORM -> {
+                double orm = r.getDouble("Orm");
+                MutableComponent c = Component.literal(Double.isNaN(orm) ? "-" : String.format(Locale.ROOT, "%.1f", orm));
+                yield r.getBoolean("OrmLow") ? c.append(" ").append(Component.translatable("cnaadditions.goggles.orm_low")) : c;
+            }
+            case DECAY_HEAT -> Component.literal(percent(r.getDouble("Decay")));
+            case SHUTDOWN_MARGIN -> Component.literal(String.format(Locale.ROOT, "%.1f $", r.getDouble("Margin")));
+            case FUELLED_RODS -> Component.literal(r.getInt("Fuelled") + "/" + r.getInt("FuelRods"));
+            // Reactor types are recognised from the build in a later release; until then every core is legacy.
+            case REACTOR_TYPE -> Component.translatable("cnaadditions.reactor_type.unclassified");
+        };
+    }
+
+    public List<Component> goggleLines(boolean detailed) {
+        List<Component> lines = new ArrayList<>();
+        ReactorControllerBlockEntity.Status s = status();
+        ChatFormatting colour = switch (s) {
+            case RUNNING -> ChatFormatting.GREEN;
+            case STARTING, SHUT_DOWN -> ChatFormatting.AQUA;
+            case TRIPPED -> ChatFormatting.RED;
+            default -> ChatFormatting.GOLD;
+        };
+        lines.add(statusText().withStyle(colour));
+        if (!s.operating) {
+            if (s == ReactorControllerBlockEntity.Status.LOW_SHUTDOWN_MARGIN)
+                lines.add(line("shutdown_margin", value(Stat.SHUTDOWN_MARGIN)));
+            lines.add(Component.translatable("cnaadditions.goggles.legacy_mode").withStyle(ChatFormatting.DARK_GRAY));
+            return lines;
+        }
+        lines.add(line("power", value(Stat.POWER).append(" / ").append(value(Stat.TARGET_POWER))));
+        lines.add(line("period", value(Stat.PERIOD)));
+        lines.add(line("reactivity", value(Stat.REACTIVITY)));
+        lines.add(line("rod_insertion", value(Stat.ROD_INSERTION)));
+        if (!Double.isNaN(r.getDouble("Orm"))) {
+            Component orm = line("orm", value(Stat.ORM));
+            lines.add(r.getBoolean("OrmLow") ? orm.copy().withStyle(ChatFormatting.RED) : orm);
+        }
+        double restart = r.getDouble("Restart");
+        if (restart >= 0) lines.add(line("restart_in", Component.literal(String.format(Locale.ROOT, "%.0f s", restart))));
+        if (detailed) {
+            lines.add(line("thermal_power", value(Stat.THERMAL_POWER)));
+            lines.add(line("decay_heat", value(Stat.DECAY_HEAT)));
+            lines.add(line("fuel_temperature", value(Stat.FUEL_TEMPERATURE)));
+            lines.add(line("fuelled_rods", value(Stat.FUELLED_RODS)));
+            lines.add(line("control_rods", Component.literal(Integer.toString(r.getInt("ControlRods")))));
+            lines.add(line("shutdown_margin", value(Stat.SHUTDOWN_MARGIN)));
+            lines.add(line("cooling", Component.literal(percent(Math.max(0, r.getDouble("Cooling"))))));
+            lines.add(Component.translatable(autoRestart ? "cnaadditions.goggles.auto_restart_on" : "cnaadditions.goggles.auto_restart_off")
+                    .withStyle(ChatFormatting.DARK_GRAY));
+        } else {
+            lines.add(Component.translatable("cnaadditions.goggles.sneak_for_more").withStyle(ChatFormatting.DARK_GRAY));
+        }
+        return lines;
+    }
+
+    private static Component line(String key, Component value) {
+        return Component.translatable("cnaadditions.goggles." + key).withStyle(ChatFormatting.GRAY)
+                .append(Component.literal(": ").withStyle(ChatFormatting.GRAY))
+                .append(value.copy().withStyle(ChatFormatting.AQUA));
+    }
+
+    public static String percent(double fraction) {
+        double pct = fraction * 100;
+        if (pct != 0 && Math.abs(pct) < 0.1) return String.format(Locale.ROOT, "%.1e%%", pct);
+        return String.format(Locale.ROOT, "%.1f%%", pct);
+    }
+
+    public static String period(double seconds) {
+        if (Double.isInfinite(seconds) || Math.abs(seconds) > 9999) return "∞";
+        return String.format(Locale.ROOT, "%.1f s", seconds);
+    }
+}
