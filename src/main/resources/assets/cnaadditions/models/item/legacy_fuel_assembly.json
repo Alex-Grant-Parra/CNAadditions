@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "cnaadditions:item/legacy_fuel_assembly"
+  }
+}

@@ -62,6 +62,7 @@ public final class SelfTest {
         if (tick == 141) inWater.forEach(b -> level.destroyBlock(row(inWater.indexOf(b), 0), true));
         if (tick == 150) checkAfterBreaking(level);
         if (origin != null) ControllerSelfTest.tick(level, tick, origin.offset(0, 0, 70), SelfTest::check);
+        if (origin != null) FuelSelfTest.tick(level, tick, origin.offset(0, 0, 100), SelfTest::check);
         if (tick == 230) finish(server);
     }
 

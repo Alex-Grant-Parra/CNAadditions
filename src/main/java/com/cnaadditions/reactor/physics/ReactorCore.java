@@ -22,6 +22,8 @@ public final class ReactorCore {
     /** What the controller measured in the world this tick. */
     public static final class Inputs {
         public int fuelledRods;
+        /** Sum of the infinite multiplication factors of the fuelled channels' assemblies. */
+        public double fuelKSum;
         /** Mean CNA heat of all fuel rods. */
         public double averageRodHeat;
         /** Hottest rod as a share of the meltdown heat. */
@@ -43,12 +45,12 @@ public final class ReactorCore {
     private final double[] decay = new double[3];
     private double fuelTemp;
     private double loadedRods;
+    private double loadedK;
     private boolean started;
     private double omega;
     private double reactivity;
     private boolean tripped;
     private TripReason tripReason = TripReason.NONE;
-    private double burnAccumulator;
     private double restartTimer;
     private double decayFraction = Params.defaults().decayFraction();
     // Cooling check window.
@@ -58,8 +60,7 @@ public final class ReactorCore {
     private int failedWindows;
     private double lastCoolingRatio = 1;
 
-    // Results of the last step (not saved).
-    private int fuelBurnTicks;
+    private double fuelLimitedTime;
 
     public void step(Inputs in, Params p) {
         boolean fuelled = in.fuelledRods > 0;
@@ -72,10 +73,11 @@ public final class ReactorCore {
         if (!started) {
             // A new controller sees the fuel already in the rods; the loading rate applies to changes after that.
             loadedRods = in.fuelledRods;
+            loadedK = in.fuelKSum;
             started = true;
         }
-        loadedRods += Math.clamp(in.fuelledRods - loadedRods, -p.fuelLoadRate * DT, p.fuelLoadRate * DT);
-        double rhoFuel = fuelReactivity(loadedRods, p);
+        loadFuel(in, p);
+        double rhoFuel = fuelReactivity(loadedRods, loadedK, p);
         double rhoDoppler = p.dopplerPerHeat * fuelTemp;
 
         if (!tripped) {
@@ -95,18 +97,34 @@ public final class ReactorCore {
             double target = p.decayFractions[i] * power;
             decay[i] = target + (decay[i] - target) * Math.exp(-DT / p.decayTaus[i]);
         }
-
-        burnAccumulator += power;
-        fuelBurnTicks = (int) Math.floor(burnAccumulator);
-        burnAccumulator -= fuelBurnTicks;
     }
 
     // ---------------------------------------------------------------- reactivity
 
-    public static double fuelReactivity(double fuelledRods, Params p) {
-        if (fuelledRods <= 1e-6) return -0.5;
-        double k = p.kInfinity * fuelledRods / (fuelledRods + p.leakageRods);
-        return (k - 1) / k;
+    /**
+     * Moves the fuel counted in the core toward what is in the channels: at most {@link Params#fuelLoadRate} rods
+     * per second, and fuel reactivity rises by at most {@link Params#fuelReactivityRate} dollars per second, as a
+     * fuelling machine inserts an assembly gradually; below one dollar under critical it is not limited. Burnup and
+     * removal (falling reactivity) follow at once.
+     */
+    private void loadFuel(Inputs in, Params p) {
+        double dN = in.fuelledRods - loadedRods, dK = in.fuelKSum - loadedK;
+        double f = 1;
+        if (Math.abs(dN) > p.fuelLoadRate * DT) f = p.fuelLoadRate * DT / Math.abs(dN);
+        double rhoNow = fuelReactivity(loadedRods, loadedK, p);
+        double rise = fuelReactivity(loadedRods + f * dN, loadedK + f * dK, p) - rhoNow;
+        // Deep subcritical (below one dollar under critical) fuel may enter freely, as at source level.
+        double maxRise = p.fuelReactivityRate * p.beta * DT + Math.max(0, -p.beta - rhoNow);
+        if (rise > maxRise) f *= maxRise / rise;
+        loadedRods += f * dN;
+        loadedK += f * dK;
+    }
+
+    /** Reactivity of N fuelled channels whose assemblies' infinite multiplication factors add up to kSum. */
+    public static double fuelReactivity(double fuelledRods, double kSum, Params p) {
+        if (fuelledRods <= 1e-6 || kSum <= 1e-9) return -0.5;
+        double k = kSum / (fuelledRods + p.leakageRods);
+        return Math.max((k - 1) / k, -0.5);
     }
 
     public static double rodReactivity(List<ControlRod> rods, Params p) {
@@ -120,7 +138,7 @@ public final class ReactorCore {
      * {@code -minShutdownMargin}, because then it could never shut it down.
      */
     public static double shutdownReactivity(int fuelledRods, List<ControlRod> rods, Params p) {
-        double rho = fuelReactivity(fuelledRods, p);
+        double rho = fuelReactivity(fuelledRods, fuelledRods * p.legacyKFresh, p);
         for (ControlRod r : rods) rho -= r.worth;
         return rho;
     }
@@ -161,9 +179,21 @@ public final class ReactorCore {
     private void moveRods(Inputs in, Params p, double rhoOther) {
         if (tripped) {
             for (ControlRod r : in.rods) r.insertion = approach(r.insertion, 1, DT / p.stroke(r.type, true));
+            fuelLimitedTime = 0;
             return;
         }
         double autoTarget = regulatorInsertion(in, p, rhoOther);
+        // Running short of excess reactivity: the automatic rods are nearly out. Real plants refuel on this margin,
+        // while the rods can still absorb a fresh assembly's reactivity (fully out, they barely bite at first).
+        boolean anyAuto = false;
+        double excess = 0;
+        for (ControlRod r : in.rods) {
+            if (!r.automatic()) continue;
+            anyAuto = true;
+            excess += r.worth * ControlRod.integralWorth(r.insertion);
+        }
+        boolean limited = anyAuto && in.targetPower > 0 && in.fuelledRods > 0 && excess < p.refuelExcessDollars * p.beta;
+        fuelLimitedTime = limited ? fuelLimitedTime + DT : 0;
         for (ControlRod r : in.rods) {
             double target = r.automatic() ? autoTarget : r.manualTarget;
             r.insertion = approach(r.insertion, target, DT / p.stroke(r.type, false));
@@ -195,7 +225,12 @@ public final class ReactorCore {
         double rhoNow = rhoOther + rodReactivity(in.rods, p);
         double error = Math.log(in.targetPower / Math.max(power, 1e-12));
         double wanted = Math.clamp(error / p.regulatorTau, -p.regulatorMaxDownRate, 1 / p.regulatorMinPeriod);
-        double rhoNeed = wanted * p.generationTime + wanted * p.beta / (p.lambda + wanted);
+        double rhoNeed = inhour(wanted, p);
+        // The inhour relation assumes precursors in equilibrium. After a fast power drop they are not: power then
+        // rebounds faster than the reactivity alone suggests. If the measured period gets shorter than the
+        // regulator's minimum, take off the reactivity difference between the two periods.
+        double fastest = 1 / p.regulatorMinPeriod;
+        if (power > 1e-4 && omega > fastest) rhoNeed = Math.min(rhoNeed, rhoNow + inhour(fastest, p) - inhour(omega, p));
         // Adding reactivity makes power jump promptly by about (beta - rho_before)/(beta - rho_after), so the
         // withdrawal rate is limited to keep that prompt rise at half the regulator's allowed rate, plus a floor
         // rate near critical. Inserting rods is never limited beyond drive speed.
@@ -204,7 +239,8 @@ public final class ReactorCore {
         double rateUp = Math.max(p.regulatorRampDollars * p.beta, (p.beta - rhoNow) * 0.5 / p.regulatorMinPeriod);
         double rhoCommand;
         if (rhoNeed <= rhoNow) rhoCommand = rhoNeed;
-        else if (power < 1e-4 && rhoNow < -p.beta) rhoCommand = Math.min(rhoNeed, -p.beta);
+        // (The 1% band hands over cleanly to the rate limit: burnup lowers reactivity a hair every tick.)
+        else if (power < 1e-4 && rhoNow < -1.01 * p.beta) rhoCommand = Math.min(rhoNeed, -p.beta);
         else rhoCommand = Math.min(rhoNeed, rhoNow + rateUp * DT);
 
         double fixed = rhoOther + manualRho;
@@ -231,6 +267,11 @@ public final class ReactorCore {
             prevF = f;
         }
         return Double.isNaN(bestX) ? closestX : bestX;
+    }
+
+    /** Reactivity that holds a steady inverse period omega (one-group inhour equation). */
+    private static double inhour(double omega, Params p) {
+        return omega * p.generationTime + omega * p.beta / (p.lambda + omega);
     }
 
     private static double autoResidual(double x, double fixed, double sumWorth, double sumTip, double rhoCommand, Params p) {
@@ -368,6 +409,19 @@ public final class ReactorCore {
         return loadedRods;
     }
 
+    /** Mean infinite multiplication factor of the fuel counted into the core. */
+    public double meanK() {
+        return loadedRods > 1e-6 ? loadedK / loadedRods : 0;
+    }
+
+    /**
+     * True when the automatic rods have held less than {@link Params#refuelExcessDollars} of excess reactivity for
+     * {@link Params#fuelLimitedDelay} seconds: the core needs a burnt assembly replaced to keep holding its power.
+     */
+    public boolean fuelLimited(Params p) {
+        return fuelLimitedTime >= p.fuelLimitedDelay;
+    }
+
     public double fuelTemp() {
         return fuelTemp;
     }
@@ -388,14 +442,11 @@ public final class ReactorCore {
         return lastCoolingRatio;
     }
 
-    /** Whole ticks of legacy fuel burnt this step: fission power 1.0 burns one tick of fuel per tick. */
-    public int fuelBurnTicks() {
-        return fuelBurnTicks;
-    }
 
     /** Starts the core at a given power with everything in equilibrium (tests, and taking over a running core). */
-    public void setSteadyState(double power, int fuelledRods, Params p) {
+    public void setSteadyState(double power, int fuelledRods, double kSum, Params p) {
         this.loadedRods = fuelledRods;
+        this.loadedK = kSum;
         this.started = true;
         this.power = power;
         this.precursors = equilibriumPrecursors(power, p);
@@ -416,12 +467,13 @@ public final class ReactorCore {
         for (int i = 0; i < decay.length; i++) tag.putDouble("Decay" + i, decay[i]);
         tag.putDouble("FuelTemp", fuelTemp);
         tag.putDouble("LoadedRods", loadedRods);
+        tag.putDouble("LoadedK", loadedK);
+        tag.putDouble("FuelLimited", fuelLimitedTime);
         tag.putBoolean("Started", started);
         tag.putDouble("Omega", omega);
         tag.putDouble("Reactivity", reactivity);
         tag.putBoolean("Tripped", tripped);
         tag.putString("TripReason", tripReason.name());
-        tag.putDouble("Burn", burnAccumulator);
         tag.putDouble("RestartTimer", restartTimer);
         tag.putInt("FailedWindows", failedWindows);
     }
@@ -432,7 +484,10 @@ public final class ReactorCore {
         for (int i = 0; i < decay.length; i++) decay[i] = tag.getDouble("Decay" + i);
         fuelTemp = tag.getDouble("FuelTemp");
         loadedRods = tag.getDouble("LoadedRods");
-        started = tag.getBoolean("Started");
+        loadedK = tag.getDouble("LoadedK");
+        fuelLimitedTime = tag.getDouble("FuelLimited");
+        // A core saved before fuel assemblies existed has no fuel k: take the channels as they are on the next step.
+        started = tag.getBoolean("Started") && tag.contains("LoadedK");
         omega = tag.getDouble("Omega");
         reactivity = tag.getDouble("Reactivity");
         tripped = tag.getBoolean("Tripped");
@@ -441,7 +496,6 @@ public final class ReactorCore {
         } catch (IllegalArgumentException e) {
             tripReason = tripped ? TripReason.MANUAL : TripReason.NONE;
         }
-        burnAccumulator = tag.getDouble("Burn");
         restartTimer = tag.getDouble("RestartTimer");
         failedWindows = tag.getInt("FailedWindows");
         // The cooling window restarts after a load: stored rod heat may have changed while unloaded.

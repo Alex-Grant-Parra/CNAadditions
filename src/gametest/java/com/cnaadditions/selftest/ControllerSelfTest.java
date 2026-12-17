@@ -1,6 +1,9 @@
 package com.cnaadditions.selftest;
 
+import com.cnaadditions.CnaConfig;
 import com.cnaadditions.Registration;
+import com.cnaadditions.fuel.FuelAssemblyItem;
+import com.cnaadditions.fuel.FuelChannel;
 import com.cnaadditions.reactor.ReactorDisplaySources;
 import com.cnaadditions.reactor.control.ControlRodBlockEntity;
 import com.cnaadditions.reactor.control.ControlledRod;
@@ -9,6 +12,8 @@ import com.cnaadditions.reactor.control.ReactorControllerBlock;
 import com.cnaadditions.reactor.control.ReactorControllerBlockEntity;
 import com.cnaadditions.reactor.control.ReactorReadout;
 import com.cnaadditions.reactor.control.ReactorStructure;
+import com.cnaadditions.reactor.physics.Params;
+import com.cnaadditions.reactor.physics.ReactorCore;
 import com.cnaadditions.reactor.physics.TripReason;
 import com.simibubi.create.api.behaviour.display.DisplaySource;
 import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollValueBehaviour;
@@ -146,9 +151,14 @@ final class ControllerSelfTest {
         ControlRodBlockEntity cr = controlRod(level, 0);
         check.accept(String.format("regulator withdraws the control rods for start-up: %s, %.0f%% in", cr.drive(), cr.insertion() * 100),
                 cr.drive() == ControlRodBlockEntity.Drive.AUTOMATIC && cr.insertion() < 0.95);
+        // All rods in, with the fuel actually loaded: 16 legacy assemblies, two boron carbide rods of full worth.
+        Params p = CnaConfig.params();
+        double kSum = 0;
+        for (BlockPos pos : fuelRods) kSum += p.legacyK(FuelAssemblyItem.burnup(((FuelChannel) rod(level, pos)).cnaadditions$remaining()));
+        double allIn = ReactorCore.fuelReactivity(16, kSum, p) - 2 * p.boronWorth;
         check.accept(String.format("start-up approach: reactivity %.2f $ is above the all-rods-in %.2f $",
-                        primary.core().reactivity() / 0.0026, -primary.shutdownMargin() / 0.0026),
-                primary.core().reactivity() > -primary.shutdownMargin() + 0.005 && primary.core().power() >= 1e-5);
+                        primary.core().reactivity() / p.beta, allIn / p.beta),
+                primary.core().reactivity() > allIn + 0.005 && primary.core().power() >= 1e-5);
 
         NeutronDetectorBlockEntity d = (NeutronDetectorBlockEntity) level.getBlockEntity(detector);
         int analog = level.getBlockState(detector).getAnalogOutputSignal(level, detector);
@@ -162,6 +172,10 @@ final class ControllerSelfTest {
         check.accept("controller offers all three reactor sources",
                 DisplaySource.getAll(level, primary.getBlockPos()).containsAll(List.of(ReactorDisplaySources.MAP.get(),
                         ReactorDisplaySources.STATUS.get(), ReactorDisplaySources.CONTROL.get())));
+        double burnup = primary.readout().getDouble("Burnup");
+        check.accept(String.format("controller reads the legacy assemblies made from the rods' old fuel: %d fuelled, mean burnup %.1f%%",
+                        primary.readout().getInt("Fuelled"), burnup * 100),
+                primary.readout().getInt("Fuelled") == 16 && burnup > 0.70 && burnup < 0.72);
         String status = new ReactorReadout(primary.readout(), primary.autoRestart()).value(ReactorReadout.Stat.STATUS).getString();
         check.accept("status readout: " + status, status.equals("cnaadditions.status.starting") || status.contains("Raising"));
     }

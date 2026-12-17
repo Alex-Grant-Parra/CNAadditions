@@ -1,0 +1,19 @@
+{
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "F": {
+      "item": "create_new_age:nuclear_fuel"
+    }
+  },
+  "pattern": [
+    "FFFF",
+    "FFFF",
+    "FFFF"
+  ],
+  "result": {
+    "count": 1,
+    "id": "cnaadditions:legacy_fuel_assembly"
+  }
+}

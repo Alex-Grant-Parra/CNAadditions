@@ -24,6 +24,10 @@ final class PhysicsSelfTest {
     private ReactorCore core;
     private ReactorCore.Inputs in;
     private List<ControlRod> rods;
+    /** Remaining life of each channel's assembly in ticks; null when a scenario sets fuel directly. */
+    private double[] channels;
+    private int swapIn, swaps, limitedSwaps;
+    private double dischargeBurnup;
     private double storedHeat;
     private boolean coolingLost;
     private double minPeriod;
@@ -48,16 +52,16 @@ final class PhysicsSelfTest {
                 range[0] * 100, range[1] * 100), range[0] > 0.995 && range[1] < 1.005 && !core.tripped());
 
         // Fuel changes.
-        in.fuelledRods = 12;
+        fuel(12);
         reached = runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
         check.accept("losing 4 of 16 fuel rods: no trip, back to 100% in " + reached + " s", reached >= 0 && !core.tripped());
-        in.fuelledRods = 16;
+        fuel(16);
         boolean noTrip = runFor(5 * 60) && Math.abs(core.power() - 1) < 0.01;
         check.accept("refuelling 4 rods at full power: no trip, stays at 100% (" + pct(core.power()) + ")", noTrip);
-        in.fuelledRods = 0;
+        fuel(0);
         runFor(120);
         check.accept("all rods dry: control rods driven fully in (" + rods.getFirst().insertion + ")", rods.getFirst().insertion > 0.999);
-        in.fuelledRods = 16;
+        fuel(16);
         reached = runUntil(15 * 60, () -> Math.abs(core.power() - 1) < 0.01);
         check.accept("dry rods refilled: restarts by itself, no trip, back to 100% in " + reached + " s", reached >= 0 && !core.tripped());
 
@@ -77,19 +81,18 @@ final class PhysicsSelfTest {
 
         // Positive scram: graphite-tipped rods all fully withdrawn (ORM zero), core held critical with them out.
         build(16, RodType.GRAPHITE_TIPPED, 6);
-        p.kInfinity = 16.5 / 16; // exactly critical with no rods inserted
+        fuel(16, 16.5 / 16); // exactly critical with no rods inserted
         for (ControlRod r : rods) {
             r.insertion = 0;
             r.manualTarget = 0;
         }
-        core.setSteadyState(0.5, 16, p);
+        core.setSteadyState(0.5, 16, 16.5, p);
         runFor(2);
         check.accept("all graphite rods out is flagged as low ORM", ReactorCore.ormLow(rods, p));
         in.scramSignal = true;
         double peak = peakDuring(10);
         check.accept(String.format("RBMK positive scram: SCRAM at zero ORM first raises power, peak %.0f%% from 50%%", peak * 100), peak > 0.75);
         check.accept("... and then shuts the reactor down (" + pct(core.power()) + " after 10 s)", core.power() < 0.05);
-        p.kInfinity = Params.defaults().kInfinity;
 
         // Graphite rods under the regulator keep enough margin that a SCRAM goes straight down.
         build(16, RodType.GRAPHITE_TIPPED, 3);
@@ -132,7 +135,78 @@ final class PhysicsSelfTest {
         double twoBoron = -ReactorCore.shutdownReactivity(16, List.of(new ControlRod(RodType.BORON_CARBIDE, p.boronWorth, 1),
                 new ControlRod(RodType.BORON_CARBIDE, p.boronWorth, 1)), p);
         check.accept(String.format("one graphite rod cannot hold 16 fuel rods down (margin %.3f)", oneGraphite), oneGraphite < p.minShutdownMargin);
-        check.accept(String.format("two boron carbide rods can (margin %.3f)", twoBoron), twoBoron >= p.minShutdownMargin);
+        check.accept(String.format("two boron carbide rods can, even with every assembly fresh (margin %.3f)", twoBoron),
+                twoBoron >= p.minShutdownMargin);
+
+        fuelCycle(check);
+    }
+
+    // ------------------------------------------------------------------ fuel assemblies and refuelling
+
+    /**
+     * Burnup and refuelling, with assembly life compressed to one hour so hours of operation cover several
+     * generations of fuel. A model refuelling port swaps one assembly per swap interval: a spent one, or, when the
+     * controller reports it has run out of excess reactivity, the most burnt one.
+     */
+    private void fuelCycle(BiConsumer<String, Boolean> check) {
+        int life = 72_000;
+        p.legacyLifeTicks = life;
+
+        // A large core, refuelled staggered: assemblies are spread over their life, and each is replaced when spent.
+        build(16, RodType.BORON_CARBIDE, 2);
+        channels = new double[16];
+        for (int i = 0; i < 16; i++) channels[i] = life * (i + 0.5) / 16;
+        swaps = 0;
+        limitedSwaps = 0;
+        dischargeBurnup = 0;
+        int reached = runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        runFor(120);
+        minPeriod = Double.POSITIVE_INFINITY;
+        double[] range = holdRange(3 * 3600, false);
+        check.accept(String.format("16 channels, staggered refuelling: holds 100%% for 3 h (3 fuel lives) with no input: %.2f%%..%.2f%%, %d swaps, start-up %d s",
+                range[0] * 100, range[1] * 100, swaps, reached), reached >= 0 && range[0] > 0.98 && range[1] < 1.02 && !core.tripped() && swaps >= 40);
+        check.accept(String.format("... a fresh assembly entering never causes a short period (shortest %.0f s)", minPeriod), minPeriod > p.tripPeriod);
+        check.accept(String.format("... assemblies leave at the discharge burnup, before running dry (mean %.1f%%)", dischargeBurnup / swaps * 100),
+                swaps > 0 && dischargeBurnup / swaps >= p.dischargeBurnup && dischargeBurnup / swaps < 0.99);
+
+        // A small core starts with all assemblies fresh and runs out of reactivity long before they are spent: the
+        // regulator reports it, and the port replaces the most burnt assembly each time.
+        build(8, RodType.BORON_CARBIDE, 2);
+        channels = new double[8];
+        java.util.Arrays.fill(channels, life);
+        swaps = 0;
+        limitedSwaps = 0;
+        dischargeBurnup = 0;
+        runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        runFor(120);
+        range = holdRange(3 * 3600, false);
+        double mean = swaps == 0 ? 0 : dischargeBurnup / swaps;
+        check.accept(String.format("8 channels: refuelling on reactivity holds power for 3 h: %.2f%%..%.2f%%, %d swaps (%d on low reactivity)",
+                range[0] * 100, range[1] * 100, swaps, limitedSwaps), range[0] > 0.95 && range[1] < 1.02 && !core.tripped() && limitedSwaps > 5);
+        check.accept(String.format("... small cores leak neutrons, so assemblies leave part burnt (mean %.0f%%)", mean * 100), mean > 0.3 && mean < p.dischargeBurnup);
+
+        channels = null;
+        p.legacyLifeTicks = Params.defaults().legacyLifeTicks;
+    }
+
+    private void refuel() {
+        if (channels == null) return;
+        if (--swapIn > 0) return;
+        swapIn = (int) Math.round(p.portSwapInterval * TICKS_PER_SECOND);
+        int target = -1;
+        for (int i = 0; i < channels.length; i++)
+            if (1 - channels[i] / p.legacyLifeTicks >= p.dischargeBurnup && (target < 0 || channels[i] < channels[target])) target = i;
+        boolean limited = false;
+        if (target < 0 && core.fuelLimited(p)) {
+            for (int i = 0; i < channels.length; i++) if (target < 0 || channels[i] < channels[target]) target = i;
+            limited = target >= 0 && 1 - channels[target] / p.legacyLifeTicks >= 0.05;
+            if (!limited) target = -1;
+        }
+        if (target < 0) return;
+        dischargeBurnup += 1 - channels[target] / p.legacyLifeTicks;
+        channels[target] = p.legacyLifeTicks;
+        swaps++;
+        if (limited) limitedSwaps++;
     }
 
     // ------------------------------------------------------------------ harness
@@ -143,7 +217,8 @@ final class PhysicsSelfTest {
         rods = new ArrayList<>();
         for (int i = 0; i < controlRods; i++) rods.add(new ControlRod(type, p.worth(type), 1));
         in.rods = rods;
-        in.fuelledRods = fuelRods;
+        channels = null;
+        fuel(fuelRods);
         in.targetPower = 1;
         storedHeat = 0;
         coolingLost = false;
@@ -152,12 +227,35 @@ final class PhysicsSelfTest {
         for (int i = 0; i < 100; i++) tick();
     }
 
+    /** Mid-life legacy fuel (k = 1.08, as phase 1 assumed) in n channels, not burning. */
+    private void fuel(int n) {
+        fuel(n, 1.08);
+    }
+
+    private void fuel(int n, double k) {
+        in.fuelledRods = n;
+        in.fuelKSum = n * k;
+    }
+
     private void tick() {
         double added = core.thermalPower() * ROD_HEAT * 16;
         if (coolingLost) storedHeat += added; // nothing carries the heat away
         in.heatAddedLastTick = added;
         in.totalRodHeat = storedHeat;
+        if (channels != null) {
+            in.fuelledRods = 0;
+            in.fuelKSum = 0;
+            for (double c : channels) {
+                if (c <= 0) continue;
+                in.fuelledRods++;
+                in.fuelKSum += p.legacyK(1 - c / p.legacyLifeTicks);
+            }
+        }
         core.step(in, p);
+        if (channels != null) {
+            for (int i = 0; i < channels.length; i++) if (channels[i] > 0) channels[i] = Math.max(0, channels[i] - core.power());
+            refuel();
+        }
         double period = core.period();
         if (period > 0 && core.power() > 1e-4) minPeriod = Math.min(minPeriod, period);
     }

@@ -16,12 +16,29 @@ public final class Params {
     public double sourcePower = 1.0e-5;
 
     // --- Core reactivity.
-    /** Infinite multiplication factor of legacy fuel. */
-    public double kInfinity = 1.08;
-    /** Leakage size: k_eff = kInf * N / (N + leakageRods). Small cores leak more neutrons and need more rods. */
+    /** Infinite multiplication factor of a fresh legacy fuel assembly. */
+    public double legacyKFresh = 1.11;
+    /** Infinite multiplication factor of a legacy assembly at the end of its life (falls linearly with burnup). */
+    public double legacyKEnd = 1.03;
+    /** Life of a legacy assembly in ticks at full power: one full CNA rod (12 Nuclear Fuel). */
+    public int legacyLifeTicks = 345_600;
+    /** Leakage size: k_eff = sum(kInf) / (N + leakageRods). Small cores leak more neutrons and need more rods. */
     public double leakageRods = 0.5;
     /** Fuel rods per second that can enter or leave the core's reactivity balance. */
     public double fuelLoadRate = 0.2;
+    /** Fastest rise of fuel reactivity as assemblies are loaded, in dollars per second (a fuelling machine's pace). */
+    public double fuelReactivityRate = 0.1;
+    /** The core asks for fresh fuel when the automatic rods hold less excess reactivity than this, in dollars. */
+    public double refuelExcessDollars = 0.5;
+    /** Seconds the excess reactivity must stay below {@link #refuelExcessDollars} before the core asks for fuel. */
+    public double fuelLimitedDelay = 30;
+    /**
+     * Burnup at which an auto-swap port replaces an assembly before it runs out: a channel that runs dry drops out of
+     * the core at once, a swap before then only adds reactivity, which the rods can absorb.
+     */
+    public double dischargeBurnup = 0.98;
+    /** Seconds a refuelling port waits between two assembly swaps, so each swap's reactivity settles first. */
+    public double portSwapInterval = 10;
     /** Doppler coefficient per unit of CNA rod heat. Always negative. */
     public double dopplerPerHeat = -4.0e-7;
     /** Smoothing time of the fuel temperature that feeds the Doppler term, s. */
@@ -71,6 +88,11 @@ public final class Params {
 
     public static Params defaults() {
         return new Params();
+    }
+
+    /** Infinite multiplication factor of legacy fuel with the given share of its life used. */
+    public double legacyK(double burnup) {
+        return legacyKFresh - (legacyKFresh - legacyKEnd) * Math.clamp(burnup, 0, 1);
     }
 
     public double worth(RodType type) {

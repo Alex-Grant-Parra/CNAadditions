@@ -5,12 +5,15 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.common.ModConfigSpec.DoubleValue;
+import net.neoforged.neoforge.common.ModConfigSpec.IntValue;
 
 /** Server config. Defaults match the design plan; values are read into a {@link Params} whenever the file changes. */
 public final class CnaConfig {
     public static final ModConfigSpec SPEC;
 
-    private static final DoubleValue K_INFINITY, LEAKAGE, DOPPLER, FUEL_LOAD_RATE;
+    private static final DoubleValue LEAKAGE, DOPPLER, FUEL_LOAD_RATE;
+    private static final DoubleValue LEGACY_K_FRESH, LEGACY_K_END, FUEL_RHO_RATE, FUEL_LIMITED_DELAY, PORT_SWAP_INTERVAL, REFUEL_EXCESS, DISCHARGE_BURNUP;
+    private static final IntValue LEGACY_LIFE;
     private static final DoubleValue GRAPHITE_WORTH, BORON_WORTH, SHUTDOWN_MARGIN, TIP_FRACTION, ORM_FRACTION;
     private static final DoubleValue GRAPHITE_STROKE, GRAPHITE_SCRAM, BORON_STROKE, BORON_SCRAM;
     private static final DoubleValue REG_MIN_PERIOD, REG_TAU;
@@ -25,16 +28,33 @@ public final class CnaConfig {
 
         b.comment("Reactor core. Applies to reactors with a Reactor Controller; reactors without one keep Create: New Age's behaviour.")
                 .push("core");
-        K_INFINITY = b.comment("Infinite multiplication factor of legacy CNA fuel. Higher means more excess reactivity to hold down with control rods.")
-                .defineInRange("kInfinity", d.kInfinity, 1.0, 2.0);
-        LEAKAGE = b.comment("Neutron leakage size in fuel rods: k_eff = kInfinity * N / (N + leakageRods). Higher makes small cores harder to bring critical.")
+        LEAKAGE = b.comment("Neutron leakage size in fuel rods: k_eff = (sum of the assemblies' kInfinity) / (N + leakageRods). Higher makes small cores harder to bring critical.")
                 .defineInRange("leakageRods", d.leakageRods, 0.0, 100.0);
         DOPPLER = b.comment("Doppler (fuel temperature) reactivity per unit of rod heat. Must be negative for a stable core.")
                 .defineInRange("dopplerPerHeat", d.dopplerPerHeat, -1.0e-3, 0.0);
         FUEL_LOAD_RATE = b.comment("Fuel rods per second that can enter or leave the core's reactivity balance as rods are refuelled or run dry.")
                 .defineInRange("fuelLoadRate", d.fuelLoadRate, 0.01, 100.0);
+        FUEL_RHO_RATE = b.comment("Fastest rise of fuel reactivity, in dollars per second, as fresh assemblies are loaded into a running core.")
+                .defineInRange("fuelReactivityRate", d.fuelReactivityRate, 0.001, 100.0);
         DECAY_TIME_SCALE = b.comment("Multiplier on decay heat time constants. 1 = minutes of decay heat after shutdown; lower makes it die away faster.")
                 .defineInRange("decayHeatTimeScale", 1.0, 0.01, 100.0);
+        b.pop();
+
+        b.comment("Fuel assemblies and refuelling ports.").push("fuel");
+        LEGACY_K_FRESH = b.comment("Infinite multiplication factor of a fresh legacy fuel assembly.")
+                .defineInRange("legacyKFresh", d.legacyKFresh, 1.0, 2.0);
+        LEGACY_K_END = b.comment("Infinite multiplication factor of a legacy assembly at the end of its life. Falls linearly with burnup.")
+                .defineInRange("legacyKEnd", d.legacyKEnd, 0.5, 2.0);
+        LEGACY_LIFE = b.comment("Life of a legacy assembly in ticks at 100% power. The default is one full CNA reactor rod (12 Nuclear Fuel).")
+                .defineInRange("legacyLifeTicks", d.legacyLifeTicks, 20, Integer.MAX_VALUE);
+        REFUEL_EXCESS = b.comment("The reactor asks for fresh fuel when its automatically driven control rods hold less excess reactivity than this, in dollars.")
+                .defineInRange("refuelExcessDollars", d.refuelExcessDollars, 0.0, 100.0);
+        FUEL_LIMITED_DELAY = b.comment("Seconds the excess reactivity must stay that low before auto-swap ports replace the most burnt assembly.")
+                .defineInRange("fuelLimitedDelay", d.fuelLimitedDelay, 1.0, 3600.0);
+        DISCHARGE_BURNUP = b.comment("Burnup (share of life used) at which an auto-swap port replaces an assembly before it runs dry.")
+                .defineInRange("dischargeBurnup", d.dischargeBurnup, 0.0, 1.0);
+        PORT_SWAP_INTERVAL = b.comment("Seconds a refuelling port in auto-swap mode waits between two swaps.")
+                .defineInRange("portSwapInterval", d.portSwapInterval, 0.05, 3600.0);
         b.pop();
 
         b.comment("Control rods. Worth is reactivity of a fully inserted rod with four or more neighbouring fuel rods.").push("controlRods");
@@ -80,7 +100,14 @@ public final class CnaConfig {
     private static void reload(ModConfigEvent event) {
         if (event.getConfig().getSpec() != SPEC) return;
         Params p = Params.defaults();
-        p.kInfinity = K_INFINITY.get();
+        p.legacyKFresh = LEGACY_K_FRESH.get();
+        p.legacyKEnd = Math.min(LEGACY_K_END.get(), p.legacyKFresh);
+        p.legacyLifeTicks = LEGACY_LIFE.get();
+        p.fuelReactivityRate = FUEL_RHO_RATE.get();
+        p.fuelLimitedDelay = FUEL_LIMITED_DELAY.get();
+        p.refuelExcessDollars = REFUEL_EXCESS.get();
+        p.dischargeBurnup = DISCHARGE_BURNUP.get();
+        p.portSwapInterval = PORT_SWAP_INTERVAL.get();
         p.leakageRods = LEAKAGE.get();
         p.dopplerPerHeat = DOPPLER.get();
         p.fuelLoadRate = FUEL_LOAD_RATE.get();

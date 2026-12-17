@@ -5,14 +5,13 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import com.cnaadditions.fuel.RefuellingPort;
 import com.cnaadditions.reactor.control.ReactorStructure;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import org.antarcticgardens.cna.CNATags;
 import org.antarcticgardens.cna.config.CNAConfig;
 import org.antarcticgardens.cna.content.nuclear.reactor.fuelacceptor.ReactorFuelAcceptorBlockEntity;
 import org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntity;
@@ -71,9 +70,7 @@ public final class ReactorScan {
                 scan.vents.add(pos);
                 scan.ventHeatTotal += vent.getHeat();
             } else if (be instanceof ReactorFuelAcceptorBlockEntity acceptor) {
-                for (ItemStack stack : acceptor.container.getItems()) {
-                    if (stack.is(CNATags.Item.NUCLEAR_FUEL.tag)) scan.fuelItems += stack.getCount();
-                }
+                scan.fuelItems += RefuellingPort.freshCount(acceptor.container);
             }
             for (Direction d : Direction.values()) {
                 BlockPos next = pos.relative(d);

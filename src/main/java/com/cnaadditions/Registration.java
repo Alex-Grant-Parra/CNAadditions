@@ -1,5 +1,6 @@
 package com.cnaadditions;
 
+import com.cnaadditions.fuel.FuelAssemblyItem;
 import com.cnaadditions.reactor.control.ControlRodBlock;
 import com.cnaadditions.reactor.control.ControlRodBlockEntity;
 import com.cnaadditions.reactor.control.NeutronDetectorBlock;
@@ -7,9 +8,12 @@ import com.cnaadditions.reactor.control.NeutronDetectorBlockEntity;
 import com.cnaadditions.reactor.control.ReactorControllerBlock;
 import com.cnaadditions.reactor.control.ReactorControllerBlockEntity;
 import com.cnaadditions.reactor.physics.RodType;
+import com.mojang.serialization.Codec;
 import java.util.function.Function;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -28,6 +32,11 @@ public final class Registration {
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(CnaAdditions.MOD_ID);
     private static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, CnaAdditions.MOD_ID);
     private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, CnaAdditions.MOD_ID);
+    private static final DeferredRegister.DataComponents COMPONENTS = DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, CnaAdditions.MOD_ID);
+
+    /** Ticks of full-power life left in a fuel assembly. Absent means fresh. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> FUEL_REMAINING =
+            COMPONENTS.registerComponentType("fuel_remaining", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
 
     private static BlockBehaviour.Properties metal() {
         return BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(5f, 6f).requiresCorrectToolForDrops().sound(SoundType.NETHERITE_BLOCK);
@@ -41,6 +50,9 @@ public final class Registration {
             block("boron_carbide_control_rod", p -> new ControlRodBlock(RodType.BORON_CARBIDE, p));
     public static final DeferredBlock<NeutronDetectorBlock> NEUTRON_DETECTOR =
             block("neutron_detector", NeutronDetectorBlock::new);
+
+    public static final DeferredHolder<Item, FuelAssemblyItem> LEGACY_FUEL_ASSEMBLY =
+            ITEMS.register("legacy_fuel_assembly", () -> new FuelAssemblyItem(new Item.Properties()));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ReactorControllerBlockEntity>> REACTOR_CONTROLLER_BE =
             BLOCK_ENTITIES.register("reactor_controller", () -> BlockEntityType.Builder
@@ -60,6 +72,7 @@ public final class Registration {
                 output.accept(GRAPHITE_TIPPED_CONTROL_ROD.get());
                 output.accept(BORON_CARBIDE_CONTROL_ROD.get());
                 output.accept(NEUTRON_DETECTOR.get());
+                output.accept(LEGACY_FUEL_ASSEMBLY.get());
             })
             .build());
 
@@ -76,5 +89,6 @@ public final class Registration {
         ITEMS.register(modBus);
         BLOCK_ENTITIES.register(modBus);
         TABS.register(modBus);
+        COMPONENTS.register(modBus);
     }
 }

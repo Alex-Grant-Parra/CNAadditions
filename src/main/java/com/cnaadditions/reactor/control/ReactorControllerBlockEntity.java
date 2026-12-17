@@ -1,6 +1,8 @@
 package com.cnaadditions.reactor.control;
 
 import com.cnaadditions.CnaConfig;
+import com.cnaadditions.fuel.FuelAssemblyItem;
+import com.cnaadditions.fuel.FuelChannel;
 import com.cnaadditions.reactor.physics.ControlRod;
 import com.cnaadditions.reactor.physics.Params;
 import com.cnaadditions.reactor.physics.ReactorCore;
@@ -237,7 +239,11 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         for (ReactorRodBlockEntity rod : fuelRods) {
             sum += rod.heat;
             hottest = Math.max(hottest, rod.heat);
-            if (rod.fuel > 0) in.fuelledRods++;
+            int remaining = ((FuelChannel) rod).cnaadditions$remaining();
+            if (remaining > 0) {
+                in.fuelledRods++;
+                in.fuelKSum += p.legacyK(FuelAssemblyItem.burnup(remaining));
+            }
         }
         in.averageRodHeat = fuelRods.isEmpty() ? 0 : sum / fuelRods.size();
         in.totalRodHeat = sum;
@@ -289,11 +295,10 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
     private void addHeatAndBurnFuel(List<ControlRod> rods, int fuelled) {
         double base = CNAConfig.getServer().nuclearReactorRodHeat.get();
         double total = base * core.thermalPower() * fuelRods.size();
-        int burn = core.fuelBurnTicks();
         double[] shape = new double[fuelRods.size()];
         double shapeSum = 0;
         for (int i = 0; i < fuelRods.size(); i++) {
-            if (fuelled > 0 && fuelRods.get(i).fuel <= 0) continue;
+            if (fuelled > 0 && ((FuelChannel) fuelRods.get(i)).cnaadditions$remaining() <= 0) continue;
             double shadow = 0;
             for (int j : fuelNeighbours[i]) shadow += ControlRod.integralWorth(rods.get(j).insertion);
             shape[i] = 1 / (1 + 0.5 * shadow);
@@ -307,9 +312,17 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
                 rod.addHeat(add);
                 heatAddedLastTick += add;
             }
-            if (burn > 0 && rod.fuel > 0) {
-                rod.fuel = Math.max(0, rod.fuel - burn);
-                rod.setChanged();
+            // Fission burns each assembly in proportion to its flux: at 100% power the average channel uses one
+            // tick of life per tick, as in CNA. Channels shaded by control rods burn more slowly.
+            FuelChannel ch = (FuelChannel) rod;
+            if (fuelled > 0 && shape[i] > 0 && ch.cnaadditions$remaining() > 0) {
+                double carry = ch.cnaadditions$burnCarry() + core.power() * shape[i] * fuelled / shapeSum;
+                int whole = (int) Math.floor(carry);
+                ch.cnaadditions$setBurnCarry(carry - whole);
+                if (whole > 0) {
+                    rod.fuel = Math.max(0, rod.fuel - whole);
+                    rod.setChanged();
+                }
             }
         }
     }
@@ -395,7 +408,22 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         readout.putDouble("Orm", ReactorCore.orm(lastRods));
         readout.putBoolean("OrmLow", ReactorCore.ormLow(lastRods, p) && core.power() > 0.01 && !core.tripped());
         readout.putDouble("Cooling", core.coolingRatio());
+        readout.putDouble("Burnup", meanBurnup());
+        readout.putBoolean("FuelLimited", core.fuelLimited(p));
         readout.putDouble("Restart", autoRestart && core.tripped() ? Math.max(0, p.restartDelay - core.restartTimer()) : -1);
+    }
+
+    /** Mean burnup of the assemblies in the reactor's channels, 0 to 1; NaN when no channel holds one. */
+    private double meanBurnup() {
+        double total = 0;
+        int n = 0;
+        for (ReactorRodBlockEntity rod : fuelRods) {
+            FuelChannel ch = (FuelChannel) rod;
+            if (!ch.cnaadditions$hasAssembly()) continue;
+            total += FuelAssemblyItem.burnup(ch.cnaadditions$remaining());
+            n++;
+        }
+        return n == 0 ? Double.NaN : total / n;
     }
 
     @Override

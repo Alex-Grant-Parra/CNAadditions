@@ -10,7 +10,12 @@
     "BlockBehaviourMixin",
     "BlockStateBaseMixin",
     "BlockItemMixin",
-    "ReactorRodBlockEntityMixin"
+    "ReactorRodBlockEntityMixin",
+    "ReactorRodBlockMixin",
+    "ReactorBlockMixin",
+    "ReactorFuelAcceptorBlockEntityMixin",
+    "ReactorFuelAcceptorBlockMixin",
+    "NeoForgeFuelAcceptorMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -13,7 +13,7 @@ import net.minecraft.network.chat.MutableComponent;
 public final class ReactorReadout {
     public enum Stat {
         STATUS, POWER, THERMAL_POWER, TARGET_POWER, PERIOD, REACTIVITY, FUEL_TEMPERATURE, ROD_INSERTION, ORM,
-        DECAY_HEAT, SHUTDOWN_MARGIN, FUELLED_RODS, REACTOR_TYPE;
+        DECAY_HEAT, SHUTDOWN_MARGIN, FUELLED_RODS, REACTOR_TYPE, FUEL_BURNUP, REFUEL;
 
         public String key() {
             return "cnaadditions.display_source.reactor_control." + name().toLowerCase(Locale.ROOT);
@@ -72,6 +72,11 @@ public final class ReactorReadout {
             case FUELLED_RODS -> Component.literal(r.getInt("Fuelled") + "/" + r.getInt("FuelRods"));
             // Reactor types are recognised from the build in a later release; until then every core is legacy.
             case REACTOR_TYPE -> Component.translatable("cnaadditions.reactor_type.unclassified");
+            case FUEL_BURNUP -> {
+                double b = r.getDouble("Burnup");
+                yield Component.literal(Double.isNaN(b) || !r.contains("Burnup") ? "-" : String.format(Locale.ROOT, "%.1f%%", b * 100));
+            }
+            case REFUEL -> Component.translatable(r.getBoolean("FuelLimited") ? "cnaadditions.goggles.refuel_needed" : "cnaadditions.goggles.refuel_ok");
         };
     }
 
@@ -99,6 +104,8 @@ public final class ReactorReadout {
             Component orm = line("orm", value(Stat.ORM));
             lines.add(r.getBoolean("OrmLow") ? orm.copy().withStyle(ChatFormatting.RED) : orm);
         }
+        if (r.getBoolean("FuelLimited"))
+            lines.add(Component.translatable("cnaadditions.goggles.refuel_needed").withStyle(ChatFormatting.GOLD));
         double restart = r.getDouble("Restart");
         if (restart >= 0) lines.add(line("restart_in", Component.literal(String.format(Locale.ROOT, "%.0f s", restart))));
         if (detailed) {
@@ -106,6 +113,7 @@ public final class ReactorReadout {
             lines.add(line("decay_heat", value(Stat.DECAY_HEAT)));
             lines.add(line("fuel_temperature", value(Stat.FUEL_TEMPERATURE)));
             lines.add(line("fuelled_rods", value(Stat.FUELLED_RODS)));
+            lines.add(line("fuel_burnup", value(Stat.FUEL_BURNUP)));
             lines.add(line("control_rods", Component.literal(Integer.toString(r.getInt("ControlRods")))));
             lines.add(line("shutdown_margin", value(Stat.SHUTDOWN_MARGIN)));
             lines.add(line("cooling", Component.literal(percent(Math.max(0, r.getDouble("Cooling"))))));

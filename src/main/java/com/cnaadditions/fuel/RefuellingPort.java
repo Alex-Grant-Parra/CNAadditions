@@ -1,0 +1,311 @@
+package com.cnaadditions.fuel;
+
+import com.cnaadditions.CnaConfig;
+import com.cnaadditions.Registration;
+import com.cnaadditions.reactor.control.ControlledRod;
+import com.cnaadditions.reactor.control.ReactorControllerBlockEntity;
+import com.cnaadditions.reactor.physics.Params;
+import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollValueBehaviour;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
+import org.antarcticgardens.cna.CNATags;
+import org.antarcticgardens.cna.content.nuclear.reactor.fuelacceptor.ReactorFuelAcceptorBlock;
+import org.antarcticgardens.cna.content.nuclear.reactor.fuelacceptor.ReactorFuelAcceptorBlockEntity;
+import org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntity;
+
+/**
+ * CNA's fuel acceptor, reworked into a refuelling port (its tick is replaced by mixin). It works on the lines of fuel
+ * channels (CNA reactor rods) running straight out from its faces, as CNA's acceptor did.
+ * <ul>
+ *   <li>{@link PortMode#AUTO_SWAP}: every few seconds, loads an empty channel, else swaps out an assembly that is
+ *   (nearly) spent (past the discharge burnup, so channels never run dry in a running core), else,
+ *   when the Reactor Controller is running short of excess reactivity, swaps out the most burnt one. One channel per swap
+ *   interval, so refuelling is staggered on its own. A redstone signal pauses it.</li>
+ *   <li>{@link PortMode#PUSH_THROUGH}: each redstone pulse pushes a fresh assembly into the line behind the port. Every
+ *   assembly moves one channel along and the one at the far end leaves into whatever is there: another port (its
+ *   output slots) or any inventory. With nowhere to go, the push does not happen.</li>
+ * </ul>
+ * Comparator: the most burnt channel (auto-swap; an empty channel counts as fully burnt) or the far-end channel
+ * (push-through), 0 to 15.
+ */
+public final class RefuellingPort {
+    public static final int INPUT_SLOTS = 4, OUTPUT_SLOTS = 2, SLOTS = INPUT_SLOTS + OUTPUT_SLOTS;
+    public static final int FUEL_PER_ASSEMBLY = 12;
+
+    private RefuellingPort() {}
+
+    public static boolean isInputSlot(int slot) {
+        return slot < INPUT_SLOTS;
+    }
+
+    /** What a port accepts as fuel: an assembly with life left, or CNA Nuclear Fuel to pack into one. */
+    public static boolean isPortFuel(ItemStack stack) {
+        return FuelAssemblyItem.isLoadable(stack) || stack.is(CNATags.Item.NUCLEAR_FUEL.tag);
+    }
+
+    public static PortMode mode(ReactorFuelAcceptorBlockEntity port) {
+        ScrollValueBehaviour b = port.getBehaviour(ScrollValueBehaviour.TYPE);
+        int v = b == null ? 0 : b.getValue();
+        return PortMode.values()[Math.clamp(v, 0, PortMode.values().length - 1)];
+    }
+
+    public static void setMode(ReactorFuelAcceptorBlockEntity port, PortMode mode) {
+        ScrollValueBehaviour b = port.getBehaviour(ScrollValueBehaviour.TYPE);
+        if (b != null) b.setValue(mode.ordinal());
+    }
+
+    // ------------------------------------------------------------------ tick
+
+    public static void tick(ReactorFuelAcceptorBlockEntity port) {
+        Level level = port.getLevel();
+        if (level == null || level.isClientSide) return;
+        PortState st = ((RefuellingPortAccess) port).cnaadditions$port();
+        Params p = CnaConfig.params();
+        boolean powered = level.hasNeighborSignal(port.getBlockPos());
+        boolean rising = powered && !st.powered;
+        st.powered = powered;
+        if (st.cooldown > 0) st.cooldown--;
+        PortMode mode = mode(port);
+
+        if (mode == PortMode.PUSH_THROUGH && rising && push(port, st)) st.checkIn = 0; // update the comparator now
+        if (--st.checkIn > 0) return;
+        st.checkIn = 20;
+
+        if (mode == PortMode.AUTO_SWAP) {
+            if (powered) st.status = "cnaadditions.port.status.paused";
+            else if (st.cooldown <= 0 && autoSwap(port, st, p)) st.cooldown = (int) Math.round(p.portSwapInterval * 20);
+        }
+        int signal = computeSignal(port, mode);
+        if (signal != st.signal) {
+            st.signal = signal;
+            BlockState state = port.getBlockState();
+            level.updateNeighbourForOutputSignal(port.getBlockPos(), state.getBlock());
+        }
+    }
+
+    // ------------------------------------------------------------------ channels
+
+    public static List<List<ReactorRodBlockEntity>> lines(ReactorFuelAcceptorBlockEntity port) {
+        List<List<ReactorRodBlockEntity>> lines = new ArrayList<>();
+        for (Direction d : Direction.values()) {
+            List<ReactorRodBlockEntity> line = new ArrayList<>();
+            port.findRods(line, d);
+            lines.add(line);
+        }
+        return lines;
+    }
+
+    /** The line a push-through port feeds: the one behind its face, else the first line it touches. */
+    public static Direction pushDirection(ReactorFuelAcceptorBlockEntity port) {
+        BlockState state = port.getBlockState();
+        Direction behind = state.hasProperty(ReactorFuelAcceptorBlock.FACING) ? state.getValue(ReactorFuelAcceptorBlock.FACING).getOpposite() : Direction.DOWN;
+        List<ReactorRodBlockEntity> line = new ArrayList<>();
+        port.findRods(line, behind);
+        if (!line.isEmpty()) return behind;
+        for (Direction d : Direction.values()) {
+            line.clear();
+            port.findRods(line, d);
+            if (!line.isEmpty()) return d;
+        }
+        return behind;
+    }
+
+    private static FuelChannel channel(ReactorRodBlockEntity rod) {
+        return (FuelChannel) rod;
+    }
+
+    // ------------------------------------------------------------------ auto-swap
+
+    private static boolean autoSwap(ReactorFuelAcceptorBlockEntity port, PortState st, Params p) {
+        List<ReactorRodBlockEntity> all = new ArrayList<>();
+        for (List<ReactorRodBlockEntity> line : lines(port)) all.addAll(line);
+        if (all.isEmpty()) {
+            st.status = "cnaadditions.port.status.no_channels";
+            return false;
+        }
+        ReactorRodBlockEntity target = null;
+        for (ReactorRodBlockEntity rod : all) if (!channel(rod).cnaadditions$hasAssembly()) { target = rod; break; }
+        if (target == null) {
+            // Spent, or nearly: the most burnt assembly past the discharge burnup.
+            for (ReactorRodBlockEntity rod : all) {
+                int remaining = channel(rod).cnaadditions$remaining();
+                if (FuelAssemblyItem.burnup(remaining) >= p.dischargeBurnup
+                        && (target == null || remaining < channel(target).cnaadditions$remaining())) target = rod;
+            }
+        }
+        if (target == null) {
+            // Burnt down to where the regulator is nearly out of reactivity: replace the most burnt assembly, if a
+            // fresh one would actually be better.
+            ReactorRodBlockEntity most = null;
+            for (ReactorRodBlockEntity rod : all) {
+                if (!fuelLimited(rod, p)) continue;
+                if (most == null || channel(rod).cnaadditions$remaining() < channel(most).cnaadditions$remaining()) most = rod;
+            }
+            ItemStack fresh = peekFresh(port.container);
+            if (most != null && !fresh.isEmpty()
+                    && FuelAssemblyItem.burnup(channel(most).cnaadditions$remaining())
+                    >= FuelAssemblyItem.burnup(FuelAssemblyItem.remaining(fresh)) + 0.05) target = most;
+        }
+        if (target == null) {
+            st.status = "cnaadditions.port.status.idle";
+            return false;
+        }
+        FuelChannel ch = channel(target);
+        if (ch.cnaadditions$hasAssembly() && outputRoom(port.container) < 0) {
+            st.status = "cnaadditions.port.status.output_full";
+            return false;
+        }
+        ItemStack fresh = takeFresh(port.container);
+        if (fresh.isEmpty()) {
+            st.status = "cnaadditions.port.status.no_fuel";
+            return false;
+        }
+        ItemStack spent = ch.cnaadditions$unload();
+        if (!spent.isEmpty()) port.container.setItem(outputRoom(port.container), spent);
+        ch.cnaadditions$load(fresh);
+        port.setChanged();
+        st.status = "cnaadditions.port.status.swapped";
+        return true;
+    }
+
+    private static boolean fuelLimited(ReactorRodBlockEntity rod, Params p) {
+        BlockPos owner = ((ControlledRod) rod).cnaadditions$getController();
+        Level level = rod.getLevel();
+        if (owner == null || level == null || !level.isLoaded(owner)) return false;
+        return level.getBlockEntity(owner) instanceof ReactorControllerBlockEntity c && c.controls(rod.getBlockPos()) && c.core().fuelLimited(p);
+    }
+
+    // ------------------------------------------------------------------ push-through
+
+    /** Pushes one fresh assembly into the line. Returns false (and leaves everything as it was) if it cannot. */
+    public static boolean push(ReactorFuelAcceptorBlockEntity port, PortState st) {
+        Level level = port.getLevel();
+        Direction dir = pushDirection(port);
+        List<ReactorRodBlockEntity> line = new ArrayList<>();
+        port.findRods(line, dir);
+        if (line.isEmpty()) {
+            st.status = "cnaadditions.port.status.no_channels";
+            return false;
+        }
+        if (peekFresh(port.container).isEmpty()) {
+            st.status = "cnaadditions.port.status.no_fuel";
+            return false;
+        }
+        ReactorRodBlockEntity last = line.getLast();
+        if (channel(last).cnaadditions$hasAssembly()) {
+            BlockPos outlet = last.getBlockPos().relative(dir);
+            ItemStack outgoing = FuelAssemblyItem.withRemaining(channel(last).cnaadditions$assembly().copy(), channel(last).cnaadditions$remaining());
+            if (!acceptsAtOutlet(level, outlet, dir, outgoing, true)) {
+                st.status = "cnaadditions.port.status.no_outlet";
+                return false;
+            }
+            acceptsAtOutlet(level, outlet, dir, channel(last).cnaadditions$unload(), false);
+        }
+        for (int i = line.size() - 1; i > 0; i--) {
+            ItemStack moving = channel(line.get(i - 1)).cnaadditions$unload();
+            if (!moving.isEmpty()) channel(line.get(i)).cnaadditions$load(moving);
+        }
+        channel(line.getFirst()).cnaadditions$load(takeFresh(port.container));
+        port.setChanged();
+        st.status = "cnaadditions.port.status.pushed";
+        return true;
+    }
+
+    /** Hands an assembly to the block beyond the far end of a line: a port's output, or any inventory. */
+    private static boolean acceptsAtOutlet(Level level, BlockPos outlet, Direction dir, ItemStack stack, boolean simulate) {
+        if (level.getBlockEntity(outlet) instanceof ReactorFuelAcceptorBlockEntity other) {
+            int slot = outputRoom(other.container);
+            if (slot < 0) return false;
+            if (!simulate) {
+                other.container.setItem(slot, stack);
+                other.setChanged();
+            }
+            return true;
+        }
+        IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, outlet, dir.getOpposite());
+        if (handler == null) return false;
+        return ItemHandlerHelper.insertItem(handler, stack, simulate).isEmpty();
+    }
+
+    // ------------------------------------------------------------------ inventory
+
+    /** First free output slot, or -1. */
+    public static int outputRoom(SimpleContainer c) {
+        for (int i = INPUT_SLOTS; i < Math.min(SLOTS, c.getContainerSize()); i++) if (c.getItem(i).isEmpty()) return i;
+        return -1;
+    }
+
+    /** The assembly the port would load next, without taking it. */
+    public static ItemStack peekFresh(SimpleContainer c) {
+        int fuel = 0;
+        for (int i = 0; i < Math.min(INPUT_SLOTS, c.getContainerSize()); i++) {
+            ItemStack s = c.getItem(i);
+            if (FuelAssemblyItem.isLoadable(s)) return s;
+            if (s.is(CNATags.Item.NUCLEAR_FUEL.tag)) fuel += s.getCount();
+        }
+        return fuel >= FUEL_PER_ASSEMBLY ? new ItemStack(Registration.LEGACY_FUEL_ASSEMBLY.get()) : ItemStack.EMPTY;
+    }
+
+    /** Takes the next assembly, packing 12 Nuclear Fuel into a legacy assembly if no ready assembly is stored. */
+    public static ItemStack takeFresh(SimpleContainer c) {
+        for (int i = 0; i < Math.min(INPUT_SLOTS, c.getContainerSize()); i++) {
+            ItemStack s = c.getItem(i);
+            if (FuelAssemblyItem.isLoadable(s)) {
+                c.setItem(i, ItemStack.EMPTY);
+                return s;
+            }
+        }
+        if (peekFresh(c).isEmpty()) return ItemStack.EMPTY;
+        int need = FUEL_PER_ASSEMBLY;
+        for (int i = 0; i < Math.min(INPUT_SLOTS, c.getContainerSize()) && need > 0; i++) {
+            ItemStack s = c.getItem(i);
+            if (!s.is(CNATags.Item.NUCLEAR_FUEL.tag)) continue;
+            int take = Math.min(need, s.getCount());
+            s.shrink(take);
+            need -= take;
+            if (s.isEmpty()) c.setItem(i, ItemStack.EMPTY);
+        }
+        return new ItemStack(Registration.LEGACY_FUEL_ASSEMBLY.get());
+    }
+
+    /** Fresh assemblies ready to load, counting stored Nuclear Fuel in whole assemblies. */
+    public static int freshCount(SimpleContainer c) {
+        int n = 0, fuel = 0;
+        for (int i = 0; i < Math.min(INPUT_SLOTS, c.getContainerSize()); i++) {
+            ItemStack s = c.getItem(i);
+            if (FuelAssemblyItem.isLoadable(s)) n++;
+            else if (s.is(CNATags.Item.NUCLEAR_FUEL.tag)) fuel += s.getCount();
+        }
+        return n + fuel / FUEL_PER_ASSEMBLY;
+    }
+
+    public static int spentCount(SimpleContainer c) {
+        int n = 0;
+        for (int i = INPUT_SLOTS; i < Math.min(SLOTS, c.getContainerSize()); i++) if (!c.getItem(i).isEmpty()) n++;
+        return n;
+    }
+
+    // ------------------------------------------------------------------ comparator
+
+    private static int computeSignal(ReactorFuelAcceptorBlockEntity port, PortMode mode) {
+        if (mode == PortMode.PUSH_THROUGH) {
+            List<ReactorRodBlockEntity> line = new ArrayList<>();
+            port.findRods(line, pushDirection(port));
+            return line.isEmpty() ? 0 : channel(line.getLast()).cnaadditions$comparator();
+        }
+        int max = 0;
+        for (List<ReactorRodBlockEntity> line : lines(port))
+            for (ReactorRodBlockEntity rod : line)
+                max = Math.max(max, channel(rod).cnaadditions$hasAssembly() ? channel(rod).cnaadditions$comparator() : 15);
+        return max;
+    }
+}

@@ -8,6 +8,8 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 
 import com.cnaadditions.CnaAdditions;
+import com.cnaadditions.Registration;
+import com.cnaadditions.fuel.FuelAssemblyItem;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -78,6 +80,19 @@ public final class ClientSelfTest {
             failures += bad;
             lines.add((bad == 0 ? "PASS  " : "FAIL  ") + id + ": " + (states.size() - bad) + "/" + states.size() + " states have a real model");
         }
+        // Items: a real model with no missing texture, and English names (fresh and spent).
+        ItemStack assembly = new ItemStack(Registration.LEGACY_FUEL_ASSEMBLY.get());
+        BakedModel itemModel = mc.getItemRenderer().getModel(assembly, null, null, 0);
+        boolean modelOk = itemModel != missing && !itemModel.getQuads(null, null, RandomSource.create(0)).isEmpty()
+                && !itemModel.getParticleIcon().contents().name().equals(MissingTextureAtlasSprite.getLocation());
+        String fresh = assembly.getHoverName().getString();
+        String spent = FuelAssemblyItem.withRemaining(assembly.copy(), 0).getHoverName().getString();
+        boolean namesOk = fresh.equals("Legacy Fuel Assembly") && spent.equals("Spent Legacy Fuel Assembly");
+        if (!modelOk || !namesOk) failures++;
+        lines.add((modelOk && namesOk ? "PASS  " : "FAIL  ") + "legacy_fuel_assembly item model " + modelOk + ", names '" + fresh + "' / '" + spent + "'");
+        String portName = I18n.get("block.create_new_age.reactor_fuel_acceptor");
+        if (!portName.equals("Refuelling Port")) failures++;
+        lines.add((portName.equals("Refuelling Port") ? "PASS  " : "FAIL  ") + "CNA fuel acceptor shows as '" + portName + "'");
         // Glyph advances in font units, for sizing the reactor heat-map cells (a board line is 16 units tall).
         for (String glyph : List.of("█", "▉", "▊", "■", "▮", "▒", "·", " ", "↑", "▲", "N", "0"))
             lines.add("INFO  width of '" + glyph + "' = " + mc.font.width(glyph));
