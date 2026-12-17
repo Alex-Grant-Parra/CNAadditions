@@ -3,6 +3,7 @@ package com.cnaadditions.coolant;
 import com.cnaadditions.CnaConfig;
 import com.cnaadditions.reactor.physics.ReactorType.Coolant;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
+import com.simibubi.create.content.processing.burner.BlazeBurnerBlock.HeatLevel;
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import java.util.List;
@@ -25,6 +26,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.antarcticgardens.cna.config.CNAConfig;
 import org.antarcticgardens.cna.content.heat.HeatBlockEntity;
+import org.antarcticgardens.cna.content.heat.heater.HeaterBlock;
 import org.antarcticgardens.cna.content.heat.heater.HeaterBlockEntity;
 import org.antarcticgardens.cna.content.heat.pipe.HeatPipeBlockEntity;
 import org.antarcticgardens.cna.content.heat.pump.HeatPumpBlockEntity;
@@ -153,14 +155,12 @@ public class HeatExchangerBlockEntity extends SmartBlockEntity implements HeatBl
             heatersFed = 0;
             return;
         }
+        countSeething();
         double seething = 500 * CNAConfig.getServer().heaterRequiredHeatMultiplier.get();
         double target = 4 * seething;
         double need = 0;
         for (HeatBlockEntity b : network) need += Math.max(0, target - b.getHeat());
-        if (need <= 0) {
-            heatersFed = heaters.size();
-            return;
-        }
+        if (need <= 0) return;
         double available = Math.max(0, heat);
         Coolant kind = CoolantFluids.hotKind(hot.getFluid());
         Fluid out = kind == Coolant.NONE ? null : CoolantFluids.cold(kind);
@@ -186,10 +186,20 @@ public class HeatExchangerBlockEntity extends SmartBlockEntity implements HeatBl
             given += lack * share;
         }
         heat = (float) Math.max(0, available - given);
-        int fed = 0;
-        for (HeaterBlockEntity h : heaters) if (h.getHeat() > seething) fed++;
-        heatersFed = fed;
         changed();
+    }
+
+    /**
+     * Counts the heaters whose blaze is seething. This runs on the tick before the heaters' update, so it shows the
+     * result of their last one. A heater's own heat says nothing here: CNA averages it with its neighbours before the
+     * heater pays for its level, so one topped up past seething can still fall back to kindled.
+     */
+    private void countSeething() {
+        int fed = 0;
+        for (HeaterBlockEntity h : heaters)
+            if (h.getBlockState().getValue(HeaterBlock.STRENGTH) == HeatLevel.SEETHING) fed++;
+        if (fed != heatersFed) changed();
+        heatersFed = fed;
     }
 
     /** Follows CNA heat pipes, heat pumps and heaters from this exchanger, as CNA's own heat sharing connects them. */
@@ -219,7 +229,7 @@ public class HeatExchangerBlockEntity extends SmartBlockEntity implements HeatBl
         }
     }
 
-    /** Heaters on the heat network, and how many of them had all the heat they wanted at the last feed. */
+    /** Heaters on the heat network, and how many of them were seething after their last update. */
     public int heaterCount() {
         return heaters.size();
     }
@@ -325,6 +335,11 @@ public class HeatExchangerBlockEntity extends SmartBlockEntity implements HeatBl
         if (clientHeaters > 0)
             tooltip.add(Component.literal("    ").append(Component.translatable("cnaadditions.goggles.heaters_fed", heatersFed, clientHeaters))
                     .withStyle(heatersFed < clientHeaters ? ChatFormatting.GOLD : ChatFormatting.GRAY));
+        if (clientHeaters > 0 && heatersFed < clientHeaters) {
+            double want = clientHeaters * 500 * CNAConfig.getServer().heaterRequiredHeatMultiplier.get();
+            tooltip.add(Component.literal("    ").append(Component.translatable("cnaadditions.goggles.heaters_short",
+                    Math.round(want))).withStyle(ChatFormatting.DARK_GRAY));
+        }
         tooltip.add(CoolantPortBlockEntity.tankLine("cnaadditions.goggles.coolant_hot", hot));
         tooltip.add(CoolantPortBlockEntity.tankLine("cnaadditions.goggles.coolant_cold", cold));
         return true;

@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import org.antarcticgardens.cna.config.CNAConfig;
+import org.antarcticgardens.cna.content.heat.HeatBlockEntity;
 import org.antarcticgardens.cna.content.heat.heater.HeaterBlock;
 
 /**
@@ -31,13 +32,16 @@ import org.antarcticgardens.cna.content.heat.heater.HeaterBlock;
  *       .  P  H H H H H     z -4 .. 4: heaters at x 2..6
  *       E  P  H H H H H     E = exchanger (z 0), P = heat pipes at x 1, z -3..3
  * </pre>
- * Every heater must be kept seething and the steam used must match their demand. Also checks that a reactor whose
+ * Every heater must be kept seething and the steam used must match their demand; on 60% of the heat they want, the
+ * exchanger must count only the heaters really seething. Also checks that a reactor whose
  * coolant ports run out of room for hot coolant trips for that reason, not for low coolant.
  */
 final class ExchangerFeedSelfTest {
     private static final List<BlockPos> heaters = new ArrayList<>();
     private static BlockPos exchanger;
     private static int fewestSeething = Integer.MAX_VALUE;
+    /** Null until sampled, empty while every sample matched, else the first mismatch. */
+    private static String starvedMismatch, starvedSample;
 
     private ExchangerFeedSelfTest() {}
 
@@ -47,7 +51,21 @@ final class ExchangerFeedSelfTest {
             tripReasons(check);
         }
         if (tick < 21 || exchanger == null || !(level.getBlockEntity(exchanger) instanceof HeatExchangerBlockEntity ex)) return;
-        ex.fluidHandler().fill(new FluidStack(CoolantFluids.STEAM.get(), HeatExchangerBlockEntity.CAPACITY), FluidAction.EXECUTE);
+        double want = heaters.size() * 500 * CNAConfig.getServer().heaterRequiredHeatMultiplier.get();
+        // Endless steam, then after tick 240 only 60% of the heat the heaters want.
+        int steam = tick <= 240 ? HeatExchangerBlockEntity.CAPACITY
+                : (int) Math.round(0.6 * want / 20 / CnaConfig.params().waterHeatPerMb);
+        if (tick == 241) {
+            // Start the starved phase with no steam backlog and no heat stored in the grid.
+            level.setBlock(exchanger, Blocks.AIR.defaultBlockState(), 3);
+            level.setBlock(exchanger, Registration.HEAT_EXCHANGER.get().defaultBlockState(), 3);
+            for (int x = 1; x <= 6; x++)
+                for (int z = -4; z <= 4; z++)
+                    if (level.getBlockEntity(o.offset(x, 0, z)) instanceof HeatBlockEntity hbe) hbe.setHeat(0);
+            if (!(level.getBlockEntity(exchanger) instanceof HeatExchangerBlockEntity fresh)) return;
+            ex = fresh;
+        }
+        ex.fluidHandler().fill(new FluidStack(CoolantFluids.STEAM.get(), steam), FluidAction.EXECUTE);
         ex.fluidHandler().drain(HeatExchangerBlockEntity.CAPACITY, FluidAction.EXECUTE);
         // Sample each second, just after the heaters' update, over the last five seconds.
         if (tick >= 140 && tick < 240 && level.getGameTime() % 20 == 1) {
@@ -56,9 +74,22 @@ final class ExchangerFeedSelfTest {
                 if (level.getBlockState(pos).getValue(HeaterBlock.STRENGTH) == HeatLevel.SEETHING) now++;
             fewestSeething = Math.min(fewestSeething, now);
         }
+        // Starved: the exchanger's count must be the heaters really seething, which is no longer all of them. Heaters
+        // change level only on game ticks divisible by 20; by now the exchanger has counted the last change.
+        if (tick >= 340 && tick < 400 && level.getGameTime() % 20 == 19) {
+            int now = 0;
+            for (BlockPos pos : heaters)
+                if (level.getBlockState(pos).getValue(HeaterBlock.STRENGTH) == HeatLevel.SEETHING) now++;
+            if (now != ex.heatersFed() || now == heaters.size()) starvedMismatch = String.format("%d seething, %d counted", now, ex.heatersFed());
+            else if (starvedMismatch == null) starvedMismatch = "";
+            starvedSample = String.format("%d/%d seething", now, heaters.size());
+        }
+        if (tick == 400)
+            check.accept("... on 60% of the heat it counts only the heaters really seething: "
+                    + (starvedMismatch == null || starvedMismatch.isEmpty() ? starvedSample : starvedMismatch),
+                    "".equals(starvedMismatch));
         if (tick == 240) {
             int seething = fewestSeething;
-            double want = heaters.size() * 500 * CNAConfig.getServer().heaterRequiredHeatMultiplier.get();
             check.accept(String.format("exchanger feeds a 5x9 heater grid through one pipe: at least %d/%d heaters seething over 5 s, %d fed",
                     seething, heaters.size(), ex.heatersFed()), seething == heaters.size() && ex.heatersFed() == heaters.size());
             check.accept(String.format("... converting %d mB/s, %.0f heat/s for heaters wanting %.0f", ex.mbPerSecond(), ex.heatPerSecond(), want),

@@ -335,6 +335,7 @@
   "cnaadditions.jei.centrifuge.assays": "%s blended to 2%%, tails %s",
   "cnaadditions.jei.centrifuge.stress": "%s su/RPM per block, %s mB/s per column",
   "cnaadditions.goggles.heaters_fed": "Heaters kept seething: %s / %s",
+  "cnaadditions.goggles.heaters_short": "All of them need %s heat/s: send more hot coolant or remove heaters",
   "cnaadditions.trip.hot_coolant_backup": "hot coolant backing up",
   "cnaadditions.goggles.hot_backup": "%s is backing up: put more of its heat to use",
   "cnaadditions.goggles.hot_backup.water": "Steam",
