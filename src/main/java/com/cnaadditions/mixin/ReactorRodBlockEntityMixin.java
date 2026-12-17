@@ -51,6 +51,10 @@ public abstract class ReactorRodBlockEntityMixin extends BlockEntity implements 
     @Unique private BlockPos cnaadditions$controller;
     @Unique private ItemStack cnaadditions$assembly = ItemStack.EMPTY;
     @Unique private double cnaadditions$burnCarry;
+    /** Heat per tick from the controller: on the server the last tick's, on a client the last one sent. */
+    @Unique private float cnaadditions$heatRate;
+    @Unique private float cnaadditions$sentRate;
+    @Unique private int cnaadditions$sinceSync;
 
     private ReactorRodBlockEntityMixin(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
@@ -68,7 +72,27 @@ public abstract class ReactorRodBlockEntityMixin extends BlockEntity implements 
 
     @Override
     public void cnaadditions$setController(BlockPos controller) {
-        cnaadditions$controller = controller == null ? null : controller.immutable();
+        BlockPos next = controller == null ? null : controller.immutable();
+        if (java.util.Objects.equals(next, cnaadditions$controller)) return;
+        cnaadditions$controller = next;
+        if (next == null) cnaadditions$heatRate = 0;
+        cnaadditions$changed(); // the client switches between its own CNA simulation and the controller's rate
+    }
+
+    /**
+     * Sends the rate to clients when it has changed by more than 5% (at most once a second), and every 10 seconds
+     * anyway so the client's simulated heat cannot drift far from the server's.
+     */
+    @Override
+    public void cnaadditions$setHeatRate(float rate) {
+        cnaadditions$heatRate = rate;
+        cnaadditions$sinceSync++;
+        boolean moved = Math.abs(rate - cnaadditions$sentRate) > Math.max(0.05f, 0.05f * Math.abs(cnaadditions$sentRate));
+        if ((moved && cnaadditions$sinceSync >= 20) || cnaadditions$sinceSync >= 200) {
+            cnaadditions$sentRate = rate;
+            cnaadditions$sinceSync = 0;
+            cnaadditions$changed();
+        }
     }
 
     @Override
@@ -153,7 +177,14 @@ public abstract class ReactorRodBlockEntityMixin extends BlockEntity implements 
         BlockPos owner = cnaadditions$controller;
         if (owner == null) return;
         if (world.isClientSide) {
-            ci.cancel(); // the server sends heat and fuel; don't predict CNA's legacy burn on the client
+            // Simulate as CNA's client does for plain rods, but at the controller's rate instead of a fuelled rod's;
+            // fuel comes from the server.
+            ci.cancel();
+            heat += cnaadditions$heatRate;
+            if (++twoSeconds > 40) {
+                transferAroundRodOnly((ReactorRodBlockEntity) (Object) this);
+                twoSeconds = 0;
+            }
             return;
         }
         if (!world.isLoaded(owner) || !world.shouldTickBlocksAt(owner)) {
@@ -161,8 +192,7 @@ public abstract class ReactorRodBlockEntityMixin extends BlockEntity implements 
             return;
         }
         if (!(world.getBlockEntity(owner) instanceof ReactorControllerBlockEntity controller) || !controller.controls(pos)) {
-            cnaadditions$controller = null; // released: back to CNA's own behaviour from this tick
-            setChanged();
+            cnaadditions$setController(null); // released: back to CNA's own behaviour from this tick
             return;
         }
         ci.cancel();
@@ -196,11 +226,13 @@ public abstract class ReactorRodBlockEntityMixin extends BlockEntity implements 
     private void cnaadditions$save(CompoundTag tag, HolderLookup.Provider registries, CallbackInfo ci) {
         if (cnaadditions$controller != null) tag.put("cnaadditions:controller", NbtUtils.writeBlockPos(cnaadditions$controller));
         if (!cnaadditions$assembly.isEmpty()) tag.put("cnaadditions:assembly", cnaadditions$assembly.save(registries));
+        if (cnaadditions$heatRate != 0) tag.putFloat("cnaadditions:heat_rate", cnaadditions$heatRate);
     }
 
     @Inject(method = "loadAdditional", at = @At("TAIL"))
     private void cnaadditions$loadNbt(CompoundTag tag, HolderLookup.Provider registries, CallbackInfo ci) {
         cnaadditions$controller = NbtUtils.readBlockPos(tag, "cnaadditions:controller").orElse(null);
+        cnaadditions$heatRate = tag.getFloat("cnaadditions:heat_rate");
         cnaadditions$assembly = tag.contains("cnaadditions:assembly")
                 ? ItemStack.parseOptional(registries, tag.getCompound("cnaadditions:assembly")) : ItemStack.EMPTY;
     }

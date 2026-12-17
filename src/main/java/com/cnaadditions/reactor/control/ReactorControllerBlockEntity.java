@@ -372,11 +372,13 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         heatAddedLastTick = 0;
         for (int i = 0; i < fuelRods.size(); i++) {
             ReactorRodBlockEntity rod = fuelRods.get(i);
-            if (shape[i] > 0 && shapeSum > 0) {
-                float add = (float) (total * shape[i] / shapeSum);
+            float add = shape[i] > 0 && shapeSum > 0 ? (float) (total * shape[i] / shapeSum) : 0;
+            if (add > 0) {
                 rod.addHeat(add);
                 heatAddedLastTick += add;
             }
+            // Coolant cores lose this heat on the server only; their clients just show the synced heat.
+            ((ControlledRod) rod).cnaadditions$setHeatRate(type.coolantCooled() ? 0 : add);
             // Fission burns each assembly in proportion to its flux: at 100% power the average channel uses one
             // tick of life per tick, as in CNA. Channels shaded by control rods burn more slowly.
             FuelChannel ch = (FuelChannel) rod;
