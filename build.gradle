@@ -15,6 +15,8 @@ sourceSets { gametest }
 def localMods = files("${mods_dir}/${cna_jar}", "${mods_dir}/${create_jar}")
 // JEI is optional at runtime: the plugin class is only loaded by JEI itself.
 def jei = files("${mods_dir}/${jei_jar}", "${mods_dir}/${mezz_config_jar}")
+// Curios is optional too: its classes are only touched once ModList says it is loaded.
+def curios = files("${mods_dir}/${curios_jar}")
 
 // Create ships Flywheel, Ponder (which holds catnip) and Registrate inside its jar. The display-source code
 // compiles against their classes, so they are unpacked next to the build; at runtime Create provides them.
@@ -72,17 +74,19 @@ dependencies {
     compileOnly localMods
     compileOnly createLibs
     compileOnly jei
+    compileOnly curios
     gametestImplementation sourceSets.main.output
     gametestCompileOnly localMods
     gametestCompileOnly createLibs
     gametestCompileOnly jei
+    gametestCompileOnly curios
 }
 
 // Dev runs load Create, Create: New Age and TFMG from run/mods; the self-test server also needs an accepted EULA and a flat world.
 tasks.register('prepareRun') {
     doLast {
         // TFMG is in the pack (sulfuric acid, CO2, coal coke...), so test runs load it too.
-        copy { from localMods; from "${mods_dir}/${tfmg_jar}"; from jei; into 'run/mods' }
+        copy { from localMods; from "${mods_dir}/${tfmg_jar}"; from jei; from curios; into 'run/mods' }
         file('run/eula.txt').text = 'eula=true\n'
         def props = file('run/server.properties')
         if (!props.exists()) props.text = 'level-type=minecraft\\:flat\ngenerate-structures=false\nspawn-monsters=false\n'

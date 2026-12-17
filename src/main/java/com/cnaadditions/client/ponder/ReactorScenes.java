@@ -284,7 +284,7 @@ final class ReactorScenes {
                 .placeNearTarget();
         scene.idle(100);
         scene.overlay().showText(90)
-                .text("Period: how fast the power is rising, with 15 at the trip limit. Alarm: 8 is a warning, 15 a SCRAM")
+                .text("Period: how fast the power is rising, with 15 at the trip limit. Alarm: 8 is a warning, 15 a SCRAM. Xenon: the neutron poison that builds up after power falls")
                 .pointAt(panel)
                 .placeNearTarget();
         scene.idle(100);

@@ -20,6 +20,18 @@ public final class RadiationParams {
     public double suitProtection = 0.9;
     /** False: only players take a dose. */
     public boolean affectsMobs = true;
+    /** Units the Geiger Counter shows. Settings and the model itself always work in mSv. */
+    public Units units = Units.SI;
+
+    public enum Units {
+        /** Sieverts: dose rate in mSv/s to Sv/s, dose in mSv and Sv. */
+        SI,
+        /** Soviet dosimeter units: dose rate in mR/h to R/h, dose in mR and R, taking 1 R as 10 mSv. */
+        SOVIET
+    }
+
+    /** mSv per roentgen, the usual rule of thumb (1 R gives about 1 rem, 0.01 Sv). */
+    public static final double MSV_PER_ROENTGEN = 10;
 
     public static RadiationParams defaults() {
         return new RadiationParams();

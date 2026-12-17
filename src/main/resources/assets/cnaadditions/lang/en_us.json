@@ -500,7 +500,7 @@
   "cnaadditions.radiation.stage.2": "radiation sickness",
   "cnaadditions.radiation.stage.3": "severe sickness",
   "cnaadditions.radiation.stage.4": "lethal dose",
-  "cnaadditions.tooltip.geiger_counter": "Hold in either hand: clicks with radiation and shows the dose rate here and the dose you carry.",
+  "cnaadditions.tooltip.geiger_counter": "Hold in either hand, or wear on your belt with Curios: clicks with radiation and shows the dose rate here and the dose you carry.",
   "cnaadditions.tooltip.geiger_counter.1": "Your dose falls back slowly once you are away from radiation. Distance, water, concrete, lead and depleted uranium shield it.",
   "cnaadditions.tooltip.hazmat.piece": "Stops %s of radiation",
   "cnaadditions.tooltip.hazmat.suit": "A full suit stops %s; Radiation Protection on every piece makes it 100%%. Leather alone no longer protects.",
@@ -515,5 +515,12 @@
   "cnaadditions.goggles.xenon_pit": "Xenon blocks restart for %s",
   "cnaadditions.goggles.xenon_needs_fuel": "Too little reactivity to restart: needs fresh fuel",
   "cnaadditions.display_source.reactor_control.xenon": "Xenon",
-  "cnaadditions.display_source.reactor_control.xenon_restart": "Xenon restart wait"
+  "cnaadditions.display_source.reactor_control.xenon_restart": "Xenon restart wait",
+  "cnaadditions.tooltip.geiger_counter.hud": "Sneak-right-click for its settings. Press %s to hide or show the reading.",
+  "cnaadditions.geiger.hud_on": "Geiger Counter reading shown",
+  "cnaadditions.geiger.hud_off": "Geiger Counter reading hidden: press %s to show it again",
+  "key.cnaadditions.geiger_hud": "Show/hide Geiger Counter reading",
+  "key.categories.cnaadditions": "CNA Additions",
+  "cnaadditions.geiger.menu.reading": "Reading on screen",
+  "cnaadditions.geiger.menu.clicks": "Clicks"
 }

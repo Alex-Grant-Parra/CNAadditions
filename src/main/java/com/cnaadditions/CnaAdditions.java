@@ -25,6 +25,10 @@ public final class CnaAdditions {
         if (FMLEnvironment.dist == Dist.CLIENT) {
             modBus.addListener(com.cnaadditions.client.CoolantFluidClient::register);
             modBus.addListener(com.cnaadditions.client.ponder.PonderSetup::onClientSetup);
+            modBus.addListener(com.cnaadditions.client.GeigerKeys::register);
+            NeoForge.EVENT_BUS.addListener(com.cnaadditions.client.GeigerKeys::onClientTick);
+            if (net.neoforged.fml.ModList.get().isLoaded("curios"))
+                modBus.addListener(com.cnaadditions.compat.curios.CuriosClientCompat::onClientSetup);
         }
     }
 }

@@ -28,6 +28,7 @@ public final class CnaConfig {
     private static final DoubleValue MODERATED_SHARE, RBMK_HEAT, RBMK_LIFE, MAGNOX_HEAT, MAGNOX_LIFE, RATED_HEAT, WATER_HEAT, CO2_HEAT, VOID_DOLLARS, NOMINAL_VOID;
     private static final IntValue GRAPHITE_FACES;
     private static final BooleanValue RAD_ENABLED, RAD_MOBS;
+    private static final ModConfigSpec.EnumValue<RadiationParams.Units> RAD_UNITS;
     private static final DoubleValue RAD_STRENGTH, RAD_ROD, RAD_HOT_FUEL, RAD_HALF_LIFE, RAD_MILD, RAD_SICK, RAD_SEVERE, RAD_LETHAL, RAD_SUIT;
 
     private static volatile Params params = Params.defaults();
@@ -191,6 +192,8 @@ public final class CnaConfig {
         RAD_SUIT = b.comment("Share of the dose a full lead-lined hazmat suit stops. Each piece stops its part of it.")
                 .defineInRange("suitProtection", r.suitProtection, 0.0, 1.0);
         RAD_MOBS = b.comment("Whether mobs and animals take a dose too. When false, only players do.").define("affectsMobs", r.affectsMobs);
+        RAD_UNITS = b.comment("Units the Geiger Counter shows. SI: sieverts (mSv/s, mSv). SOVIET: roentgens, as on Soviet dosimeters (R/h, R),",
+                "taking 1 R as 10 mSv. The settings above stay in mSv either way.").defineEnum("units", r.units);
         b.pop();
 
         SPEC = b.build();
@@ -283,6 +286,7 @@ public final class CnaConfig {
         r.lethalDose = Math.max(r.severeDose, RAD_LETHAL.get());
         r.suitProtection = RAD_SUIT.get();
         r.affectsMobs = RAD_MOBS.get();
+        r.units = RAD_UNITS.get();
         radiation = r;
     }
 

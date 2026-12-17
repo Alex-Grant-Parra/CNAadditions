@@ -33,6 +33,13 @@ public final class RadiationContent {
     public static final Supplier<AttachmentType<RadiationDose>> DOSE = ATTACHMENTS.register("radiation_dose",
             () -> AttachmentType.serializable(RadiationDose::new).build());
 
+    /** Whether the Geiger Counter shows its reading above the hotbar; kept through death. */
+    public static final Supplier<AttachmentType<Boolean>> GEIGER_HUD = ATTACHMENTS.register("geiger_hud",
+            () -> AttachmentType.builder(() -> true).serialize(com.mojang.serialization.Codec.BOOL).copyOnDeath().build());
+    /** Whether the Geiger Counter clicks; kept through death. */
+    public static final Supplier<AttachmentType<Boolean>> GEIGER_CLICKS = ATTACHMENTS.register("geiger_clicks",
+            () -> AttachmentType.builder(() -> true).serialize(com.mojang.serialization.Codec.BOOL).copyOnDeath().build());
+
     public static final DeferredHolder<MobEffect, RadiationSicknessEffect> RADIATION_SICKNESS = EFFECTS.register("radiation_sickness", RadiationSicknessEffect::new);
 
     private static final TagKey<Item> LEAD_PLATES = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", "plates/lead"));
@@ -75,5 +82,7 @@ public final class RadiationContent {
         ITEMS.register(modBus);
         modBus.addListener(Radiation::registerDataMaps);
         NeoForge.EVENT_BUS.addListener(RadiationField::onLevelTick);
+        NeoForge.EVENT_BUS.addListener(GeigerCounterItem::onPlayerTick);
+        modBus.addListener(GeigerSettings::registerPayloads);
     }
 }

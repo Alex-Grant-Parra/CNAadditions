@@ -216,7 +216,50 @@ final class RadiationSelfTest {
         return Radiation.shielding(s, s.getFluidState());
     }
 
+    /** Where a Geiger Counter works from: either hand, or the Curios belt slot; and the readout toggle. */
+    private static void geigerCarry(ServerLevel level, BiConsumer<String, Boolean> check) {
+        var player = net.neoforged.neoforge.common.util.FakePlayerFactory.getMinecraft(level);
+        ItemStack counter = new ItemStack(RadiationContent.GEIGER_COUNTER.get());
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        boolean empty = !com.cnaadditions.radiation.GeigerCounterItem.carries(player);
+        player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, counter.copy());
+        boolean offhand = com.cnaadditions.radiation.GeigerCounterItem.carries(player);
+        player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        check.accept("Geiger Counter works from the off hand, not from nowhere", empty && offhand);
+
+        boolean tagged = counter.is(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM,
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("curios", "belt")));
+        var handler = top.theillusivec4.curios.api.CuriosApi.getCuriosInventory(player);
+        boolean beltSlot = handler.flatMap(h -> h.getStacksHandler("belt")).isPresent();
+        boolean worn = false, cosmeticIgnored = false;
+        if (beltSlot) {
+            handler.get().setEquippedCurio("belt", 0, counter.copy());
+            worn = com.cnaadditions.radiation.GeigerCounterItem.carries(player);
+            handler.get().setEquippedCurio("belt", 0, ItemStack.EMPTY);
+            cosmeticIgnored = !com.cnaadditions.radiation.GeigerCounterItem.carries(player);
+        }
+        check.accept(String.format("Curios: Geiger Counter fits the belt (tag %s), players have a belt slot (%s), and it works from there (%s)",
+                tagged, beltSlot, worn), tagged && beltSlot && worn && cosmeticIgnored);
+
+        var reading = com.cnaadditions.radiation.GeigerSettings.Option.READING;
+        var clicks = com.cnaadditions.radiation.GeigerSettings.Option.CLICKS;
+        boolean defaults = com.cnaadditions.radiation.GeigerSettings.get(player, reading) && com.cnaadditions.radiation.GeigerSettings.get(player, clicks);
+        com.cnaadditions.radiation.GeigerSettings.toggleReading(player);
+        com.cnaadditions.radiation.GeigerSettings.set(player, clicks, false);
+        boolean changed = !com.cnaadditions.radiation.GeigerSettings.get(player, reading) && !com.cnaadditions.radiation.GeigerSettings.get(player, clicks);
+        com.cnaadditions.radiation.GeigerSettings.toggleReading(player);
+        com.cnaadditions.radiation.GeigerSettings.set(player, clicks, true);
+        check.accept("Geiger reading and clicks are on by default, and each can be turned off and on", defaults && changed
+                && com.cnaadditions.radiation.GeigerSettings.get(player, reading) && com.cnaadditions.radiation.GeigerSettings.get(player, clicks));
+        var cps = new double[] {com.cnaadditions.radiation.GeigerCounterItem.clicksPerSecond(0), com.cnaadditions.radiation.GeigerCounterItem.clicksPerSecond(0.01),
+                com.cnaadditions.radiation.GeigerCounterItem.clicksPerSecond(0.1), com.cnaadditions.radiation.GeigerCounterItem.clicksPerSecond(1)};
+        check.accept(String.format("Geiger clicks per second: %.0f in no radiation, %.1f at 0.01 mSv/s, %.1f at 0.1, %.0f at 1", cps[0], cps[1], cps[2], cps[3]),
+                cps[0] == 0 && cps[1] >= 1.5 && cps[2] >= 5 && cps[3] == 20);
+    }
+
     private static void checkAll(ServerLevel level, BiConsumer<String, Boolean> check) {
+        geigerCarry(level, check);
         double s = 64 * Radiation.itemStrength(Registration.VITRIFIED_WASTE.get()) * Radiation.params().strength;
         double expectOpen = s / chestOpen.distanceToSqr(open.getEyePosition());
         double rOpen = rate(open);
@@ -254,6 +297,15 @@ final class RadiationSelfTest {
         check.accept(String.format("away from radiation the dose falls with its half-life: %.1f mSv after %.0f pulses (expected %.1f to %.1f)",
                         got, pulses, MILD * Math.pow(Radiation.params().decay(RadiationField.SECONDS), pulses + 1), expect),
                 got < MILD && got >= MILD * Math.pow(Radiation.params().decay(RadiationField.SECONDS), pulses + 1) - 1e-6 && got <= expect + 1e-6);
+
+        var units = Radiation.params().units;
+        String si = com.cnaadditions.radiation.GeigerCounterItem.formatRate(0.01) + " " + com.cnaadditions.radiation.GeigerCounterItem.formatDose(1500);
+        Radiation.params().units = com.cnaadditions.radiation.RadiationParams.Units.SOVIET;
+        String soviet = com.cnaadditions.radiation.GeigerCounterItem.formatRate(0.01) + " " + com.cnaadditions.radiation.GeigerCounterItem.formatRate(1e-5)
+                + " " + com.cnaadditions.radiation.GeigerCounterItem.formatDose(36) + " " + com.cnaadditions.radiation.GeigerCounterItem.formatDose(1500);
+        Radiation.params().units = units;
+        check.accept("Geiger units: SI '" + si + "', Soviet '" + soviet + "'",
+                si.equals("0.010 mSv/s 1.50 Sv") && soviet.equals("3.6 R/h 3.60 mR/h 3.6 R 150.0 R"));
 
         Map<BlockPos, Radiation.Emitter> emitters = Radiation.emitters(level);
         int rods = 0, controlled = 0, plain = 0;
