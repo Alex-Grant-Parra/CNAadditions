@@ -30,6 +30,15 @@ public class CalandriaBlock extends ReactorPartBlock implements IBE<CalandriaBlo
         tooltip.add(Component.translatable("cnaadditions.tooltip.calandria_tank").withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("cnaadditions.tooltip.calandria_tank.1").withStyle(ChatFormatting.DARK_GRAY));
         tooltip.add(Component.translatable("cnaadditions.tooltip.calandria_tank.2").withStyle(ChatFormatting.DARK_GRAY));
+        tooltip.add(Component.translatable("cnaadditions.tooltip.calandria_tank.3").withStyle(ChatFormatting.DARK_GRAY));
+        tooltip.add(Component.translatable("cnaadditions.tooltip.calandria_tank.4").withStyle(ChatFormatting.DARK_GRAY));
+    }
+
+    /** Breaking a tank lets the tritium in its heavy water out, as fallout around it. */
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+        if (!state.is(newState.getBlock()) && !level.isClientSide && level.getBlockEntity(pos) instanceof CalandriaBlockEntity be) be.release();
+        super.onRemove(state, level, pos, newState, movedByPiston);
     }
 
     @Override

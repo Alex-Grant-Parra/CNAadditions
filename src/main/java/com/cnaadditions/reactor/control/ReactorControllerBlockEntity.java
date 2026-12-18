@@ -94,6 +94,8 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
     /** Each fuel channel's Calandria Tanks (CANDU only), whose heavy water level moderates it. */
     private List<List<CalandriaBlockEntity>> channelTanks = List.of();
     private double moderatorLevel = 1;
+    /** CANDU: the hottest Calandria Tank's temperature, the setback it causes (1 = none), and mean tritium, Ci/kg. */
+    private double moderatorTemp = Double.NaN, setback = 1, tritium;
     private final List<CoolantPortBlockEntity> coolantPorts = new ArrayList<>();
     private double coolantCarry;
     // Coolant flow this tick, mB: what the cold tanks hold, up to the most the core takes.
@@ -422,6 +424,9 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         int setpoint = level.getSignal(worldPosition.above(), Direction.UP);
         double top = overrides.contains(OverrideMode.OVERPOWER) ? p.overpowerLimit : 1;
         in.targetPower = setpoint > 0 ? setpoint / 15.0 * top : targetSetting.getValue() / 100.0;
+        // CANDU setback: a hot moderator lowers the target, never trips. Power comes back by itself as it cools.
+        setback = candu ? p.setback(hottestModerator(p)) : 1;
+        in.targetPower *= setback;
         for (Direction d : Direction.values()) {
             // Panels are not SCRAM inputs: their own redstone only switches them on.
             if (d != Direction.UP && level.getSignal(worldPosition.relative(d), d) > 0
@@ -447,6 +452,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         }
         addHeatAndBurnFuel(rods, in.fuelledRods, p);
         if (type.coolantCooled()) coolWithCoolant(p);
+        if (candu) heatModerator(p);
         if (type.coolant.isWater()) updateHydrogen(p, meltdown);
         if (core.exploded() && !explosionHandled) {
             explode(p);
@@ -519,6 +525,39 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
                 }
             }
             if (ch.cnaadditions$hasAssembly() && failed(ch.cnaadditions$assembly(), p)) failedAssemblies++;
+        }
+    }
+
+    /** Hottest Calandria Tank around the channels, degrees C; also updates the mean tritium shown. */
+    private double hottestModerator(Params p) {
+        double hottest = p.moderatorColdTemp, ci = 0;
+        int n = 0;
+        Set<CalandriaBlockEntity> seen = new HashSet<>();
+        for (List<CalandriaBlockEntity> tanks : channelTanks)
+            for (CalandriaBlockEntity t : tanks) {
+                if (t.isRemoved() || !seen.add(t)) continue;
+                hottest = Math.max(hottest, t.temperature());
+                ci += t.tritiumConcentration();
+                n++;
+            }
+        moderatorTemp = hottest;
+        tritium = n == 0 ? 0 : ci / n;
+        return hottest;
+    }
+
+    /**
+     * A share of each channel's heat (fission and decay alike) goes into the heavy water of the Calandria Tanks it
+     * touches, split evenly between them. Channel heat at 100% power is what its coolant carries away.
+     */
+    private void heatModerator(Params p) {
+        if (fuelRods.isEmpty()) return;
+        double perChannel = com.cnaadditions.reactor.physics.Moderator.channelHeat(core.thermalPower(), p);
+        if (perChannel <= 0) return;
+        for (List<CalandriaBlockEntity> tanks : channelTanks) {
+            int n = 0;
+            for (CalandriaBlockEntity t : tanks) if (!t.isRemoved() && t.amount() > 0) n++;
+            if (n == 0) continue;
+            for (CalandriaBlockEntity t : tanks) if (!t.isRemoved() && t.amount() > 0) t.addHeat(perChannel / n);
         }
     }
 
@@ -779,6 +818,10 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         readout.putBoolean("HeavyWater", heavyWaterModerated);
         readout.putInt("Vertical", verticalInCalandria);
         readout.putDouble("Moderator", type == ReactorType.CANDU ? moderatorLevel : -1);
+        boolean canduNow = type == ReactorType.CANDU && !Double.isNaN(moderatorTemp);
+        readout.putDouble("ModTemp", canduNow ? moderatorTemp : -1);
+        readout.putDouble("Setback", canduNow ? setback : 1);
+        readout.putDouble("Tritium", canduNow ? tritium : -1);
         readout.putString("Coolant", rememberedCoolant.name());
         readout.putInt("CoolantPorts", coolantPorts.size());
         boolean cooled = type.coolantCooled();

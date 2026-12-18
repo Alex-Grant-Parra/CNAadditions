@@ -42,6 +42,8 @@ public final class ProcessFluids {
     public static final Entry DISSOLVED_THORIUM = liquid("dissolved_thorium_fuel", 1300, 320, 0xFF7FA6A0);
     public static final Entry DISSOLVED_IRRADIATED_THORIUM = liquid("dissolved_irradiated_thorium", 1300, 320, 0xFF8E9AA8);
     public static final Entry FISSION_PRODUCT_WASTE = liquid("fission_product_waste", 1400, 350, 0xFF6B4A1E);
+    /** Tritium taken out of CANDU heavy water by a Tritium Removal Unit. */
+    public static final Entry TRITIUM = gas("tritium", 290, 0xFFC8F5B4);
 
     /** A registered fluid: its type and its source and flowing forms. */
     public static final class Entry {

@@ -1,0 +1,18 @@
+{
+  "type": "create:filling",
+  "ingredients": [
+    {
+      "item": "minecraft:glass"
+    },
+    {
+      "type": "neoforge:single",
+      "amount": 2,
+      "fluid": "cnaadditions:tritium"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:tritium_lamp"
+    }
+  ]
+}

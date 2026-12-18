@@ -798,6 +798,72 @@ final class ReactorScenes {
         scene.markAsFinished();
     }
 
+    // ------------------------------------------------------------------ CANDU moderator: heating, setback, tritium
+
+    static void moderator(SceneBuilder scene, SceneBuildingUtil util) {
+        scene.title("moderator", "Cooling the moderator");
+        scene.configureBasePlate(0, 0, PLATES.get("calandria"));
+        scene.scaleSceneView(0.8f);
+        scene.showBasePlate();
+        scene.idle(10);
+        scene.world().showSection(util.select().fromTo(1, 1, 3, 6, 3, 5).add(util.select().position(CANDU_CONTROLLER))
+                .add(util.select().position(CANDU_COOLANT)), Direction.DOWN);
+        scene.idle(20);
+        Selection tanks = util.select().fromTo(CANDU_X0, 1, 3, CANDU_X1, 1, 5).add(util.select().fromTo(CANDU_X0, 3, 3, CANDU_X1, 3, 5));
+        scene.overlay().showOutline(PonderPalette.RED, "warm", tanks, 90);
+        scene.overlay().showText(90)
+                .text("About a twentieth of a heavy-water core's heat goes into the moderator, warming the Calandria Tanks")
+                .pointAt(util.vector().topOf(3, 3, 4))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(100);
+        scene.overlay().showControls(util.vector().topOf(4, 3, 3), Pointing.DOWN, 70)
+                .withItem(new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("create", "mechanical_pump"))));
+        scene.overlay().showText(100)
+                .text("From 60 °C the tanks give hot heavy water to pipes. Pump it through a Heat Exchanger or Emergency Radiator and back into the calandria")
+                .pointAt(util.vector().topOf(4, 3, 3))
+                .placeNearTarget();
+        scene.idle(110);
+        scene.overlay().showText(110)
+                .colored(PonderPalette.GREEN)
+                .text("Without cooling the controller sets power back above 75 °C, to where the tanks' own heat loss keeps up. It never trips: cool the moderator and full power comes back by itself")
+                .pointAt(util.vector().topOf(CANDU_CONTROLLER))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(120);
+        scene.overlay().showText(90)
+                .colored(PonderPalette.RED)
+                .text("Control rods driven by hand ignore the setback: at 101 °C the heavy water boils away")
+                .pointAt(util.vector().topOf(2, 3, 5))
+                .placeNearTarget();
+        scene.idle(100);
+
+        scene.overlay().showText(100)
+                .text("Neutrons caught by the heavy water turn some of it into tritium. Sealed in, it is harmless; a broken tank or boiling moderator lets it out as fallout")
+                .pointAt(util.vector().topOf(3, 3, 5))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(110);
+        BlockPos unit = new BlockPos(3, 4, 4);
+        scene.world().setBlock(unit, Registration.TRITIUM_REMOVAL_UNIT.get().defaultBlockState(), false);
+        scene.world().showSection(util.select().position(unit), Direction.DOWN);
+        scene.idle(15);
+        scene.overlay().showText(100)
+                .text("A Tritium Removal Unit against any tank strips the tritium from the whole vessel. Turn it with a vertical shaft: full speed at 128 RPM")
+                .pointAt(util.vector().blockSurface(unit, Direction.WEST))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(110);
+        scene.overlay().showControls(util.vector().blockSurface(unit, Direction.NORTH), Pointing.LEFT, 70)
+                .withItem(new ItemStack(Registration.TRITIUM_LAMP.get()));
+        scene.overlay().showText(100)
+                .text("Pipe the tritium gas out of it. A Spout fills Glass with it to make Tritium Lamps, which glow with no power")
+                .pointAt(util.vector().blockSurface(unit, Direction.NORTH))
+                .placeNearTarget();
+        scene.idle(110);
+        scene.markAsFinished();
+    }
+
     // ------------------------------------------------------------------ Gas centrifuge column
 
     static void gasCentrifuge(SceneBuilder scene, SceneBuildingUtil util) {

@@ -32,6 +32,8 @@ import com.cnaadditions.reactor.control.OverridePanelBlockEntity;
 import com.cnaadditions.reactor.control.ReactorControllerBlock;
 import com.cnaadditions.reactor.control.ReactorControllerBlockEntity;
 import com.cnaadditions.reactor.physics.RodType;
+import com.cnaadditions.tritium.TritiumRemovalUnitBlock;
+import com.cnaadditions.tritium.TritiumRemovalUnitBlockEntity;
 import com.mojang.serialization.Codec;
 import java.util.function.Function;
 import net.minecraft.core.component.DataComponentType;
@@ -99,6 +101,11 @@ public final class Registration {
     public static final DeferredBlock<CalandriaBlock> CALANDRIA_TANK = block("calandria_tank", CalandriaBlock::new);
     public static final DeferredBlock<HeatExchangerBlock> HEAT_EXCHANGER = block("heat_exchanger", HeatExchangerBlock::new);
     public static final DeferredBlock<EmergencyRadiatorBlock> EMERGENCY_RADIATOR = block("emergency_radiator", EmergencyRadiatorBlock::new);
+    public static final DeferredBlock<TritiumRemovalUnitBlock> TRITIUM_REMOVAL_UNIT = block("tritium_removal_unit", TritiumRemovalUnitBlock::new,
+            metal().noOcclusion());
+    /** Glass filled with a little tritium gas: its beta particles make the phosphor glow, with no power, for years. */
+    public static final DeferredBlock<Block> TRITIUM_LAMP = block("tritium_lamp", Block::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_LIGHT_GREEN).strength(0.3f).sound(SoundType.GLASS).lightLevel(s -> 10).noOcclusion());
 
     public static final DeferredBlock<ElectrolysisCellBlock> ELECTROLYSIS_CELL = block("electrolysis_cell", ElectrolysisCellBlock::new);
     public static final DeferredBlock<GasCentrifugeBlock> GAS_CENTRIFUGE = block("gas_centrifuge", GasCentrifugeBlock::new,
@@ -213,6 +220,10 @@ public final class Registration {
             BLOCK_ENTITIES.register("emergency_radiator", () -> BlockEntityType.Builder
                     .of((pos, state) -> new EmergencyRadiatorBlockEntity(Registration.EMERGENCY_RADIATOR_BE.get(), pos, state), EMERGENCY_RADIATOR.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TritiumRemovalUnitBlockEntity>> TRITIUM_REMOVAL_UNIT_BE =
+            BLOCK_ENTITIES.register("tritium_removal_unit", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new TritiumRemovalUnitBlockEntity(Registration.TRITIUM_REMOVAL_UNIT_BE.get(), pos, state), TRITIUM_REMOVAL_UNIT.get()).build(null));
+
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ElectrolysisCellBlockEntity>> ELECTROLYSIS_CELL_BE =
             BLOCK_ENTITIES.register("electrolysis_cell", () -> BlockEntityType.Builder
                     .of((pos, state) -> new ElectrolysisCellBlockEntity(Registration.ELECTROLYSIS_CELL_BE.get(), pos, state), ELECTROLYSIS_CELL.get()).build(null));
@@ -235,6 +246,8 @@ public final class Registration {
                 output.accept(CALANDRIA_TANK.get());
                 output.accept(HEAT_EXCHANGER.get());
                 output.accept(EMERGENCY_RADIATOR.get());
+                output.accept(TRITIUM_REMOVAL_UNIT.get());
+                output.accept(TRITIUM_LAMP.get());
                 output.accept(GRAPHITE.get());
                 output.accept(LEGACY_FUEL_ASSEMBLY.get());
                 output.accept(LEACHED_THORIUM.get());
@@ -324,8 +337,10 @@ public final class Registration {
         CoolantFluids.register(modBus);
         ProcessFluids.register(modBus);
         modBus.addListener(Registration::registerCapabilities);
-        modBus.addListener(FMLCommonSetupEvent.class, e -> e.enqueueWork(() ->
-                BlockStressValues.IMPACTS.register(GAS_CENTRIFUGE.get(), () -> CnaConfig.params().centrifugeStress)));
+        modBus.addListener(FMLCommonSetupEvent.class, e -> e.enqueueWork(() -> {
+            BlockStressValues.IMPACTS.register(GAS_CENTRIFUGE.get(), () -> CnaConfig.params().centrifugeStress);
+            BlockStressValues.IMPACTS.register(TRITIUM_REMOVAL_UNIT.get(), () -> CnaConfig.params().tritiumRemovalStress);
+        }));
     }
 
     private static void registerCapabilities(RegisterCapabilitiesEvent event) {
@@ -337,5 +352,6 @@ public final class Registration {
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, ELECTROLYSIS_CELL_BE.get(), (be, side) -> be.energy());
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, SPENT_FUEL_RACK_BE.get(), (be, side) -> be.itemHandler());
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, GAS_CENTRIFUGE_BE.get(), (be, side) -> be.fluidHandler());
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, TRITIUM_REMOVAL_UNIT_BE.get(), (be, side) -> be.fluidHandler());
     }
 }

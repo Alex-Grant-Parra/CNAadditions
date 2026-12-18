@@ -5,6 +5,7 @@ import com.cnaadditions.reactor.physics.CoolantLoop;
 import com.cnaadditions.reactor.physics.OverrideMode;
 import com.cnaadditions.reactor.physics.FluxSplit;
 import com.cnaadditions.reactor.physics.FuelKind;
+import com.cnaadditions.reactor.physics.Moderator;
 import com.cnaadditions.reactor.physics.Params;
 import com.cnaadditions.reactor.physics.ReactorCore;
 import com.cnaadditions.reactor.physics.ReactorType;
@@ -462,6 +463,40 @@ final class PhysicsSelfTest {
         int back = runUntil(20 * 60, () -> Math.abs(core.power() - 1) < 0.01);
         check.accept(String.format("... refilled and reset, it starts up from rods in to 100%% in %d s (shortest period %.0f s), no trip", back, minPeriod),
                 back > 60 && !core.tripped() && minPeriod > p.tripPeriod);
+
+        // Moderator heating: with its cooling lost the controller sets back (never trips) and the moderator never boils;
+        // with cooling back, power returns by itself. A tank touching 4 channels (each shared with another tank) gets
+        // twice a channel's moderator heat, the worst case; one touching a single channel gets half.
+        for (double tankShare : new double[] {2.0, 0.5}) {
+            buildTyped(ReactorType.CANDU, RodType.BORON_CARBIDE, 2);
+            runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+            runFor(300);
+            double temp = p.moderatorHotTemp, hottest = temp;
+            boolean tripped = false;
+            for (int t = 0; t < 3 * 3600 * TICKS_PER_SECOND; t++) {
+                in.targetPower = p.setback(temp);
+                tick();
+                temp = Moderator.warm(temp, 1000, tankShare * Moderator.channelHeat(core.thermalPower(), p), p);
+                hottest = Math.max(hottest, temp);
+                tripped |= core.tripped();
+            }
+            double settled = core.power();
+            check.accept(String.format("CANDU moderator (tank heat x%.1f), cooling lost for 3 h: setback holds %.0f%% power at %.1f C (peak %.1f C), no trip, no boiling",
+                    tankShare, settled * 100, temp, hottest), !tripped && hottest < p.moderatorBoil - 5 && settled > 0.02 && temp > p.setbackStart);
+            // Cooling back: a pump loop through a Heat Exchanger with twice the moderator heat of full power to spare.
+            double capacity = 2 * tankShare * Moderator.channelHeat(1, p);
+            double[] tempNow = {temp};
+            int recovered = runUntil(2 * 3600, () -> {
+                in.targetPower = p.setback(tempNow[0]);
+                double t2 = Moderator.warm(tempNow[0], 1000, tankShare * Moderator.channelHeat(core.thermalPower(), p), p);
+                if (t2 > p.moderatorHotTemp) t2 = Math.max(p.moderatorHotTemp, t2 - capacity / (1000 * p.moderatorHeatCapacity));
+                tempNow[0] = t2;
+                return core.power() > 0.99;
+            });
+            check.accept(String.format("... cooling restored: back to 100%% in %d s with no restart and no trip (moderator %.0f C)", recovered, tempNow[0]),
+                    recovered >= 0 && !core.tripped());
+        }
+        in.targetPower = 1;
 
         // Fuel: bundles only work in a CANDU, and run it for hours with staggered on-power refuelling.
         type = ReactorType.UNCLASSIFIED; // heat removal modelled as perfect for the long runs

@@ -15,7 +15,7 @@ public final class ReactorReadout {
     public enum Stat {
         STATUS, POWER, THERMAL_POWER, TARGET_POWER, PERIOD, REACTIVITY, FUEL_TEMPERATURE, ROD_INSERTION, ORM,
         DECAY_HEAT, SHUTDOWN_MARGIN, FUELLED_RODS, REACTOR_TYPE, FUEL_BURNUP, REFUEL, COOLANT_LEVEL, STEAM_VOID, XENON, XENON_RESTART,
-        COOLANT_FLOW, COOLANT_OUTLET, OVERRIDES, CONTAINMENT, HYDROGEN, MODERATOR;
+        COOLANT_FLOW, COOLANT_OUTLET, OVERRIDES, CONTAINMENT, HYDROGEN, MODERATOR, MODERATOR_TEMPERATURE, TRITIUM;
 
         public String key() {
             return "cnaadditions.display_source.reactor_control." + name().toLowerCase(Locale.ROOT);
@@ -115,6 +115,17 @@ public final class ReactorReadout {
                 double m = r.contains("Moderator") ? r.getDouble("Moderator") : -1;
                 yield Component.literal(m < 0 ? "-" : String.format(Locale.ROOT, "%.0f%%", m * 100));
             }
+            case MODERATOR_TEMPERATURE -> {
+                double t = r.contains("ModTemp") ? r.getDouble("ModTemp") : -1;
+                if (t < 0) yield Component.literal("-");
+                MutableComponent c = Component.literal(String.format(Locale.ROOT, "%.0f \u00b0C", t));
+                double sb = r.contains("Setback") ? r.getDouble("Setback") : 1;
+                yield sb < 0.999 ? c.append(" ").append(Component.translatable("cnaadditions.goggles.setback_short", percent(sb))) : c;
+            }
+            case TRITIUM -> {
+                double c = r.contains("Tritium") ? r.getDouble("Tritium") : -1;
+                yield Component.literal(c < 0 ? "-" : String.format(Locale.ROOT, "%.1f Ci/kg", c));
+            }
             case STEAM_VOID -> Component.literal(r.getBoolean("Voids") ? String.format(Locale.ROOT, "%.0f%%", r.getDouble("Void") * 100) : "-");
             case XENON -> {
                 if (!r.getBoolean("XenonOn")) yield Component.literal("-");
@@ -194,6 +205,14 @@ public final class ReactorReadout {
         if (type() == ReactorType.CANDU) {
             Component mod = line("moderator", value(Stat.MODERATOR));
             lines.add(r.getDouble("Moderator") < 0.999 ? mod.copy().withStyle(ChatFormatting.GOLD) : mod);
+            if (r.contains("ModTemp") && r.getDouble("ModTemp") >= 0) {
+                double sb = r.getDouble("Setback");
+                Component temp = line("moderator_temperature", value(Stat.MODERATOR_TEMPERATURE));
+                lines.add(sb < 0.999 ? temp.copy().withStyle(ChatFormatting.GOLD) : temp);
+                if (sb < 0.999)
+                    lines.add(Component.translatable("cnaadditions.goggles.setback", percent(sb)).withStyle(ChatFormatting.GOLD));
+                lines.add(line("tritium", value(Stat.TRITIUM)));
+            }
         }
         if (r.getBoolean("Voids")) lines.add(line("steam_void", value(Stat.STEAM_VOID)));
         if (r.getBoolean("OrmInterlock")) lines.add(Component.translatable("cnaadditions.goggles.orm_interlock").withStyle(ChatFormatting.GOLD));

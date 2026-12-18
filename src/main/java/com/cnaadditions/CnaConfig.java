@@ -33,6 +33,8 @@ public final class CnaConfig {
     private static final IntValue GRAPHITE_FACES;
     private static final DoubleValue CANDU_HEAT, CANDU_LIFE, CANDU_NAT_K_FRESH, CANDU_NAT_K_END, CANDU_TH_K_FRESH, CANDU_TH_K_END, CANDU_VOID,
             CANDU_FLOW, HEAVY_WATER_HEAT, TRIP_CANDU_QUALITY, CANDU_DRAINED, CALANDRIA_FULL, HEAVY_WATER_YIELD, TRIP_MODERATOR;
+    private static final DoubleValue MOD_HEAT_SHARE, MOD_COLD, MOD_HOT, SETBACK_START, SETBACK_FULL, MOD_BOIL, MOD_CAPACITY, MOD_LOSS, MOD_LATENT,
+            TRITIUM_PER_HEAT, TRITIUM_HALF_LIFE, TRU_THROUGHPUT, TRU_EFFICIENCY, TRU_RPM, TRU_STRESS, TRITIUM_CI_PER_MB, TRITIUM_FALLOUT;
     private static final IntValue CANDU_NAT_LIFE, CANDU_TH_LIFE, CANDU_BLANKET_LIFE;
     private static final BooleanValue RAD_ENABLED, RAD_MOBS;
     private static final ModConfigSpec.EnumValue<RadiationParams.Units> RAD_UNITS;
@@ -164,6 +166,27 @@ public final class CnaConfig {
                 .defineInRange("calandriaFullShare", d.calandriaFullShare, 0.01, 1.0);
         HEAVY_WATER_YIELD = b.comment("Heavy water an Electrolysis Cell keeps from each mB of water it splits.")
                 .defineInRange("heavyWaterYield", d.heavyWaterYield, 0.0001, 1.0);
+        b.comment("CANDU moderator heating. A share of the core's heat warms the calandria; hot tanks give hot heavy water to pipes for a",
+                "Heat Exchanger or Emergency Radiator to cool. A hot moderator sets the target power back (never a trip).").push("moderator");
+        MOD_HEAT_SHARE = b.comment("Share of a channel's heat that goes into the moderator.").defineInRange("heatShare", d.moderatorHeatShare, 0.0, 1.0);
+        MOD_COLD = b.comment("Temperature of cold heavy water piped into a Calandria Tank, C.").defineInRange("coldTemp", d.moderatorColdTemp, 0.0, 100.0);
+        MOD_HOT = b.comment("From this temperature Calandria Tanks give hot heavy water to pipes, C.").defineInRange("hotTemp", d.moderatorHotTemp, 0.0, 200.0);
+        SETBACK_START = b.comment("Setback starts lowering the target power at this moderator temperature, C.").defineInRange("setbackStart", d.setbackStart, 0.0, 200.0);
+        SETBACK_FULL = b.comment("Setback holds the target power at zero from this moderator temperature, C.").defineInRange("setbackFull", d.setbackFull, 0.0, 200.0);
+        MOD_BOIL = b.comment("Moderator boiling point, C. Boiling loses heavy water and lets tritium out.").defineInRange("boilTemp", d.moderatorBoil, 0.0, 300.0);
+        MOD_CAPACITY = b.comment("Heat to warm 1 mB of moderator by 1 C.").defineInRange("heatCapacity", d.moderatorHeatCapacity, 0.001, 1000.0);
+        MOD_LOSS = b.comment("Heat a Calandria Tank loses by itself per tick per C above the cold temperature.").defineInRange("passiveLoss", d.moderatorPassiveLoss, 0.0, 1000.0);
+        MOD_LATENT = b.comment("Heat to boil off 1 mB of moderator.").defineInRange("latentHeat", d.moderatorLatent, 0.01, 100000.0);
+        b.pop();
+        b.comment("Tritium in the CANDU moderator and the Tritium Removal Unit.").push("tritium");
+        TRITIUM_PER_HEAT = b.comment("Tritium made in the moderator, curies per unit of heat it takes in.").defineInRange("perHeat", d.tritiumPerHeat, 0.0, 1.0);
+        TRITIUM_HALF_LIFE = b.comment("Game hours for tritium to halve.").defineInRange("halfLifeHours", d.tritiumHalfLifeHours, 0.01, 1.0e6);
+        TRU_THROUGHPUT = b.comment("Heavy water a Tritium Removal Unit processes at full speed, mB per tick.").defineInRange("removalThroughput", d.tritiumRemovalThroughput, 0.0, 1000.0);
+        TRU_EFFICIENCY = b.comment("Share of the tritium in processed heavy water that a Tritium Removal Unit takes out.").defineInRange("removalEfficiency", d.tritiumRemovalEfficiency, 0.0, 1.0);
+        TRU_RPM = b.comment("Speed at which a Tritium Removal Unit reaches its full throughput, RPM.").defineInRange("removalFullRpm", d.tritiumRemovalFullRpm, 1.0, 256.0);
+        TRU_STRESS = b.comment("Stress impact of a Tritium Removal Unit, per RPM.").defineInRange("removalStress", d.tritiumRemovalStress, 0.0, 1024.0);
+        TRITIUM_CI_PER_MB = b.comment("Curies of tritium in 1 mB of tritium gas.").defineInRange("curiesPerMb", d.tritiumCiPerMb, 0.001, 1.0e6);
+        TRITIUM_FALLOUT = b.comment("Fallout when tritium escapes, peak mSv/s per curie.").defineInRange("falloutPerCurie", d.tritiumFalloutPerCi, 0.0, 1.0);
         b.pop();
 
         b.comment("Control rods. Worth is reactivity of a fully inserted rod with four or more neighbouring fuel rods.").push("controlRods");
@@ -362,6 +385,23 @@ public final class CnaConfig {
         p.tripModeratorDollars = TRIP_MODERATOR.get();
         p.calandriaFullShare = CALANDRIA_FULL.get();
         p.heavyWaterYield = HEAVY_WATER_YIELD.get();
+        p.moderatorHeatShare = MOD_HEAT_SHARE.get();
+        p.moderatorColdTemp = MOD_COLD.get();
+        p.moderatorHotTemp = MOD_HOT.get();
+        p.setbackStart = SETBACK_START.get();
+        p.setbackFull = Math.max(SETBACK_FULL.get(), p.setbackStart + 0.1);
+        p.moderatorBoil = MOD_BOIL.get();
+        p.moderatorHeatCapacity = MOD_CAPACITY.get();
+        p.moderatorPassiveLoss = MOD_LOSS.get();
+        p.moderatorLatent = MOD_LATENT.get();
+        p.tritiumPerHeat = TRITIUM_PER_HEAT.get();
+        p.tritiumHalfLifeHours = TRITIUM_HALF_LIFE.get();
+        p.tritiumRemovalThroughput = TRU_THROUGHPUT.get();
+        p.tritiumRemovalEfficiency = TRU_EFFICIENCY.get();
+        p.tritiumRemovalFullRpm = TRU_RPM.get();
+        p.tritiumRemovalStress = TRU_STRESS.get();
+        p.tritiumCiPerMb = TRITIUM_CI_PER_MB.get();
+        p.tritiumFalloutPerCi = TRITIUM_FALLOUT.get();
         p.rbmkCirculation = RBMK_FLOW.get();
         p.magnoxCirculation = MAGNOX_FLOW.get();
         p.tripLowFlow = TRIP_LOW_FLOW.get();

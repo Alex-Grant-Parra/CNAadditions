@@ -51,6 +51,8 @@ public final class CnaPonderPlugin implements PonderPlugin {
         h.forComponents(Registration.CALANDRIA_TANK.get(), Registration.NATURAL_URANIUM_FUEL_BUNDLE.get(), Registration.THORIUM_FUEL_BUNDLE.get(),
                         Registration.THORIUM_BLANKET_BUNDLE.get())
                 .addStoryBoard("calandria", ReactorScenes::calandria, TAG);
+        h.forComponents(Registration.CALANDRIA_TANK.get(), Registration.TRITIUM_REMOVAL_UNIT.get(), Registration.TRITIUM_LAMP.get())
+                .addStoryBoard("calandria", ReactorScenes::moderator, TAG);
         h.forComponents(Registration.ELECTROLYSIS_CELL.get(), Registration.CALANDRIA_TANK.get())
                 .addStoryBoard("electrolysis_cell", ReactorScenes::heavyWater, TAG);
         fuelCycle(h);
@@ -113,7 +115,8 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .add(Registration.ELECTROLYSIS_CELL.get())
                 .add(Registration.GAS_CENTRIFUGE.get())
                 .add(Registration.SPENT_FUEL_RACK.get())
-                .add(Registration.CALANDRIA_TANK.get());
+                .add(Registration.CALANDRIA_TANK.get())
+                .add(Registration.TRITIUM_REMOVAL_UNIT.get());
         helper.addToTag(TAG).add(FUEL_ACCEPTOR);
         helper.registerTag(FUEL_CYCLE)
                 .addToIndex()

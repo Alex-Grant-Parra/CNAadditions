@@ -18,6 +18,8 @@
     "cnaadditions:hydrogen_recombiner",
     "cnaadditions:radioactive_graphite_debris",
     "cnaadditions:fuel_debris",
-    "cnaadditions:calandria_tank"
+    "cnaadditions:calandria_tank",
+    "cnaadditions:tritium_removal_unit",
+    "cnaadditions:tritium_lamp"
   ]
 }

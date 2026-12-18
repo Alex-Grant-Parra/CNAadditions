@@ -32,6 +32,7 @@ import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.items.IItemHandler;
 import org.antarcticgardens.cna.content.nuclear.reactor.fuelacceptor.ReactorFuelAcceptorBlock;
@@ -54,6 +55,9 @@ final class CanduSelfTest {
     private static final Core candu = new Core(), light = new Core(), upright = new Core();
     private static BlockPos o, cell, exchanger, stackTop, stackBottom, sideWest, sideEast;
     private static int electrolysisStart;
+    // Moderator heating and tritium: a lone hot tank, two tanks side by side, one to boil, one under a removal unit.
+    private static BlockPos hotTank, mixWest, mixEast, boilTank, truTank, tru, truMotor;
+    private static double hotBefore, truBefore, savedCiPerMb;
 
     private static final class Core {
         BlockPos o, port, controller;
@@ -121,6 +125,8 @@ final class CanduSelfTest {
                 check.accept("... the moderator line shows it: " + goggles, goggles.contains("Moderator"));
             }
             case 100 -> {
+                // Refill the core's calandria for the setback check.
+                for (BlockPos pos : candu.tanks) tank(level, pos).fluidHandler().fill(new FluidStack(CoolantFluids.HEAVY_WATER.get(), 1000), FluidAction.EXECUTE);
                 ElectrolysisCellBlockEntity c = (ElectrolysisCellBlockEntity) level.getBlockEntity(cell);
                 int split = electrolysisStart - c.hfTank().getFluidAmount();
                 int heavy = c.fluorineTank().getFluidAmount();
@@ -137,7 +143,129 @@ final class CanduSelfTest {
                 check.accept("a Heat Exchanger cools hot heavy water back to heavy water: " + cold.getAmount() + " mB " + BuiltInRegistries.FLUID.getKey(cold.getFluid()),
                         cold.getAmount() > 0 && CoolantFluids.isHeavyWater(cold));
             }
+            case 105 -> moderatorSetUp(level, check);
+            case 110 -> moderatorChecks(level, check);
+            case 122 -> setbackCheck(level, check);
+            case 130 -> moderatorLater(level, check);
+            case 145 -> {
+                ReactorControllerBlockEntity c = controller(level, candu);
+                check.accept(String.format("... cooled again (%.1f C), the setback lifts by itself: %.2f", c.readout().getDouble("ModTemp"),
+                        c.readout().getDouble("Setback")), c.readout().getDouble("Setback") > 0.999);
+            }
             default -> {}
+        }
+    }
+
+    private static void moderatorSetUp(ServerLevel level, BiConsumer<String, Boolean> check) {
+        Params p = CnaConfig.params();
+        hotTank = o.offset(17, 0, 4);
+        mixWest = o.offset(17, 0, 6);
+        mixEast = o.offset(18, 0, 6);
+        boilTank = o.offset(17, 0, 8);
+        truTank = o.offset(17, 0, 10);
+        tru = truTank.above();
+        truMotor = tru.above();
+        for (BlockPos pos : List.of(hotTank, mixWest, mixEast, boilTank, truTank)) {
+            level.setBlock(pos, Registration.CALANDRIA_TANK.get().defaultBlockState(), 3);
+            tank(level, pos).fluidHandler().fill(new FluidStack(CoolantFluids.HEAVY_WATER.get(), 1000), FluidAction.EXECUTE);
+        }
+        level.setBlock(tru, Registration.TRITIUM_REMOVAL_UNIT.get().defaultBlockState(), 3);
+        Block motor = BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("create", "creative_motor"));
+        level.setBlock(truMotor, motor.defaultBlockState().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING, Direction.DOWN), 3);
+        // Heat: a full tank warmed by 30 degrees; tritium comes with it. The removal tank gets the same.
+        double heat = 1000 * p.moderatorHeatCapacity * 30;
+        tank(level, hotTank).addHeat(heat);
+        tank(level, truTank).addHeat(heat);
+        tank(level, mixWest).addHeat(heat);
+        tank(level, boilTank).addHeat(1000 * p.moderatorHeatCapacity * 85); // to 120 C
+        // The controller: its calandria at 85 C must set the target back to about a third, with no trip.
+        for (BlockPos pos : candu.tanks) tank(level, pos).addHeat(1000 * p.moderatorHeatCapacity * 50);
+        savedCiPerMb = p.tritiumCiPerMb;
+        p.tritiumCiPerMb = 1e-4; // so the little tritium here makes gas within the test
+        for (String id : List.of("tritium_removal_unit", "tritium_lamp"))
+            check.accept("recipe cnaadditions:" + id + " is loaded", level.getRecipeManager()
+                    .byKey(ResourceLocation.fromNamespaceAndPath("cnaadditions", id)).isPresent());
+    }
+
+    private static void moderatorChecks(ServerLevel level, BiConsumer<String, Boolean> check) {
+        Params p = CnaConfig.params();
+        ((com.simibubi.create.content.kinetics.motor.CreativeMotorBlockEntity) level.getBlockEntity(truMotor)).generatedSpeed.setValue(128);
+        CalandriaBlockEntity hot = tank(level, hotTank);
+        double t = hot.temperature();
+        FluidStack shown = hot.fluidHandler().getFluidInTank(0);
+        check.accept(String.format("moderator heat warms a Calandria Tank: %.1f C (expected about %.0f), tritium %.3f Ci/kg", t,
+                p.moderatorColdTemp + 30, hot.tritiumConcentration()), Math.abs(t - (p.moderatorColdTemp + 30)) < 1 && hot.tritiumConcentration() > 0);
+        check.accept("... above " + (int) p.moderatorHotTemp + " C pipes see hot heavy water: " + BuiltInRegistries.FLUID.getKey(shown.getFluid()),
+                shown.getFluid().isSame(CoolantFluids.HOT_HEAVY_WATER.get()));
+        double ci = hot.tritium();
+        FluidStack out = hot.fluidHandler().drain(100, FluidAction.EXECUTE);
+        hot.fluidHandler().fill(new FluidStack(CoolantFluids.HEAVY_WATER.get(), 100), FluidAction.EXECUTE);
+        double cooled = hot.temperature();
+        check.accept(String.format("a cooling loop takes hot heavy water out (%d mB %s) and cold back: %.1f C -> %.1f C, tritium kept (%.4f -> %.4f Ci)",
+                out.getAmount(), BuiltInRegistries.FLUID.getKey(out.getFluid()), t, cooled, ci, hot.tritium()),
+                out.getFluid().isSame(CoolantFluids.HOT_HEAVY_WATER.get()) && out.getAmount() == 100 && Math.abs((t - cooled) - (t - p.moderatorColdTemp) * 0.1) < 0.3
+                        && Math.abs(hot.tritium() - ci) < 1e-9);
+        check.accept("... it takes hot heavy water back in too, but no light water",
+                hot.fluidHandler().isFluidValid(0, new FluidStack(CoolantFluids.HOT_HEAVY_WATER.get(), 1))
+                        && !hot.fluidHandler().isFluidValid(0, new FluidStack(Fluids.WATER, 1)));
+
+        CalandriaBlockEntity boil = tank(level, boilTank);
+        double fallout = com.cnaadditions.radiation.Fallout.get(level).level(level, boilTank);
+        check.accept(String.format("an overheated moderator boils: %.1f C, %d mB left, tritium let out as fallout (%.2e mSv/s)", boil.temperature(), boil.amount(), fallout),
+                boil.amount() < 1000 && Math.abs(boil.temperature() - p.moderatorBoil) < 0.5 && fallout > 0);
+
+        hotBefore = tank(level, mixEast).tritiumConcentration();
+        truBefore = tank(level, truTank).tritium();
+    }
+
+    /** After the readout has refreshed (every 10 ticks). */
+    private static void setbackCheck(ServerLevel level, BiConsumer<String, Boolean> check) {
+        Params p = CnaConfig.params();
+        ReactorControllerBlockEntity c = controller(level, candu);
+        double setback = c.readout().getDouble("Setback"), modTemp = c.readout().getDouble("ModTemp");
+        double target = c.lastInputs().targetPower;
+        double expected = p.setback(modTemp);
+        check.accept(String.format("a hot moderator (%.1f C) sets the CANDU back: setback %.2f (expected %.2f), target %.0f%%, trip %s",
+                modTemp, setback, expected, target * 100, c.core().tripReason()),
+                Math.abs(setback - expected) < 0.05 && setback < 0.6 && target <= setback + 0.05
+                        && c.core().tripReason() != com.cnaadditions.reactor.physics.TripReason.HIGH_POWER);
+        String goggles = String.join(" | ", new ReactorReadout(c.readout(), false).goggleLines(true).stream().map(x -> x.getString()).toList());
+        check.accept("... goggles show the setback, the moderator temperature and tritium: " + goggles,
+                goggles.contains("Setback") && goggles.contains("Moderator temperature") && goggles.contains("Tritium"));
+    }
+
+    private static void moderatorLater(ServerLevel level, BiConsumer<String, Boolean> check) {
+        Params p = CnaConfig.params();
+        CalandriaBlockEntity w = tank(level, mixWest), e = tank(level, mixEast);
+        check.accept(String.format("tanks side by side share heat (%.1f / %.1f C) and tritium (%.3f / %.3f Ci/kg, east was %.3f)",
+                w.temperature(), e.temperature(), w.tritiumConcentration(), e.tritiumConcentration(), hotBefore),
+                Math.abs(w.temperature() - e.temperature()) < 6 && e.temperature() > p.moderatorColdTemp + 10 && e.tritiumConcentration() > hotBefore
+                        && Math.abs(w.tritiumConcentration() - e.tritiumConcentration()) < 0.2 * w.tritiumConcentration());
+
+        com.cnaadditions.tritium.TritiumRemovalUnitBlockEntity unit = (com.cnaadditions.tritium.TritiumRemovalUnitBlockEntity) level.getBlockEntity(tru);
+        double left = tank(level, truTank).tritium();
+        IFluidHandler pipe = level.getCapability(Capabilities.FluidHandler.BLOCK, tru, Direction.NORTH);
+        FluidStack gas = pipe == null ? FluidStack.EMPTY : pipe.drain(1000, FluidAction.EXECUTE);
+        check.accept(String.format("a Tritium Removal Unit at %.0f RPM (%s) strips tritium (%.4f -> %.4f Ci) into gas a pipe draws: %d mB %s",
+                unit.getSpeed(), unit.status(), truBefore, left, gas.getAmount(), BuiltInRegistries.FLUID.getKey(gas.getFluid())),
+                unit.status() == com.cnaadditions.tritium.TritiumRemovalUnitBlockEntity.Status.RUNNING && left < truBefore
+                        && gas.getAmount() > 0 && gas.getFluid().isSame(com.cnaadditions.fuel.ProcessFluids.TRITIUM.get()));
+        check.accept("... and refuses anything piped in", pipe != null
+                && pipe.fill(new FluidStack(CoolantFluids.HEAVY_WATER.get(), 10), FluidAction.SIMULATE) == 0);
+        p.tritiumCiPerMb = savedCiPerMb;
+
+        com.cnaadditions.radiation.Fallout f = com.cnaadditions.radiation.Fallout.get(level);
+        double before = f.level(level, hotTank);
+        level.setBlock(hotTank, Blocks.AIR.defaultBlockState(), 3);
+        double after = f.level(level, hotTank);
+        check.accept(String.format("breaking a Calandria Tank lets its tritium out: fallout %.2e -> %.2e mSv/s", before, after), after > before);
+        f.clear(); // the radiation tests nearby must not see it
+
+        // The controller's tanks cooled by draining and refilling: the setback lifts by itself.
+        for (BlockPos pos : candu.tanks) {
+            CalandriaBlockEntity t = tank(level, pos);
+            t.fluidHandler().drain(1000, FluidAction.EXECUTE);
+            t.fluidHandler().fill(new FluidStack(CoolantFluids.HEAVY_WATER.get(), 1000), FluidAction.EXECUTE);
         }
     }
 

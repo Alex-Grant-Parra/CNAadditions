@@ -173,6 +173,42 @@ public final class Params {
     public double canduCirculation = 4;
     /** Heat carried by one mB of hot heavy water: one channel at 100% heats {@link #canduCirculation} mB/t. */
     public double heavyWaterHeatPerMb = 7.5;
+    // --- CANDU moderator: heating, setback and tritium.
+    /** Share of a channel's heat that ends up in the moderator around it (neutrons slowing down, gamma rays). */
+    public double moderatorHeatShare = 0.05;
+    /**
+     * Moderator temperatures, degrees C: cold heavy water piped in; from {@code moderatorHotTemp} the tanks give hot
+     * heavy water to pipes; setback starts at {@code setbackStart} and holds the target at zero from {@code setbackFull};
+     * heavy water boils at {@code moderatorBoil} (the calandria is near atmospheric pressure).
+     */
+    public double moderatorColdTemp = 35, moderatorHotTemp = 60, setbackStart = 75, setbackFull = 90, moderatorBoil = 101.4;
+    /** Heat to warm 1 mB of moderator by 1 degree. With the defaults, 1 mB cooled from 60 to 35 C carries the heat of 1 mB of hot heavy water. */
+    public double moderatorHeatCapacity = 0.3;
+    /** Heat a Calandria Tank loses by itself, per tick per degree above the cold temperature (the vault around the calandria). */
+    public double moderatorPassiveLoss = 0.005;
+    /** Heat to boil off 1 mB of moderator. */
+    public double moderatorLatent = 150;
+    /** Tritium made in the moderator, curies per unit of heat it takes in (neutron capture in deuterium follows the flux). */
+    public double tritiumPerHeat = 3.7e-5;
+    /** Game hours for tritium to halve (60 times faster than its real 12.3 years would be far too slow; this is a game scale). */
+    public double tritiumHalfLifeHours = 20;
+    /** Heavy water a Tritium Removal Unit processes at full speed, mB/t, taking out {@link #tritiumRemovalEfficiency} of its tritium. */
+    public double tritiumRemovalThroughput = 0.25, tritiumRemovalEfficiency = 0.9;
+    /** Speed at which a Tritium Removal Unit works at its full throughput (slower is proportionally less), RPM. */
+    public double tritiumRemovalFullRpm = 128;
+    /** Stress impact of a Tritium Removal Unit, per RPM. */
+    public double tritiumRemovalStress = 4;
+    /** Curies of tritium in 1 mB of tritium gas. */
+    public double tritiumCiPerMb = 10;
+    /** Fallout from tritium escaping (a broken Calandria Tank, boiling moderator): peak mSv/s per curie, over 1 chunk around. */
+    public double tritiumFalloutPerCi = 1e-3;
+
+    /** Target power multiplier for a moderator at this temperature: 1 below setback, falling to 0 at full setback. */
+    public double setback(double moderatorTemp) {
+        if (moderatorTemp <= setbackStart) return 1;
+        if (moderatorTemp >= setbackFull) return 0;
+        return (setbackFull - moderatorTemp) / (setbackFull - setbackStart);
+    }
     /** High outlet trip for CANDU-style cores: steam quality at the channel exit (any real boiling). */
     public double tripCanduQuality = 0.1;
     /** Heavy water an Electrolysis Cell gets from each mB of water it splits (natural water holds about 1 in 6,400). */

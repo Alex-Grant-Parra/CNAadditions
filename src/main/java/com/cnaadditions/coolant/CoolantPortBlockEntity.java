@@ -151,7 +151,7 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
         return true;
     }
 
-    static Component tankLine(String key, FluidTank tank) {
+    public static Component tankLine(String key, FluidTank tank) {
         Component fluid = tank.isEmpty() ? Component.translatable("cnaadditions.goggles.tank_empty") : tank.getFluid().getHoverName();
         return Component.literal("    ").append(Component.translatable(key, fluid, tank.getFluidAmount(), tank.getCapacity()))
                 .withStyle(ChatFormatting.GRAY);
