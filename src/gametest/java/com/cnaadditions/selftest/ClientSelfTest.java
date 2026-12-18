@@ -38,7 +38,7 @@ public final class ClientSelfTest {
     private static final List<String> IDS = List.of("heat_pipe", "heat_pump", "reactor_casing", "reactor_rod", "reactor_fuel_acceptor", "reactor_heat_vent",
             "create:display_link", "cnaadditions:reactor_controller", "cnaadditions:graphite_tipped_control_rod",
             "cnaadditions:boron_carbide_control_rod", "cnaadditions:neutron_detector", "cnaadditions:graphite_block",
-            "cnaadditions:coolant_port", "cnaadditions:heat_exchanger");
+            "cnaadditions:coolant_port", "cnaadditions:heat_exchanger", "cnaadditions:emergency_radiator");
     private static boolean done;
 
     private static boolean hasMissingTexture(BakedModel model, BlockState state) {

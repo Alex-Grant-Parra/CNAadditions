@@ -3,6 +3,8 @@ package com.cnaadditions;
 import com.cnaadditions.coolant.CoolantFluids;
 import com.cnaadditions.coolant.CoolantPortBlock;
 import com.cnaadditions.coolant.CoolantPortBlockEntity;
+import com.cnaadditions.coolant.EmergencyRadiatorBlock;
+import com.cnaadditions.coolant.EmergencyRadiatorBlockEntity;
 import com.cnaadditions.coolant.HeatExchangerBlock;
 import com.cnaadditions.coolant.HeatExchangerBlockEntity;
 import com.cnaadditions.enrichment.ElectrolysisCellBlock;
@@ -93,6 +95,7 @@ public final class Registration {
             BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(3f, 6f).requiresCorrectToolForDrops().sound(SoundType.STONE));
     public static final DeferredBlock<CoolantPortBlock> COOLANT_PORT = block("coolant_port", CoolantPortBlock::new);
     public static final DeferredBlock<HeatExchangerBlock> HEAT_EXCHANGER = block("heat_exchanger", HeatExchangerBlock::new);
+    public static final DeferredBlock<EmergencyRadiatorBlock> EMERGENCY_RADIATOR = block("emergency_radiator", EmergencyRadiatorBlock::new);
 
     public static final DeferredBlock<ElectrolysisCellBlock> ELECTROLYSIS_CELL = block("electrolysis_cell", ElectrolysisCellBlock::new);
     public static final DeferredBlock<GasCentrifugeBlock> GAS_CENTRIFUGE = block("gas_centrifuge", GasCentrifugeBlock::new,
@@ -189,6 +192,9 @@ public final class Registration {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<HeatExchangerBlockEntity>> HEAT_EXCHANGER_BE =
             BLOCK_ENTITIES.register("heat_exchanger", () -> BlockEntityType.Builder
                     .of((pos, state) -> new HeatExchangerBlockEntity(Registration.HEAT_EXCHANGER_BE.get(), pos, state), HEAT_EXCHANGER.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<EmergencyRadiatorBlockEntity>> EMERGENCY_RADIATOR_BE =
+            BLOCK_ENTITIES.register("emergency_radiator", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new EmergencyRadiatorBlockEntity(Registration.EMERGENCY_RADIATOR_BE.get(), pos, state), EMERGENCY_RADIATOR.get()).build(null));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ElectrolysisCellBlockEntity>> ELECTROLYSIS_CELL_BE =
             BLOCK_ENTITIES.register("electrolysis_cell", () -> BlockEntityType.Builder
@@ -210,6 +216,7 @@ public final class Registration {
                 output.accept(GRAPHITE_BLOCK.get());
                 output.accept(COOLANT_PORT.get());
                 output.accept(HEAT_EXCHANGER.get());
+                output.accept(EMERGENCY_RADIATOR.get());
                 output.accept(GRAPHITE.get());
                 output.accept(LEGACY_FUEL_ASSEMBLY.get());
                 output.accept(LEACHED_THORIUM.get());
@@ -300,6 +307,7 @@ public final class Registration {
     private static void registerCapabilities(RegisterCapabilitiesEvent event) {
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, COOLANT_PORT_BE.get(), (be, side) -> be.fluidHandler(side));
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, HEAT_EXCHANGER_BE.get(), (be, side) -> be.fluidHandler());
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, EMERGENCY_RADIATOR_BE.get(), (be, side) -> be.fluidHandler());
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, ELECTROLYSIS_CELL_BE.get(), (be, side) -> be.fluidHandler(side));
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, ELECTROLYSIS_CELL_BE.get(), (be, side) -> be.energy());
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, SPENT_FUEL_RACK_BE.get(), (be, side) -> be.itemHandler());

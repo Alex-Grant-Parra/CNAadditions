@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "cnaadditions:block/emergency_radiator_top",
+    "side": "cnaadditions:block/emergency_radiator_side"
+  }
+}

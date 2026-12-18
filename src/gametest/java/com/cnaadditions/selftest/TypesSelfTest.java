@@ -4,6 +4,7 @@ import com.cnaadditions.CnaConfig;
 import com.cnaadditions.Registration;
 import com.cnaadditions.coolant.CoolantFluids;
 import com.cnaadditions.coolant.CoolantPortBlockEntity;
+import com.cnaadditions.coolant.EmergencyRadiatorBlockEntity;
 import com.cnaadditions.coolant.HeatExchangerBlockEntity;
 import com.cnaadditions.fuel.FuelChannel;
 import net.minecraft.world.item.ItemStack;
@@ -39,13 +40,13 @@ import org.antarcticgardens.cna.content.nuclear.reactor.vent.ReactorHeatVentBloc
  *   z1  P  F  C  F  C  F  K     C = boron carbide control rod, K = controller
  *   z2     G  F  G  F  G        P = coolant port (y 0), V = CNA heat vent (y 1, above P)
  * </pre>
- * Every channel touches graphite on two faces. A lone Heat Exchanger stands beside them.
+ * Every channel touches graphite on two faces. A lone Heat Exchanger and a lone Emergency Radiator stand beside them.
  */
 final class TypesSelfTest {
     private static final int FUEL = 200_000;
     private static final Core rbmk = new Core(), magnox = new Core();
     private static int coldBefore, hotBefore;
-    private static BlockPos exchanger;
+    private static BlockPos exchanger, radiator;
     private static Fluid co2 = Fluids.EMPTY;
 
     private static final class Core {
@@ -78,8 +79,11 @@ final class TypesSelfTest {
                 exchanger = origin.offset(10, 0, 4);
                 level.setBlock(exchanger, Blocks.AIR.defaultBlockState(), 3); // the test world is kept between runs
                 level.setBlock(exchanger, Registration.HEAT_EXCHANGER.get().defaultBlockState(), 3);
+                radiator = origin.offset(12, 0, 4);
+                level.setBlock(radiator, Blocks.AIR.defaultBlockState(), 3);
+                level.setBlock(radiator, Registration.EMERGENCY_RADIATOR.get().defaultBlockState(), 3);
                 fluidRules(level, check);
-                for (String id : List.of("graphite", "graphite_block", "graphite_from_block", "coolant_port", "heat_exchanger"))
+                for (String id : List.of("graphite", "graphite_block", "graphite_from_block", "coolant_port", "heat_exchanger", "emergency_radiator"))
                     check.accept("recipe cnaadditions:" + id + " is loaded", level.getRecipeManager()
                             .byKey(ResourceLocation.fromNamespaceAndPath("cnaadditions", id)).isPresent());
             }
@@ -131,6 +135,7 @@ final class TypesSelfTest {
             }
             case 165 -> exchangerRun(level);
             case 220 -> {
+                radiatorDone(level, check);
                 ReactorControllerBlockEntity c = controller(level, rbmk);
                 // The core sits near zero power here, below where the low-flow trip acts (the physics tests cover the trip).
                 // Its flow reading is averaged over 2 s, so 3 s after the port ran dry it has fallen to about a fifth.
@@ -228,11 +233,16 @@ final class TypesSelfTest {
         check.accept("pipes cannot pull cold water back out of a port", port.drain(100, FluidAction.SIMULATE).isEmpty());
         var ex = ((HeatExchangerBlockEntity) level.getBlockEntity(exchanger)).fluidHandler();
         check.accept("a heat exchanger refuses cold water", ex.fill(new FluidStack(Fluids.WATER, 100), FluidAction.SIMULATE) == 0);
+        var rad = ((EmergencyRadiatorBlockEntity) level.getBlockEntity(radiator)).fluidHandler();
+        check.accept("an emergency radiator refuses cold water", rad.fill(new FluidStack(Fluids.WATER, 100), FluidAction.SIMULATE) == 0);
+        check.accept("an emergency radiator refuses lava", rad.fill(new FluidStack(Fluids.LAVA, 100), FluidAction.SIMULATE) == 0);
     }
 
     private static void exchangerRun(ServerLevel level) {
         HeatExchangerBlockEntity ex = (HeatExchangerBlockEntity) level.getBlockEntity(exchanger);
         ex.fluidHandler().fill(new FluidStack(CoolantFluids.STEAM.get(), 1000), FluidAction.EXECUTE);
+        EmergencyRadiatorBlockEntity rad = (EmergencyRadiatorBlockEntity) level.getBlockEntity(radiator);
+        rad.fluidHandler().fill(new FluidStack(CoolantFluids.STEAM.get(), EmergencyRadiatorBlockEntity.CAPACITY), FluidAction.EXECUTE);
     }
 
     private static void exchangerChecks(ServerLevel level, BiConsumer<String, Boolean> check) {
@@ -247,6 +257,23 @@ final class TypesSelfTest {
                         && ex.getHeat() > HeatExchangerBlockEntity.HEAT_LIMIT - perMb);
         FluidStack out = ex.fluidHandler().drain(50, FluidAction.EXECUTE);
         check.accept("pipes drain the cold water from the exchanger: " + out.getAmount() + " mB", out.getAmount() == 50 && out.getFluid() == Fluids.WATER);
+        // 10 ticks in, the radiator has cooled far more than the exchanger could hold the heat of, with nothing taking heat from it.
+        EmergencyRadiatorBlockEntity rad = (EmergencyRadiatorBlockEntity) level.getBlockEntity(radiator);
+        FluidStack rWater = rad.fluidHandler().getFluidInTank(1), rSteam = rad.fluidHandler().getFluidInTank(0);
+        check.accept(String.format("emergency radiator cools steam past the exchanger's heat limit (%d mB): %d mB water, %d mB steam left",
+                        expected, rWater.getAmount(), rSteam.getAmount()),
+                rWater.getFluid() == Fluids.WATER && rWater.getAmount() > 4 * expected
+                        && rWater.getAmount() + rSteam.getAmount() == EmergencyRadiatorBlockEntity.CAPACITY);
+    }
+
+    private static void radiatorDone(ServerLevel level, BiConsumer<String, Boolean> check) {
+        EmergencyRadiatorBlockEntity rad = (EmergencyRadiatorBlockEntity) level.getBlockEntity(radiator);
+        FluidStack water = rad.fluidHandler().getFluidInTank(1), steam = rad.fluidHandler().getFluidInTank(0);
+        check.accept(String.format("emergency radiator cools a full tank of steam: %d mB water, %d mB steam left", water.getAmount(), steam.getAmount()),
+                steam.isEmpty() && water.getAmount() == EmergencyRadiatorBlockEntity.CAPACITY);
+        FluidStack out = rad.fluidHandler().drain(EmergencyRadiatorBlockEntity.CAPACITY, FluidAction.EXECUTE);
+        check.accept("pipes drain the cold water from the radiator: " + out.getAmount() + " mB",
+                out.getAmount() == EmergencyRadiatorBlockEntity.CAPACITY && out.getFluid() == Fluids.WATER);
     }
 
     private static void sumPower(ServerLevel level, Core c) {

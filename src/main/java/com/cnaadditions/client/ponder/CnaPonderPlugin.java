@@ -104,6 +104,7 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .add(Registration.GRAPHITE_BLOCK.get())
                 .add(Registration.COOLANT_PORT.get())
                 .add(Registration.HEAT_EXCHANGER.get())
+                .add(Registration.EMERGENCY_RADIATOR.get())
                 .add(Registration.ELECTROLYSIS_CELL.get())
                 .add(Registration.GAS_CENTRIFUGE.get())
                 .add(Registration.SPENT_FUEL_RACK.get());

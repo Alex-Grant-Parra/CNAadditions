@@ -25,6 +25,7 @@
     "cnaadditions:neutron_detector": 8,
     "cnaadditions:coolant_port": 8,
     "cnaadditions:heat_exchanger": 6,
+    "cnaadditions:emergency_radiator": 6,
     "cnaadditions:spent_fuel_rack": 2,
     "cnaadditions:gas_centrifuge": 4,
     "cnaadditions:electrolysis_cell": 4,
