@@ -633,6 +633,171 @@ final class ReactorScenes {
         scene.markAsFinished();
     }
 
+    // ------------------------------------------------------------------ Heavy water
+
+    /** The Electrolysis Cell's other job, on the same layout as {@link #electrolysisCell}. */
+    static void heavyWater(SceneBuilder scene, SceneBuildingUtil util) {
+        scene.title("heavy_water", "Making heavy water");
+        scene.configureBasePlate(0, 0, PLATES.get("electrolysis_cell"));
+        scene.showBasePlate();
+        scene.idle(10);
+        scene.world().showSection(util.select().position(CELL).add(util.select().position(F2_LINE[0])), Direction.DOWN);
+        scene.world().showSection(util.select().position(CELL_CONNECTOR), Direction.EAST);
+        scene.idle(15);
+        scene.overlay().showText(90)
+                .text("One water molecule in a few thousand holds deuterium. Heavy water made of it is the moderator of heavy-water cores")
+                .pointAt(util.vector().topOf(CELL))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(100);
+
+        scene.world().showSection(line(util, HF_LINE), Direction.SOUTH);
+        scene.idle(15);
+        scene.overlay().showControls(util.vector().topOf(HF_LINE[0]), Pointing.DOWN, 60).withItem(new ItemStack(Items.WATER_BUCKET));
+        scene.overlay().showText(90)
+                .text("Pipe in plain water instead of hydrogen fluoride. Light water splits more easily, so the heavy water is left behind")
+                .pointAt(util.vector().topOf(HF_LINE[0]))
+                .placeNearTarget();
+        scene.idle(100);
+
+        scene.world().showSection(line(util, H2_LINE), Direction.DOWN);
+        scene.idle(15);
+        scene.overlay().showText(80)
+                .text("Hydrogen leaves through the top, as with hydrogen fluoride")
+                .pointAt(util.vector().topOf(H2_LINE[1]))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.world().showSection(util.select().fromTo(0, 1, 2, 1, 1, 2), Direction.EAST);
+        scene.idle(15);
+        scene.overlay().showText(90)
+                .text("Heavy water collects in the bottom tank: 1 mB for every 100 mB of water split. Pipe it out of the bottom")
+                .pointAt(util.vector().topOf(F2_LINE[2]))
+                .placeNearTarget();
+        scene.idle(100);
+        scene.overlay().showText(90)
+                .colored(PonderPalette.RED)
+                .text("A cell makes one product at a time: it will not split hydrogen fluoride while heavy water waits in the bottom tank")
+                .pointAt(util.vector().topOf(CELL))
+                .placeNearTarget();
+        scene.idle(100);
+        scene.overlay().showText(90)
+                .colored(PonderPalette.GREEN)
+                .text("At full speed a cell makes 0.5 mB of heavy water a tick, so filling a calandria takes several cells or some patience")
+                .pointAt(util.vector().topOf(CELL))
+                .placeNearTarget();
+        scene.idle(100);
+        scene.markAsFinished();
+    }
+
+    // ------------------------------------------------------------------ Heavy-water (CANDU-style) cores
+
+    static void calandria(SceneBuilder scene, SceneBuildingUtil util) {
+        scene.title("calandria", "Heavy-water cores");
+        scene.configureBasePlate(0, 0, PLATES.get("calandria"));
+        scene.scaleSceneView(0.8f);
+        scene.showBasePlate();
+        scene.idle(10);
+        Selection bottom = util.select().fromTo(CANDU_X0, 1, 3, CANDU_X1, 1, 5);
+        Selection channels = util.select().fromTo(CANDU_X0, 2, 3, CANDU_X1, 2, 3).add(util.select().fromTo(CANDU_X0, 2, 5, CANDU_X1, 2, 5));
+        Selection rods = util.select().fromTo(CANDU_X0, 2, 4, CANDU_X1, 2, 4);
+        Selection top = util.select().fromTo(CANDU_X0, 3, 3, CANDU_X1, 3, 5);
+
+        scene.world().showSection(bottom, Direction.DOWN);
+        scene.idle(15);
+        scene.overlay().showText(90)
+                .text("Calandria Tanks hold heavy water, a far better moderator than graphite. Each holds 1000 mB")
+                .pointAt(util.vector().topOf(3, 1, 4))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(100);
+
+        scene.world().showSection(channels, Direction.DOWN);
+        scene.world().showSection(rods, Direction.DOWN);
+        scene.idle(10);
+        scene.world().showSection(top, Direction.DOWN);
+        scene.idle(15);
+        BlockPos channel = new BlockPos(3, 2, 3);
+        scene.overlay().showOutline(PonderPalette.GREEN, "tubes", channels, 90);
+        scene.overlay().showText(90)
+                .text("Fuel channels lie flat, as pressure tubes, with a tank above and below each one")
+                .pointAt(util.vector().blockSurface(channel, Direction.NORTH))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(100);
+        scene.overlay().showText(90)
+                .colored(PonderPalette.RED)
+                .text("Channels standing upright in the tanks do not count: the controller names them in its goggle readout")
+                .pointAt(util.vector().blockSurface(channel, Direction.NORTH))
+                .placeNearTarget();
+        scene.idle(100);
+
+        scene.overlay().showControls(util.vector().topOf(3, 3, 4), Pointing.DOWN, 60)
+                .withItem(new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("create", "fluid_pipe"))));
+        scene.overlay().showText(90)
+                .text("Pipe heavy water into any tank. It settles into the tanks below and spreads out between neighbours")
+                .pointAt(util.vector().topOf(3, 3, 4))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(100);
+        scene.overlay().showText(100)
+                .colored(PonderPalette.RED)
+                .text("Without heavy water the chain reaction stops. The controller trips on low moderator level and cannot be reset until the tanks are full again")
+                .pointAt(util.vector().topOf(4, 3, 4))
+                .placeNearTarget();
+        scene.idle(110);
+
+        scene.world().showSection(util.select().fromTo(1, 1, 3, 1, 1, 5).add(util.select().position(CANDU_CONTROLLER)), Direction.EAST);
+        scene.idle(10);
+        scene.world().showSection(util.select().fromTo(6, 1, 3, 6, 1, 5).add(util.select().position(CANDU_COOLANT)), Direction.WEST);
+        scene.idle(10);
+        scene.world().showSection(util.select().fromTo(CANDU_COOLANT.above(), CANDU_COOLANT.above(2))
+                .add(util.select().fromTo(CANDU_COOLANT.east(), CANDU_COOLANT.east(2))), Direction.DOWN);
+        scene.idle(15);
+        scene.overlay().showText(100)
+                .text("Cool it with heavy water through Coolant Ports. Light water or carbon dioxide would waste neutrons: the controller reports the wrong coolant")
+                .pointAt(util.vector().topOf(CANDU_COOLANT))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(110);
+        scene.overlay().showText(100)
+                .text("Kept under pressure, it does not boil at full flow. Hot heavy water leaves the port; a Heat Exchanger turns it back")
+                .pointAt(util.vector().centerOf(CANDU_COOLANT.above(2)))
+                .placeNearTarget();
+        scene.idle(110);
+        scene.overlay().showText(100)
+                .colored(PonderPalette.RED)
+                .text("If the coolant boils away, power rises: far more gently than in an RBMK, but it still needs the low-flow trip")
+                .pointAt(util.vector().topOf(CANDU_CONTROLLER))
+                .placeNearTarget();
+        scene.idle(110);
+
+        ItemStack bundle = new ItemStack(Registration.NATURAL_URANIUM_FUEL_BUNDLE.get());
+        scene.world().showSection(util.select().position(CANDU_PUSH[0]).add(util.select().position(CANDU_PUSH[1])), Direction.EAST);
+        scene.world().showSection(util.select().position(CANDU_CATCH[0]).add(util.select().position(CANDU_CATCH[1])), Direction.WEST);
+        scene.idle(15);
+        scene.overlay().showControls(util.vector().topOf(CANDU_PUSH[0]), Pointing.DOWN, 60).withItem(bundle);
+        scene.overlay().showText(100)
+                .text("Pressure tubes take short fuel bundles, never full-length assemblies. Ports beside Calandria Tanks accept only bundles")
+                .pointAt(util.vector().topOf(CANDU_PUSH[0]))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(110);
+        scene.overlay().showText(100)
+                .text("Set the ports to push-through: each pulse pushes a fresh bundle in at one end and a burnt one out at the other, while the reactor runs")
+                .pointAt(util.vector().topOf(CANDU_CATCH[0]))
+                .placeNearTarget();
+        scene.idle(110);
+        scene.overlay().showText(90)
+                .colored(PonderPalette.GREEN)
+                .text("Natural uranium works with no enriching at all, and thorium + U-233 bundles last half as long again")
+                .pointAt(util.vector().topOf(3, 3, 4))
+                .placeNearTarget();
+        scene.idle(100);
+        scene.markAsFinished();
+    }
+
     // ------------------------------------------------------------------ Gas centrifuge column
 
     static void gasCentrifuge(SceneBuilder scene, SceneBuildingUtil util) {

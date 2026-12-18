@@ -45,6 +45,7 @@ public final class PonderLayouts {
         PLATES.put("thorium_blanket", 9);
         PLATES.put("reprocessing", 9);
         PLATES.put("waste", 7);
+        PLATES.put("calandria", 9);
     }
 
     /** Height of a scene's schematic (plate plus room above it): 4 unless a scene needs more. */
@@ -53,6 +54,7 @@ public final class PonderLayouts {
             case "electrolysis_cell" -> 5;
             case "gas_centrifuge" -> 11;
             case "uranium_ore", "fuel_making", "reprocessing", "waste" -> 6;
+            case "calandria" -> 5;
             default -> 4;
         };
     }
@@ -121,6 +123,16 @@ public final class PonderLayouts {
     // waste: the glass mixer (x 4) pours into the basin of a press (x 3); the three storage blocks (x 0).
     public static final BlockPos GLASS = new BlockPos(4, 2, 3), COMPACTOR = new BlockPos(3, 1, 3);
     public static final BlockPos VITRIFIED = new BlockPos(0, 1, 1), SCRAP = new BlockPos(0, 1, 3), DEPLETED = new BlockPos(0, 1, 5);
+
+    /*
+     * calandria: a CANDU-style core. Calandria Tanks at y 1 and y 3 over x 2..5, z 3..5; between them at y 2, horizontal
+     * fuel channels along x at z 3 and z 5 with control rods at z 4. Push-through ports west (x 1) and catching ports
+     * east (x 6) of each channel line, the controller west of the control rods, a coolant port east of them with pipes
+     * up and east. Casings hold up the blocks at the ends.
+     */
+    public static final int CANDU_X0 = 2, CANDU_X1 = 5;
+    public static final BlockPos CANDU_CONTROLLER = new BlockPos(1, 2, 4), CANDU_COOLANT = new BlockPos(6, 2, 4);
+    public static final BlockPos[] CANDU_PUSH = {new BlockPos(1, 2, 3), new BlockPos(1, 2, 5)}, CANDU_CATCH = {new BlockPos(6, 2, 3), new BlockPos(6, 2, 5)};
 
     private PonderLayouts() {}
 
@@ -285,6 +297,23 @@ public final class PonderLayouts {
                 set.accept(VITRIFIED, Registration.VITRIFIED_WASTE_BLOCK.get().defaultBlockState());
                 set.accept(SCRAP, Registration.CLADDING_SCRAP_BLOCK.get().defaultBlockState());
                 set.accept(DEPLETED, Registration.DEPLETED_URANIUM_BLOCK.get().defaultBlockState());
+            }
+            case "calandria" -> {
+                for (int x = CANDU_X0; x <= CANDU_X1; x++)
+                    for (int z = 3; z <= 5; z++) {
+                        set.accept(new BlockPos(x, 1, z), Registration.CALANDRIA_TANK.get().defaultBlockState());
+                        set.accept(new BlockPos(x, 3, z), Registration.CALANDRIA_TANK.get().defaultBlockState());
+                        set.accept(new BlockPos(x, 2, z), z == 4 ? Registration.BORON_CARBIDE_CONTROL_ROD.get().defaultBlockState() : rod(Direction.Axis.X));
+                    }
+                for (int z = 3; z <= 5; z++) {
+                    set.accept(new BlockPos(1, 1, z), block("create", "andesite_casing"));
+                    set.accept(new BlockPos(6, 1, z), block("create", "andesite_casing"));
+                }
+                for (BlockPos p : CANDU_PUSH) set.accept(p, cna("reactor_fuel_acceptor").setValue(BlockStateProperties.FACING, Direction.WEST));
+                for (BlockPos p : CANDU_CATCH) set.accept(p, cna("reactor_fuel_acceptor").setValue(BlockStateProperties.FACING, Direction.EAST));
+                set.accept(CANDU_CONTROLLER, controller(Direction.WEST));
+                set.accept(CANDU_COOLANT, Registration.COOLANT_PORT.get().defaultBlockState());
+                pipes(set, CANDU_COOLANT.above(), CANDU_COOLANT.above(2), CANDU_COOLANT.east(), CANDU_COOLANT.east(2));
             }
             default -> throw new IllegalArgumentException(scene);
         }

@@ -26,6 +26,12 @@ public final class PonderShots {
     static final boolean ENABLED = Boolean.getBoolean("cnaadditions.pondershots");
     private static final int STEP = 100;
     private static final List<ItemLike> SUBJECTS = new ArrayList<>();
+    /**
+     * Scene ids from the environment variable CNA_PONDERSHOTS_ONLY (comma-separated): when set, only those scenes are
+     * screenshot, the JEI pages are skipped, and every scene of each subject is visited (Ponder's next-scene key).
+     */
+    private static final java.util.Set<String> ONLY = new java.util.HashSet<>();
+    private static String lastScene;
     private static boolean running, started;
     private static int inWorld;
     private static int subject, time, wait;
@@ -37,6 +43,15 @@ public final class PonderShots {
     private PonderShots() {}
 
     private static void start() {
+        String only = System.getenv("CNA_PONDERSHOTS_ONLY");
+        if (only != null && !only.isBlank()) {
+            for (String id : only.split(",")) ONLY.add(id.trim());
+            SUBJECTS.add(Registration.CALANDRIA_TANK.get());
+            running = true;
+            subject = -1;
+            next();
+            return;
+        }
         JeiSelfTest.run();
         JEI_PAGES.add(new Object[] {com.cnaadditions.fuel.ProcessFluids.FLUORINE.get(), "electrolysis"});
         JEI_PAGES.add(new Object[] {com.cnaadditions.fuel.ProcessFluids.LEU2_UF6.get(), "gas_centrifuge"});
@@ -100,13 +115,30 @@ public final class PonderShots {
         }
         if (!running) return;
         if (--wait > 0) return;
-        if (time > 0) {
+        if (time > 0 && (ONLY.isEmpty() || ONLY.contains(ui.getActiveScene().getId().getPath()))) {
             String name = "ponder/" + ui.getActiveScene().getId().getPath() + "_" + String.format("%04d", time) + ".png";
             new File(mc.gameDirectory, "screenshots/ponder").mkdirs();
             Screenshot.grab(mc.gameDirectory, name, mc.getMainRenderTarget(), msg -> {});
         }
         time += STEP;
-        if (time > ui.getActiveScene().getTotalTime() + STEP) {
+        if (time == 0 && lastScene != null) {
+            boolean moved = !ui.getActiveScene().getId().getPath().equals(lastScene);
+            lastScene = null;
+            if (!moved) {
+                next();
+                return;
+            }
+        }
+        if (time > ui.getActiveScene().getTotalTime() + STEP
+                || !ONLY.isEmpty() && !ONLY.contains(ui.getActiveScene().getId().getPath())) {
+            if (!ONLY.isEmpty()) {
+                // Try the subject's next scene; move on when there is none.
+                lastScene = ui.getActiveScene().getId().getPath();
+                ui.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_D, 0, 0);
+                time = -STEP;
+                wait = 30;
+                return;
+            }
             next();
             return;
         }

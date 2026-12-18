@@ -189,6 +189,16 @@ final class PonderSchematics {
             port.fluidHandler().fill(new FluidStack(Fluids.WATER, LOOP_WATER), FluidAction.EXECUTE);
         power(level, loop.offset(PonderLayouts.STEAM_PUMP), Direction.Axis.Z, Direction.SOUTH);
         power(level, loop.offset(PonderLayouts.WATER_PUMP), Direction.Axis.X, Direction.EAST);
+        // The heavy-water core: full tanks, natural uranium bundles, heavy water in the coolant port.
+        BlockPos candu = origins.get("calandria");
+        for (BlockPos p : BlockPos.betweenClosed(candu, candu.offset(9, 4, 9))) {
+            if (level.getBlockEntity(p) instanceof com.cnaadditions.coolant.CalandriaBlockEntity tank)
+                tank.fluidHandler().fill(new FluidStack(com.cnaadditions.coolant.CoolantFluids.HEAVY_WATER.get(), com.cnaadditions.coolant.CalandriaBlockEntity.CAPACITY), FluidAction.EXECUTE);
+            if (level.getBlockEntity(p) instanceof com.cnaadditions.fuel.FuelChannel rod)
+                rod.cnaadditions$load(new net.minecraft.world.item.ItemStack(com.cnaadditions.Registration.NATURAL_URANIUM_FUEL_BUNDLE.get()));
+        }
+        if (level.getBlockEntity(candu.offset(PonderLayouts.CANDU_COOLANT)) instanceof CoolantPortBlockEntity port)
+            port.fluidHandler().fill(new FluidStack(com.cnaadditions.coolant.CoolantFluids.HEAVY_WATER.get(), 8000), FluidAction.EXECUTE);
         // The centrifuge column: full speed, natural UF6 into the feed stage the scene points at.
         BlockPos col = origins.get("gas_centrifuge");
         if (level.getBlockEntity(col.offset(PonderLayouts.CENTRIFUGE_MOTOR)) instanceof com.simibubi.create.foundation.blockEntity.SmartBlockEntity motor) {
@@ -228,5 +238,10 @@ final class PonderSchematics {
             check.accept(String.format("ponder graphite layout is an RBMK-style core (%s, %.0f%% moderated, %s)",
                     c.reactorType(), c.moderation() * 100, c.status()), c.reactorType() == ReactorType.RBMK && c.status().operating);
         else check.accept("ponder graphite layout has its controller", false);
+        if (level.getBlockEntity(origins.get("calandria").offset(PonderLayouts.CANDU_CONTROLLER)) instanceof ReactorControllerBlockEntity c)
+            check.accept(String.format("ponder calandria layout is a CANDU-style core (%s, %.0f%% moderated, %s, moderator %.2f)",
+                    c.reactorType(), c.moderation() * 100, c.status(), c.readout().getDouble("Moderator")),
+                    c.reactorType() == ReactorType.CANDU && c.status().operating && c.readout().getDouble("Moderator") > 0.99);
+        else check.accept("ponder calandria layout has its controller", false);
     }
 }

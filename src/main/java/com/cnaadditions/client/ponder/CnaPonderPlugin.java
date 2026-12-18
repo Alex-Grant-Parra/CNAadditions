@@ -48,6 +48,11 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .addStoryBoard("gas_centrifuge", ReactorScenes::gasCentrifuge, TAG);
         h.forComponents(Registration.SPENT_FUEL_RACK.get())
                 .addStoryBoard("spent_fuel_rack", ReactorScenes::spentFuelRack, TAG);
+        h.forComponents(Registration.CALANDRIA_TANK.get(), Registration.NATURAL_URANIUM_FUEL_BUNDLE.get(), Registration.THORIUM_FUEL_BUNDLE.get(),
+                        Registration.THORIUM_BLANKET_BUNDLE.get())
+                .addStoryBoard("calandria", ReactorScenes::calandria, TAG);
+        h.forComponents(Registration.ELECTROLYSIS_CELL.get(), Registration.CALANDRIA_TANK.get())
+                .addStoryBoard("electrolysis_cell", ReactorScenes::heavyWater, TAG);
         fuelCycle(h);
         helper.forComponents(THORIUM).addStoryBoard("uranium_ore", FuelCycleScenes::uraniumOre, FUEL_CYCLE);
     }
@@ -107,7 +112,8 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .add(Registration.EMERGENCY_RADIATOR.get())
                 .add(Registration.ELECTROLYSIS_CELL.get())
                 .add(Registration.GAS_CENTRIFUGE.get())
-                .add(Registration.SPENT_FUEL_RACK.get());
+                .add(Registration.SPENT_FUEL_RACK.get())
+                .add(Registration.CALANDRIA_TANK.get());
         helper.addToTag(TAG).add(FUEL_ACCEPTOR);
         helper.registerTag(FUEL_CYCLE)
                 .addToIndex()
@@ -123,6 +129,7 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .add(Registration.LEU2_FUEL_ASSEMBLY.get())
                 .add(Registration.THORIUM_FUEL_ASSEMBLY.get())
                 .add(Registration.THORIUM_BLANKET_ASSEMBLY.get())
+                .add(Registration.NATURAL_URANIUM_FUEL_BUNDLE.get())
                 .add(Registration.SPENT_FUEL_RACK.get())
                 .add(Registration.COOLED_LEU2_FUEL_ASSEMBLY.get())
                 .add(Registration.URANIUM_233_OXIDE.get())
