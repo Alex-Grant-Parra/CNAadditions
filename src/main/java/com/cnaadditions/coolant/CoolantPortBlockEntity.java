@@ -19,11 +19,10 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 
 /**
- * A reactor's coolant connection. Pipes fill its cold tank with water or carbon dioxide; the Reactor Controller draws
- * the core's flow from it. Heat leaves as hot coolant (steam or hot CO2) in the hot tank, and the rest of the flow,
- * still cold, in the return tank, for a circulation pump to send back to the inlet. A pipe on the bottom face drains
- * return coolant, as from an RBMK's downcomers; pipes on every other face drain hot coolant. A port holds one coolant
- * at a time.
+ * A reactor's coolant connection. Pipes fill its cold tank with water or carbon dioxide; the coolant in it is the
+ * core's flow (the Reactor Controller measures it each tick). Only what the core heats leaves: it goes from the cold
+ * tank to the hot tank as steam or hot CO2, which pipes drain from any face; the rest stays in the cold tank and goes
+ * round again. A port holds one coolant at a time.
  */
 public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {
     public static final int CAPACITY = 8000;
@@ -40,13 +39,7 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
             changed();
         }
     };
-    private final FluidTank ret = new FluidTank(CAPACITY, s -> CoolantFluids.coldKind(s) != Coolant.NONE) {
-        @Override
-        protected void onContentsChanged() {
-            changed();
-        }
-    };
-    private final IFluidHandler hotHandler = new Handler(hot), returnHandler = new Handler(ret);
+    private final IFluidHandler handler = new Handler();
     private boolean dirty;
     private int syncIn;
 
@@ -57,14 +50,14 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
     @Override
     public void addBehaviours(List<BlockEntityBehaviour> behaviours) {}
 
-    /** The handler a pipe on a top or side face sees. */
+    /** The handler pipes see, on every face: fill goes to the cold tank, drain comes from the hot tank. */
     public IFluidHandler fluidHandler() {
-        return hotHandler;
+        return handler;
     }
 
-    /** The pipe-facing handler for a side: the bottom gives return coolant, every other face hot coolant. */
+    /** The same handler for every face. */
     public IFluidHandler fluidHandler(@Nullable Direction side) {
-        return side == Direction.DOWN ? returnHandler : hotHandler;
+        return handler;
     }
 
     private boolean acceptsCold(FluidStack stack) {
@@ -76,7 +69,6 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
     /** The coolant this port holds, in any tank; NONE when empty. */
     public Coolant coolant() {
         if (!cold.isEmpty()) return CoolantFluids.coldKind(cold.getFluid());
-        if (!ret.isEmpty()) return CoolantFluids.coldKind(ret.getFluid());
         if (!hot.isEmpty()) return CoolantFluids.hotKind(hot.getFluid());
         return Coolant.NONE;
     }
@@ -93,15 +85,7 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
         return hot.getFluidAmount();
     }
 
-    public int returnRoom() {
-        return ret.getSpace();
-    }
-
-    public int returnAmount() {
-        return ret.getFluidAmount();
-    }
-
-    /** Takes cold coolant for the core; returns what was taken (the exact fluid, to send back as return coolant). */
+    /** Takes cold coolant: the part the core heats, which leaves as hot coolant. Returns what was taken. */
     public FluidStack takeCold(int mb) {
         return cold.drain(mb, IFluidHandler.FluidAction.EXECUTE);
     }
@@ -122,12 +106,6 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
             hot.setFluid(new FluidStack(fluid, hot.getFluidAmount()));
         }
         return hot.fill(new FluidStack(fluid, mb), IFluidHandler.FluidAction.EXECUTE);
-    }
-
-    /** Puts coolant that went through the core without taking heat; returns the amount stored. */
-    public int putReturn(FluidStack stack) {
-        if (stack.isEmpty()) return 0;
-        return ret.fill(stack, IFluidHandler.FluidAction.EXECUTE);
     }
 
     private void changed() {
@@ -151,7 +129,6 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
         super.write(tag, registries, clientPacket);
         tag.put("Cold", cold.writeToNBT(registries, new CompoundTag()));
         tag.put("Hot", hot.writeToNBT(registries, new CompoundTag()));
-        tag.put("Return", ret.writeToNBT(registries, new CompoundTag()));
     }
 
     @Override
@@ -159,7 +136,11 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
         super.read(tag, registries, clientPacket);
         cold.readFromNBT(registries, tag.getCompound("Cold"));
         hot.readFromNBT(registries, tag.getCompound("Hot"));
-        ret.readFromNBT(registries, tag.getCompound("Return"));
+        if (tag.contains("Return")) {
+            // 2.9.0 kept unheated coolant in a return tank; it goes back into the cold tank.
+            FluidStack back = FluidStack.parseOptional(registries, tag.getCompound("Return").getCompound("Fluid"));
+            if (!back.isEmpty()) cold.fill(back, IFluidHandler.FluidAction.EXECUTE);
+        }
     }
 
     @Override
@@ -167,7 +148,6 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
         tooltip.add(Component.literal("    ").append(Component.translatable("block.cnaadditions.coolant_port")).withStyle(ChatFormatting.WHITE));
         tooltip.add(tankLine("cnaadditions.goggles.coolant_cold", cold));
         tooltip.add(tankLine("cnaadditions.goggles.coolant_hot", hot));
-        tooltip.add(tankLine("cnaadditions.goggles.coolant_return", ret));
         return true;
     }
 
@@ -177,13 +157,9 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
                 .withStyle(ChatFormatting.GRAY);
     }
 
-    /** Pipes: fill goes to the cold tank; drain comes from the face's outlet tank. */
+    /** Pipes: fill goes to the cold tank; drain comes from the hot tank. */
     private final class Handler implements IFluidHandler {
-        private final FluidTank out;
-
-        Handler(FluidTank out) {
-            this.out = out;
-        }
+        private final FluidTank out = hot;
 
         @Override
         public int getTanks() {

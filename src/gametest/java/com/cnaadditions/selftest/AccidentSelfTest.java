@@ -61,6 +61,19 @@ final class AccidentSelfTest {
                         small, ReactorAccident.radius(small, p), big, ReactorAccident.radius(big, p)),
                         small == 20 && big == 80 && Math.abs(ReactorAccident.radius(big, p) - 2 * ReactorAccident.radius(small, p)) < 1e-9);
 
+                // A port saved by 2.9.0 with water in its return tank: the water goes back into the cold tank.
+                BlockPos portPos = origin.offset(0, 0, 4);
+                level.setBlock(portPos, Registration.COOLANT_PORT.get().defaultBlockState(), 3);
+                var port = (com.cnaadditions.coolant.CoolantPortBlockEntity) level.getBlockEntity(portPos);
+                port.fluidHandler().fill(new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER, 1000),
+                        net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE);
+                var saved = port.saveWithoutMetadata(level.registryAccess());
+                var oldReturn = new net.minecraft.nbt.CompoundTag();
+                oldReturn.put("Fluid", new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER, 500).save(level.registryAccess()));
+                saved.put("Return", oldReturn);
+                port.loadWithComponents(saved, level.registryAccess());
+                check.accept("a 2.9.0 port's return water moves into its cold tank on load: " + port.coldAmount() + " mB (1000 + 500)", port.coldAmount() == 1500);
+
                 Containment c = Containment.scan(level, box.offset(3, 2, 3), p);
                 check.accept(String.format("a closed Depleted Uranium shell is a containment: %s, %d blocks, rated %.0f, %d recombiner",
                         c.contained, c.volume(), c.rating, c.recombiners), c.contained && c.volume() == 125 && c.rating == p.ratingDepletedUranium && c.recombiners == 1);

@@ -44,6 +44,7 @@ import org.antarcticgardens.cna.content.nuclear.reactor.vent.ReactorHeatVentBloc
 final class TypesSelfTest {
     private static final int FUEL = 200_000;
     private static final Core rbmk = new Core(), magnox = new Core();
+    private static int coldBefore, hotBefore;
     private static BlockPos exchanger;
     private static Fluid co2 = Fluids.EMPTY;
 
@@ -57,9 +58,9 @@ final class TypesSelfTest {
     private TypesSelfTest() {}
 
     static void tick(ServerLevel level, int tick, BlockPos origin, BiConsumer<String, Boolean> check) {
-        // Circulation pumps: keep the inlets full and take the return coolant away (the RBMK's stop at tick 160).
+        // Feed pumps keep the inlets full (the RBMK's stop at tick 100: from then on its port only loses what boils).
         if (tick > 20 && rbmk.port != null) {
-            if (tick < 160) circulate(level, rbmk.port, Fluids.WATER, false);
+            if (tick < 100) circulate(level, rbmk.port, Fluids.WATER, false);
             if (co2 != Fluids.EMPTY) circulate(level, magnox.port, co2, true);
         }
         if (tick > 140 && tick <= 160) {
@@ -89,6 +90,8 @@ final class TypesSelfTest {
                 classified(level, check, magnox, ReactorType.MAGNOX);
                 // Heat the rods: only the coolant may take it away (the vent above the port must not).
                 for (BlockPos pos : rbmk.fuel) rod(level, pos).heat = 5000;
+                coldBefore = port(level, rbmk).coldAmount();
+                hotBefore = port(level, rbmk).hotAmount();
             }
             case 120 -> {
                 double mean = 0;
@@ -106,6 +109,11 @@ final class TypesSelfTest {
                         goggles.contains("RBMK") && goggles.contains("Coolant") && goggles.contains("void"));
             }
             case 140 -> {
+                // Unheated water stays in the port: it loses only what became steam, however much flows.
+                CoolantPortBlockEntity port = port(level, rbmk);
+                int lost = coldBefore - port.coldAmount(), steam = port.hotAmount() - hotBefore;
+                check.accept(String.format("RBMK port with no feed for 2 s: %d mB water used, %d mB steam made, %d mB still in the port",
+                        lost, steam, port.coldAmount()), lost == steam && port.coldAmount() > CoolantPortBlockEntity.CAPACITY / 2);
                 for (Core c : new Core[] {rbmk, magnox}) {
                     c.fuelBefore = totalFuel(level, c);
                     c.powerTicks = 0;
@@ -168,7 +176,6 @@ final class TypesSelfTest {
         if (!(level.getBlockEntity(pos) instanceof CoolantPortBlockEntity port)) return;
         int room = CoolantPortBlockEntity.CAPACITY - port.coldAmount();
         if (room > 0) port.fluidHandler().fill(new FluidStack(fluid, room), FluidAction.EXECUTE);
-        port.fluidHandler(Direction.DOWN).drain(new FluidStack(fluid, CoolantPortBlockEntity.CAPACITY), FluidAction.EXECUTE);
         if (drainHot) port.fluidHandler().drain(CoolantPortBlockEntity.CAPACITY, FluidAction.EXECUTE);
     }
 

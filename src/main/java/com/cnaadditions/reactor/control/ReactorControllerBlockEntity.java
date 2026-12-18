@@ -12,7 +12,6 @@ import com.cnaadditions.reactor.physics.OverrideMode;
 import java.util.EnumSet;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.fluids.FluidStack;
 import com.cnaadditions.reactor.physics.Params;
 import com.cnaadditions.reactor.physics.ReactorCore;
 import com.cnaadditions.reactor.physics.ReactorType;
@@ -89,9 +88,8 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
     private double moderation;
     private final List<CoolantPortBlockEntity> coolantPorts = new ArrayList<>();
     private double coolantCarry;
-    // Coolant drawn this tick, sent on as hot coolant and return coolant once the rods have given up their heat.
-    private FluidStack drawn = FluidStack.EMPTY;
-    private int portRoom;
+    // Coolant flow this tick, mB: what the cold tanks hold, up to the most the core takes.
+    private int flowMb;
     private Containment containment = Containment.NONE;
     private final List<BlockPos> panels = new ArrayList<>();
     private Set<OverrideMode> overrides = EnumSet.noneOf(OverrideMode.class);
@@ -491,45 +489,29 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
     }
 
     /**
-     * Draws this tick's coolant flow from the ports' cold tanks: all there is, up to the core's most flow and the room
-     * the ports have for what comes out. The amount drawn is the flow the core measures.
+     * This tick's coolant flow: the coolant in the ports' cold tanks, up to the core's most flow. It is not used up:
+     * only the part the core heats leaves (see coolWithCoolant), and the rest goes round again.
      */
     private double drawCoolant(Params p) {
-        drawn = FluidStack.EMPTY;
-        int room = 0;
-        for (CoolantPortBlockEntity port : coolantPorts) room += port.hotRoom() + port.returnRoom();
-        portRoom = room;
+        int cold = 0;
+        for (CoolantPortBlockEntity port : coolantPorts) cold += port.coldAmount();
         int max = (int) Math.floor(p.maxFlowMultiple * CoolantLoop.nominalFlow(type, p) * fuelRods.size());
-        int left = Math.min(max, room);
-        if (left <= 0) return 0;
-        List<CoolantPortBlockEntity> order = new ArrayList<>(coolantPorts);
-        order.sort(Comparator.comparingInt(CoolantPortBlockEntity::coldAmount).reversed());
-        for (CoolantPortBlockEntity port : order) {
-            if (left <= 0) break;
-            FluidStack got = port.takeCold(left);
-            if (got.isEmpty()) continue;
-            left -= got.getAmount();
-            if (drawn.isEmpty()) drawn = got.copy();
-            else drawn.grow(got.getAmount());
-        }
-        return drawn.getAmount();
+        flowMb = Math.max(0, Math.min(max, cold));
+        return flowMb;
     }
 
-    /** The ports' room for outgoing coolant, the fuller of hot and return tanks setting it: 1 empty, 0 full. */
+    /** The ports' room for hot coolant: 1 empty, 0 full. */
     private double outletRoom() {
         if (coolantPorts.isEmpty()) return 1;
-        int hot = 0, ret = 0;
-        for (CoolantPortBlockEntity port : coolantPorts) {
-            hot += port.hotRoom();
-            ret += port.returnRoom();
-        }
-        return Math.min(hot, ret) / (double) (coolantPorts.size() * CoolantPortBlockEntity.CAPACITY);
+        int hot = 0;
+        for (CoolantPortBlockEntity port : coolantPorts) hot += port.hotRoom();
+        return hot / (double) (coolantPorts.size() * CoolantPortBlockEntity.CAPACITY);
     }
 
     /**
      * The flow through the core takes each rod's heat down toward the coolant's temperature plus the film rise, as far
      * as the flow can carry it; a graphite stack also sheds a little heat by itself. The heat taken leaves as hot
-     * coolant (steam or hot CO2), the rest of the flow as return coolant. Failed fuel contaminates the steam.
+     * coolant (steam or hot CO2); the rest of the flow stays in the cold tanks. Failed fuel contaminates the steam.
      */
     private void coolWithCoolant(Params p) {
         double perRodFull = baseRodHeat() * type.heatMultiplier(p);
@@ -549,20 +531,22 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
             }
             if (removed > 0) taken += removed;
         }
-        int flow = drawn.getAmount();
+        int flow = flowMb;
         coolantCarry += CoolantLoop.hotOut(type, taken / perRodFull, flow, p);
         int hotMb = Math.min(flow, (int) Math.floor(coolantCarry));
         coolantCarry = Math.min(coolantCarry - hotMb, 1);
-        int retMb = flow - hotMb;
+        // The heated part leaves the cold tanks as hot coolant, as far as the hot tanks have room; the rest stays.
+        int room = 0;
+        for (CoolantPortBlockEntity port : coolantPorts) room += port.hotRoom();
+        int left = Math.min(hotMb, room);
         boolean contaminated = failedAssemblies > 0;
         List<CoolantPortBlockEntity> order = new ArrayList<>(coolantPorts);
+        order.sort(Comparator.comparingInt(CoolantPortBlockEntity::coldAmount).reversed());
+        int moved = 0;
+        for (CoolantPortBlockEntity port : order) if (left - moved > 0) moved += port.takeCold(left - moved).getAmount();
         order.sort(Comparator.comparingInt(CoolantPortBlockEntity::hotRoom).reversed());
-        for (CoolantPortBlockEntity port : order) if (hotMb > 0) hotMb -= port.putHot(type.coolant, hotMb, contaminated);
-        if (retMb > 0 && !drawn.isEmpty()) {
-            order.sort(Comparator.comparingInt(CoolantPortBlockEntity::returnRoom).reversed());
-            for (CoolantPortBlockEntity port : order) if (retMb > 0) retMb -= port.putReturn(drawn.copyWithAmount(retMb));
-        }
-        drawn = FluidStack.EMPTY;
+        for (CoolantPortBlockEntity port : order) if (moved > 0) moved -= port.putHot(type.coolant, moved, contaminated);
+        flowMb = 0;
     }
 
     /**

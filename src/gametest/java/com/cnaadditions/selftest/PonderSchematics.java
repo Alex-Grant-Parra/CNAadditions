@@ -82,10 +82,6 @@ final class PonderSchematics {
         if (level.getBlockEntity(origins.get("coolant_loop").offset(PonderLayouts.LOOP_PORT)) instanceof CoolantPortBlockEntity port) {
             int taken = port.takeCold(Math.min(20, port.hotRoom())).getAmount();
             port.putHot(ReactorType.Coolant.WATER, taken);
-            // The circulation pump on the bottom face: water the controller drew but did not boil goes back in.
-            int room = CoolantPortBlockEntity.CAPACITY - port.coldAmount();
-            FluidStack back = port.fluidHandler(Direction.DOWN).drain(Math.min(room, port.returnAmount()), FluidAction.EXECUTE);
-            if (!back.isEmpty()) port.fluidHandler().fill(back, FluidAction.EXECUTE);
         }
     }
 
