@@ -12,6 +12,10 @@
     "cnaadditions:depleted_uranium_block",
     "cnaadditions:spent_fuel_rack",
     "cnaadditions:vitrified_waste_block",
-    "cnaadditions:cladding_scrap_block"
+    "cnaadditions:cladding_scrap_block",
+    "cnaadditions:operator_override_panel",
+    "cnaadditions:hydrogen_recombiner",
+    "cnaadditions:radioactive_graphite_debris",
+    "cnaadditions:fuel_debris"
   ]
 }

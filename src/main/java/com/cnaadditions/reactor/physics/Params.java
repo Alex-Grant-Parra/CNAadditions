@@ -116,6 +116,28 @@ public final class Params {
     /** Time constant of the void fraction following power and coolant, s. */
     public double voidTau = 1.0;
 
+    // --- Coolant flow, measured as the mB per tick that actually reach the Coolant Ports.
+    /** Circulation one channel needs at 100% power, mB/t: RBMK water (1 boils, the rest returns), Magnox CO2. */
+    public double rbmkCirculation = 7, magnoxCirculation = 2;
+    /** Most flow the core takes, as a multiple of its nominal circulation; more backs up in the ports. */
+    public double maxFlowMultiple = 2;
+    /** RBMK inlet water is this share of the boiling heat below boiling point (fixed inlet subcooling). */
+    public double inletSubcooling = 0.05;
+    /** Steam to water density at RBMK pressure, for the void along a boiling channel. */
+    public double steamDensityRatio = 0.05;
+    /** Seconds over which the flow at the ports is averaged for the trip and readouts. */
+    public double flowAverageSeconds = 2;
+    /** Time constant of the flow through the core following the flow at the ports (pump coastdown and inertia), s. */
+    public double flowCoastdown = 8;
+    /** Temperatures in degrees C: RBMK boiling, Magnox gas in and out at full flow, and fuel melting (the meltdown heat). */
+    public double rbmkSaturation = 284, magnoxInlet = 250, magnoxOutlet = 400, meltingTemp = 3000;
+    /** Steam quality past which an RBMK channel's fuel starts to dry out, and how much worse its film then gets at quality 1. */
+    public double dryoutQuality = 0.4, dryoutFilmGain = 4;
+    /** Heat a shut-down graphite core loses by itself, share of a channel's rated heat (at rated fuel heat). */
+    public double passiveLoss = 0.01;
+    /** Fuel heat, share of the meltdown heat, above which zirconium cladding reacts with steam and makes hydrogen. */
+    public double claddingLimit = 0.4;
+
     // --- Control rods.
     public double graphiteWorth = 0.03;
     public double boronWorth = 0.045;
@@ -127,8 +149,20 @@ public final class Params {
     public double graphiteTipLength = 0.2;
     /** Full-stroke times in seconds. */
     public double graphiteStroke = 20, graphiteScramStroke = 15, boronStroke = 10, boronScramStroke = 3;
-    /** ORM warning when fewer than this share of graphite rods' worth is inserted (RBMK rule). */
-    public double ormMinFraction = 0.15;
+    /**
+     * ORM limit, as an insertion: graphite-tipped rods' inserted worth below what they would hold with every one at
+     * this insertion (each tip past its displacer bump, so a SCRAM bites at once) is the limit, below which the ORM warning comes on and the RBMK ORM
+     * interlock stops the regulator withdrawing them. A well-run core keeps more than this, since it refuels before its
+     * excess falls below {@link #refuelExcessDollars}.
+     */
+    public double ormMinInsertion = 0.2;
+    /**
+     * Xenon flux tilt (RBMK only): while xenon is above its steady level at low power, the flux moves to the bottom of
+     * the core, where the graphite tips enter, multiplying their positive scram by up to 1 + this.
+     */
+    public double fluxTiltGain = 3;
+    /** Xenon above its steady level, relative to steady 100%, that gives the full tilt. */
+    public double fluxTiltXenon = 0.3;
 
     // --- Regulator.
     /** Time constant of the power regulator, s. */
@@ -180,6 +214,52 @@ public final class Params {
     public double tripCoolantLevel = 0.25;
     /** Seconds all conditions must stay safe before an automatic restart. */
     public double restartDelay = 30;
+    /** Trip when the flow at the ports stays below this share of what the core's thermal power needs for {@link #tripLowFlowSeconds}. */
+    public double tripLowFlow = 0.6, tripLowFlowSeconds = 1;
+    /** High coolant outlet temperature trip: Magnox gas outlet in degrees C; RBMK steam quality leaving the core. */
+    public double tripMagnoxOutlet = 500, tripSteamQuality = 0.5;
+
+    // --- Operator overrides.
+    /** Whether Operator Override Panels work at all. */
+    public boolean overridesAllowed = true;
+    /** Highest target power with the Overpower override on. */
+    public double overpowerLimit = 1.5;
+    /** Shortest period the regulator raises power with under the Fast start override, s. */
+    public double fastStartPeriod = 5;
+    /** Seconds above 100% power, weighted by how far above (1 at 150%), an assembly takes before it fails. */
+    public double fuelDamageLimit = 1800;
+
+    // --- Steam explosion.
+    /** A water-cooled core explodes when power passes this multiple of nominal... */
+    public double explosionPower = 10;
+    /** ...with more than this many full-power seconds of energy within {@link #explosionWindow} seconds. */
+    public double explosionEnergy = 20, explosionWindow = 5;
+    /** Whether an explosion breaks blocks, leaves debris blocks, and spreads fallout. */
+    public boolean explosionDamage = true, explosionDebris = true, explosionFallout = true;
+    /** Blast strength (as a TNT-style radius) per square root of full-power seconds, and its cap. */
+    public double blastPerRootEnergy = 1.0, blastMax = 12;
+    /** Blocks an explosion removes per tick (see Blast). */
+    public int blastBlocksPerTick = 256;
+    /** Fuelled channels of the reference core whose full-power seconds measure explosion energy in the world. */
+    public int explosionReferenceChannels = 16;
+    /** Deepest a containment wall counts, blocks: its rating is each shell block's own, added up to this depth. */
+    public int containmentMaxThickness = 8;
+    /** Fallout at the centre chunk, mSv/s per square root of full-power seconds, and its cap. */
+    public double falloutPerRootEnergy = 0.05, falloutMax = 1.5;
+    /** Game days for fallout to halve. */
+    public double falloutHalfLifeDays = 5;
+
+    // --- Containment and hydrogen.
+    /** Largest interior a containment building may enclose, in blocks. */
+    public int containmentMaxVolume = 4096;
+    /** Pressure rating per block of shell thickness, in full-power seconds of explosion it holds: concrete, steel, DU. */
+    public double ratingConcrete = 15, ratingSteel = 25, ratingDepletedUranium = 40;
+    /** Hydrogen made per tick by a water-cooled channel whose fuel is past the cladding limit, in blocks of gas. */
+    public double hydrogenPerChannel = 0.02;
+    /** Hydrogen share of the interior at which it can ignite. */
+    public double hydrogenIgnition = 0.04;
+    /** Hydrogen one recombiner removes per tick, in blocks of gas. */
+    public double recombinerRate = 0.01;
 
     // --- Enrichment (Gas Centrifuge columns).
     /** Below this speed a centrifuge separates nothing; at {@link #centrifugeFullRpm} it reaches its full separation factor. */
@@ -244,15 +324,6 @@ public final class Params {
      */
     public double coolantRemovalRate(double heatPerRodAtFull, double meltdownHeat) {
         return heatPerRodAtFull / (coolantRatedHeat * meltdownHeat);
-    }
-
-    /**
-     * Steam void fraction of an RBMK core: grows with the square root of thermal power (steep at low power, which
-     * makes the power coefficient positive there), and toward 1 as the coolant fails to keep up.
-     */
-    public double voidFraction(double thermalPower, double coolantShortfall) {
-        double boiling = Math.min(1, rbmkNominalVoid * Math.sqrt(Math.max(0, thermalPower)));
-        return 1 - (1 - boiling) * (1 - Math.clamp(coolantShortfall, 0, 1));
     }
 
     /** Steady xenon at the given power, relative to its level at 100%. */

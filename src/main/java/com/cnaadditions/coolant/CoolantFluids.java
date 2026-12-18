@@ -34,11 +34,15 @@ public final class CoolantFluids {
 
     public static final DeferredHolder<FluidType, FluidType> STEAM_TYPE = TYPES.register("steam", () -> new FluidType(gas("steam", 373 + 200)));
     public static final DeferredHolder<FluidType, FluidType> HOT_CO2_TYPE = TYPES.register("hot_carbon_dioxide", () -> new FluidType(gas("hot_carbon_dioxide", 273 + 400)));
+    public static final DeferredHolder<FluidType, FluidType> CONTAMINATED_STEAM_TYPE = TYPES.register("contaminated_steam", () -> new FluidType(gas("contaminated_steam", 373 + 200)));
 
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> STEAM = FLUIDS.register("steam", () -> new BaseFlowingFluid.Source(steamProps()));
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_STEAM = FLUIDS.register("flowing_steam", () -> new BaseFlowingFluid.Flowing(steamProps()));
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> HOT_CO2 = FLUIDS.register("hot_carbon_dioxide", () -> new BaseFlowingFluid.Source(hotCo2Props()));
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_HOT_CO2 = FLUIDS.register("flowing_hot_carbon_dioxide", () -> new BaseFlowingFluid.Flowing(hotCo2Props()));
+    /** Steam from a core with a failed fuel assembly: it carries fission products, so steam lines and exchangers radiate. */
+    public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> CONTAMINATED_STEAM = FLUIDS.register("contaminated_steam", () -> new BaseFlowingFluid.Source(contaminatedProps()));
+    public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_CONTAMINATED_STEAM = FLUIDS.register("flowing_contaminated_steam", () -> new BaseFlowingFluid.Flowing(contaminatedProps()));
 
     private CoolantFluids() {}
 
@@ -49,6 +53,10 @@ public final class CoolantFluids {
 
     private static BaseFlowingFluid.Properties steamProps() {
         return new BaseFlowingFluid.Properties(STEAM_TYPE, STEAM, FLOWING_STEAM);
+    }
+
+    private static BaseFlowingFluid.Properties contaminatedProps() {
+        return new BaseFlowingFluid.Properties(CONTAMINATED_STEAM_TYPE, CONTAMINATED_STEAM, FLOWING_CONTAMINATED_STEAM);
     }
 
     private static BaseFlowingFluid.Properties hotCo2Props() {
@@ -72,6 +80,7 @@ public final class CoolantFluids {
     public static Coolant hotKind(FluidStack stack) {
         if (stack.isEmpty()) return Coolant.NONE;
         if (stack.getFluid().isSame(STEAM.get())) return Coolant.WATER;
+        if (stack.getFluid().isSame(CONTAMINATED_STEAM.get())) return Coolant.WATER;
         if (stack.getFluid().isSame(HOT_CO2.get())) return Coolant.CARBON_DIOXIDE;
         return Coolant.NONE;
     }

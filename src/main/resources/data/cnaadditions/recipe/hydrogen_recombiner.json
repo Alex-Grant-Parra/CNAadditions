@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " B ",
+    "SCS",
+    " A "
+  ],
+  "key": {
+    "B": {
+      "item": "minecraft:iron_bars"
+    },
+    "S": {
+      "item": "create:iron_sheet"
+    },
+    "C": {
+      "item": "create:polished_rose_quartz"
+    },
+    "A": {
+      "item": "create:andesite_casing"
+    }
+  },
+  "result": {
+    "id": "cnaadditions:hydrogen_recombiner",
+    "count": 1
+  }
+}

@@ -4,6 +4,8 @@
     "create_new_age:solid_corium": 30,
     "cnaadditions:vitrified_waste_block": 0.2,
     "cnaadditions:cladding_scrap_block": 0.08,
-    "cnaadditions:depleted_uranium_block": 0.003
+    "cnaadditions:depleted_uranium_block": 0.003,
+    "cnaadditions:radioactive_graphite_debris": 20,
+    "cnaadditions:fuel_debris": 80
   }
 }

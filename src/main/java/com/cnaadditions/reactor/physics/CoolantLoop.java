@@ -1,0 +1,150 @@
+package com.cnaadditions.reactor.physics;
+
+/**
+ * The coolant of a coolant-cooled core, worked out from its power and the flow through it. Independent of Minecraft.
+ * <p>
+ * Everything is per fuel channel and normalised: power 1 is 100%, and flow 1 is the channel's nominal circulation
+ * ({@link Params#rbmkCirculation} or {@link Params#magnoxCirculation} mB/t). In an RBMK-style core one channel at 100%
+ * makes heat enough to boil 1 mB/t of water, out of 7 mB/t circulating; the rest returns to the inlet as water.
+ * <ul>
+ *   <li><b>RBMK-style (boiling water).</b> Water enters a fixed {@link Params#inletSubcooling} below boiling, warms to
+ *       boiling partway up the channel and then boils. The steam void follows from the steam quality along the channel
+ *       (homogeneous model). With full flow at low power it never reaches boiling; when flow drops, the whole core
+ *       starts boiling at once.</li>
+ *   <li><b>Magnox-style (CO2).</b> The gas only gets hotter: its outlet temperature rises as flow falls.</li>
+ * </ul>
+ * Fuel heat is driven toward the coolant's temperature plus a film rise that grows with the channel's power, both as
+ * shares of the rods' meltdown heat.
+ */
+public final class CoolantLoop {
+    private static final int AXIAL_STEPS = 16;
+
+    /** One evaluation of the coolant. */
+    public record State(
+            /** Mean steam void of the core, 0 to 1 (0 for CO2). */
+            double voidFraction,
+            /** Steam quality at the channel exit, 0 to 1 (0 for CO2). */
+            double exitQuality,
+            /** Coolant outlet temperature, degrees C. */
+            double outletTemp,
+            /** Fuel heat the rods settle at with no power, as a share of the meltdown heat: the coolant's temperature. */
+            double baseShare,
+            /** Extra fuel heat per unit of channel power, share of the meltdown heat: the film rise (grows on dryout). */
+            double filmShare,
+            /** Fuel heat of the coolant coming in, share of the meltdown heat: colder rods are warmed up to it, never past it. */
+            double inletShare) {}
+
+    private CoolantLoop() {}
+
+    /** Nominal circulation of one channel at 100% power, mB/t. */
+    public static double nominalFlow(ReactorType type, Params p) {
+        return switch (type) {
+            case RBMK -> p.rbmkCirculation;
+            case MAGNOX -> p.magnoxCirculation;
+            case UNCLASSIFIED -> 0;
+        };
+    }
+
+    /** Flow the core needs at a given thermal power, mB/t: the low flow trip compares the measured flow with this. */
+    public static double requiredFlow(ReactorType type, int channels, double thermalPower, Params p) {
+        return channels * Math.max(0, thermalPower) * nominalFlow(type, p);
+    }
+
+    /** Fuel heat of a rod at 100% power with full flow, share of the meltdown heat: {@link Params#coolantRatedHeat}. */
+    public static State evaluate(ReactorType type, double power, double flow, Params p) {
+        power = Math.max(0, power);
+        flow = Math.max(0, flow);
+        return switch (type) {
+            case RBMK -> boiling(power, flow, p);
+            case MAGNOX -> gas(power, flow, p);
+            case UNCLASSIFIED -> new State(0, 0, 0, 0, 0, 0);
+        };
+    }
+
+    private static State boiling(double power, double flow, Params p) {
+        double base = p.rbmkSaturation / p.meltingTemp;
+        double film = Math.max(0.01, p.coolantRatedHeat - base);
+        double quality = exitQuality(power, flow, p);
+        double voidFraction = Math.min(1, meanVoid(power, flow, p) * p.rbmkNominalVoid / Math.max(1e-9, meanVoid(1, 1, p)));
+        // Past the dryout quality the fuel loses its water film and heats up fast.
+        double dry = Math.max(0, quality - p.dryoutQuality) / Math.max(1e-6, 1 - p.dryoutQuality);
+        return new State(voidFraction, quality, p.rbmkSaturation, base, film * (1 + p.dryoutFilmGain * dry), base);
+    }
+
+    private static State gas(double power, double flow, Params p) {
+        double base0 = p.magnoxOutlet / p.meltingTemp;
+        double film = Math.max(0.01, p.coolantRatedHeat - base0);
+        double rise = (p.magnoxOutlet - p.magnoxInlet) * power / Math.max(flow, 1e-3);
+        double outlet = Math.min(p.magnoxInlet + rise, p.meltingTemp);
+        return new State(0, 0, outlet, outlet / p.meltingTemp, film, p.magnoxInlet / p.meltingTemp);
+    }
+
+    /** Steam quality leaving the channel. */
+    public static double exitQuality(double power, double flow, Params p) {
+        return quality(power, flow, 1, p);
+    }
+
+    /** Steam quality at height z (0 inlet, 1 outlet) with the channel's heat spread evenly along it. */
+    private static double quality(double power, double flow, double z, Params p) {
+        double circ = p.rbmkCirculation * flow; // mB/t; one mB of steam takes one unit of 100% heat
+        if (circ < 1e-6) return power > 1e-6 ? 1 : 0;
+        return Math.clamp((power * z - circ * p.inletSubcooling) / circ, 0, 1);
+    }
+
+    /** Mean void along the channel, homogeneous model. */
+    private static double meanVoid(double power, double flow, Params p) {
+        double sum = 0;
+        for (int i = 0; i < AXIAL_STEPS; i++) {
+            double x = quality(power, flow, (i + 0.5) / AXIAL_STEPS, p);
+            sum += x <= 0 ? 0 : x / (x + (1 - x) * p.steamDensityRatio);
+        }
+        return sum / AXIAL_STEPS;
+    }
+
+    /**
+     * Hot coolant leaving per tick, mB, for heat carried out of the core (in units of one channel's heat at 100%) and
+     * the flow through it (mB/t): RBMK steam, one mB per unit of heat; Magnox hot CO2 for the heat-equivalent amount.
+     * Never more than the flow.
+     */
+    public static double hotOut(ReactorType type, double heatUnits, double flowMb, Params p) {
+        double perUnit = switch (type) {
+            case RBMK -> 1;
+            case MAGNOX -> p.magnoxCirculation;
+            case UNCLASSIFIED -> 0;
+        };
+        return Math.clamp(heatUnits * perUnit, 0, Math.max(0, flowMb));
+    }
+
+    /**
+     * Heat the coolant would take from one rod this tick, before any limit from the flow: enough that a rod making
+     * {@code perRodFull} heat per tick at 100% settles at the coolant's temperature plus its film rise.
+     */
+    public static double rodRemoval(double heat, double perRodFull, double meltdownHeat, State s) {
+        if (s.filmShare() <= 0) return 0;
+        double rate = perRodFull / (s.filmShare() * meltdownHeat);
+        if (heat > s.baseShare() * meltdownHeat) return (heat - s.baseShare() * meltdownHeat) * rate;
+        // Colder than the coolant coming in: the coolant warms it (a negative removal).
+        return Math.min(0, heat - s.inletShare() * meltdownHeat) * rate;
+    }
+
+    /**
+     * Heat a graphite core's rod loses by itself, through the graphite stack: {@link Params#passiveLoss} of its rated
+     * heat at its rated fuel heat, in proportion to its heat. A shut-down core can sit without flow once decay heat is
+     * this low.
+     */
+    public static double passiveRemoval(double heat, double perRodFull, double meltdownHeat, Params p) {
+        return p.passiveLoss * perRodFull * Math.max(0, heat) / (p.coolantRatedHeat * meltdownHeat);
+    }
+
+    /**
+     * Most heat the flow can carry away, in units of one channel's heat at 100%: all the water boiled off, or the gas
+     * heated to three times its design rise.
+     */
+    public static double capacity(ReactorType type, double flowMb, Params p) {
+        return switch (type) {
+            case RBMK -> flowMb * (1 + p.inletSubcooling);
+            case MAGNOX -> 3 * flowMb / p.magnoxCirculation;
+            case UNCLASSIFIED -> 0;
+        };
+    }
+}

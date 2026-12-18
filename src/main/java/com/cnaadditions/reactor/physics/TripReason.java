@@ -4,7 +4,13 @@ import java.util.Locale;
 
 /** Why the protection system shut the reactor down. */
 public enum TripReason {
-    NONE, MANUAL, HIGH_POWER, SHORT_PERIOD, HIGH_FUEL_TEMP, LOW_COOLING, LOW_COOLANT, HOT_COOLANT_BACKUP, CORE_CHANGED;
+    NONE, MANUAL, HIGH_POWER, SHORT_PERIOD, HIGH_FUEL_TEMP, LOW_COOLING, LOW_COOLANT, HOT_COOLANT_BACKUP, CORE_CHANGED,
+    /** Coolant flow at the ports too low for the power. */
+    LOW_FLOW,
+    /** Magnox gas outlet too hot, or RBMK steam quality too high (dryout). */
+    HIGH_OUTLET_TEMP,
+    /** A prompt-critical excursion blew the core apart. */
+    EXCURSION;
 
     public String key() {
         return "cnaadditions.trip." + name().toLowerCase(Locale.ROOT);

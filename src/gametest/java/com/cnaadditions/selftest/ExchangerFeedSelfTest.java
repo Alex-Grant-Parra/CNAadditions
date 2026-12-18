@@ -99,6 +99,10 @@ final class ExchangerFeedSelfTest {
 
     private static void tripReasons(BiConsumer<String, Boolean> check) {
         Params p = CnaConfig.params();
+        check.accept("heat exchanger comparator: 1 level per 500 heat/s, any flow reads at least 1, capped at 15",
+                HeatExchangerBlockEntity.comparatorLevel(0) == 0 && HeatExchangerBlockEntity.comparatorLevel(1) == 1
+                        && HeatExchangerBlockEntity.comparatorLevel(500) == 1 && HeatExchangerBlockEntity.comparatorLevel(501) == 2
+                        && HeatExchangerBlockEntity.comparatorLevel(6300) == 13 && HeatExchangerBlockEntity.comparatorLevel(1e6f) == 15);
         for (boolean hotFull : new boolean[] {true, false}) {
             ReactorCore core = new ReactorCore();
             ReactorCore.Inputs in = new ReactorCore.Inputs();
@@ -106,13 +110,19 @@ final class ExchangerFeedSelfTest {
             in.fuelledRods = 16;
             in.fuelKSum = 16 * p.legacyKFresh;
             in.targetPower = 1;
-            in.coolantMargin = p.tripCoolantLevel / 2;
-            in.hotSideFull = hotFull;
+            in.portFlow = 16 * p.rbmkCirculation;
+            if (hotFull) in.outletRoom = p.tripCoolantLevel / 2;
             core.setSteadyState(1, in.fuelledRods, in.fuelKSum, p);
             core.step(in, p);
-            TripReason expected = hotFull ? TripReason.HOT_COOLANT_BACKUP : TripReason.LOW_COOLANT;
-            check.accept("coolant ports " + (hotFull ? "full of hot coolant" : "short of cold coolant") + " trip as " + core.tripReason(),
-                    core.tripped() && core.tripReason() == expected);
+            if (!hotFull) {
+                in.portFlow = 0; // the pumps stop
+                for (int t = 0; t < 60 && !core.tripped(); t++) core.step(in, p);
+            }
+            // With no flow the RBMK voids; its power may rise past the high-power trip before low flow's averaged signal acts.
+            boolean expected = hotFull ? core.tripReason() == TripReason.HOT_COOLANT_BACKUP
+                    : core.tripReason() == TripReason.LOW_FLOW || core.tripReason() == TripReason.HIGH_POWER;
+            check.accept("coolant ports " + (hotFull ? "full of hot coolant" : "with no flow") + " trip as " + core.tripReason(),
+                    core.tripped() && expected);
         }
     }
 

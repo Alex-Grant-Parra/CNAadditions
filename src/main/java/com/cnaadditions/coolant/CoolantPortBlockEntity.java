@@ -5,8 +5,10 @@ import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import java.util.List;
+import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -17,9 +19,11 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 
 /**
- * A reactor's coolant connection. Pipes fill its cold tank with water or carbon dioxide and drain hot coolant (steam
- * or hot CO2) from its hot tank; the Reactor Controller moves coolant from one to the other as it carries the core's
- * heat away. A port holds one coolant at a time.
+ * A reactor's coolant connection. Pipes fill its cold tank with water or carbon dioxide; the Reactor Controller draws
+ * the core's flow from it. Heat leaves as hot coolant (steam or hot CO2) in the hot tank, and the rest of the flow,
+ * still cold, in the return tank, for a circulation pump to send back to the inlet. A pipe on the bottom face drains
+ * return coolant, as from an RBMK's downcomers; pipes on every other face drain hot coolant. A port holds one coolant
+ * at a time.
  */
 public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {
     public static final int CAPACITY = 8000;
@@ -36,7 +40,13 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
             changed();
         }
     };
-    private final IFluidHandler handler = new Handler();
+    private final FluidTank ret = new FluidTank(CAPACITY, s -> CoolantFluids.coldKind(s) != Coolant.NONE) {
+        @Override
+        protected void onContentsChanged() {
+            changed();
+        }
+    };
+    private final IFluidHandler hotHandler = new Handler(hot), returnHandler = new Handler(ret);
     private boolean dirty;
     private int syncIn;
 
@@ -47,8 +57,14 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
     @Override
     public void addBehaviours(List<BlockEntityBehaviour> behaviours) {}
 
+    /** The handler a pipe on a top or side face sees. */
     public IFluidHandler fluidHandler() {
-        return handler;
+        return hotHandler;
+    }
+
+    /** The pipe-facing handler for a side: the bottom gives return coolant, every other face hot coolant. */
+    public IFluidHandler fluidHandler(@Nullable Direction side) {
+        return side == Direction.DOWN ? returnHandler : hotHandler;
     }
 
     private boolean acceptsCold(FluidStack stack) {
@@ -57,9 +73,10 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
         return kind != Coolant.NONE && (held == Coolant.NONE || held == kind);
     }
 
-    /** The coolant this port holds, cold or hot; NONE when empty. */
+    /** The coolant this port holds, in any tank; NONE when empty. */
     public Coolant coolant() {
         if (!cold.isEmpty()) return CoolantFluids.coldKind(cold.getFluid());
+        if (!ret.isEmpty()) return CoolantFluids.coldKind(ret.getFluid());
         if (!hot.isEmpty()) return CoolantFluids.hotKind(hot.getFluid());
         return Coolant.NONE;
     }
@@ -76,15 +93,41 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
         return hot.getFluidAmount();
     }
 
-    /** Takes cold coolant for the core; returns the amount taken. */
-    public int takeCold(int mb) {
-        return cold.drain(mb, IFluidHandler.FluidAction.EXECUTE).getAmount();
+    public int returnRoom() {
+        return ret.getSpace();
+    }
+
+    public int returnAmount() {
+        return ret.getFluidAmount();
+    }
+
+    /** Takes cold coolant for the core; returns what was taken (the exact fluid, to send back as return coolant). */
+    public FluidStack takeCold(int mb) {
+        return cold.drain(mb, IFluidHandler.FluidAction.EXECUTE);
     }
 
     /** Puts hot coolant made in the core; returns the amount stored. */
     public int putHot(Coolant coolant, int mb) {
+        return putHot(coolant, mb, false);
+    }
+
+    /**
+     * Puts hot coolant made in the core; contaminated steam (from failed fuel) also contaminates the steam already in
+     * the tank. Returns the amount stored.
+     */
+    public int putHot(Coolant coolant, int mb, boolean contaminated) {
         if (mb <= 0 || coolant == Coolant.NONE) return 0;
-        return hot.fill(new FluidStack(CoolantFluids.hot(coolant), mb), IFluidHandler.FluidAction.EXECUTE);
+        var fluid = contaminated && coolant == Coolant.WATER ? CoolantFluids.CONTAMINATED_STEAM.get() : CoolantFluids.hot(coolant);
+        if (!hot.isEmpty() && !hot.getFluid().getFluid().isSame(fluid) && fluid.isSame(CoolantFluids.CONTAMINATED_STEAM.get())) {
+            hot.setFluid(new FluidStack(fluid, hot.getFluidAmount()));
+        }
+        return hot.fill(new FluidStack(fluid, mb), IFluidHandler.FluidAction.EXECUTE);
+    }
+
+    /** Puts coolant that went through the core without taking heat; returns the amount stored. */
+    public int putReturn(FluidStack stack) {
+        if (stack.isEmpty()) return 0;
+        return ret.fill(stack, IFluidHandler.FluidAction.EXECUTE);
     }
 
     private void changed() {
@@ -108,6 +151,7 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
         super.write(tag, registries, clientPacket);
         tag.put("Cold", cold.writeToNBT(registries, new CompoundTag()));
         tag.put("Hot", hot.writeToNBT(registries, new CompoundTag()));
+        tag.put("Return", ret.writeToNBT(registries, new CompoundTag()));
     }
 
     @Override
@@ -115,6 +159,7 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
         super.read(tag, registries, clientPacket);
         cold.readFromNBT(registries, tag.getCompound("Cold"));
         hot.readFromNBT(registries, tag.getCompound("Hot"));
+        ret.readFromNBT(registries, tag.getCompound("Return"));
     }
 
     @Override
@@ -122,6 +167,7 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
         tooltip.add(Component.literal("    ").append(Component.translatable("block.cnaadditions.coolant_port")).withStyle(ChatFormatting.WHITE));
         tooltip.add(tankLine("cnaadditions.goggles.coolant_cold", cold));
         tooltip.add(tankLine("cnaadditions.goggles.coolant_hot", hot));
+        tooltip.add(tankLine("cnaadditions.goggles.coolant_return", ret));
         return true;
     }
 
@@ -131,8 +177,14 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
                 .withStyle(ChatFormatting.GRAY);
     }
 
-    /** Pipes: fill goes to the cold tank, drain comes from the hot tank. */
+    /** Pipes: fill goes to the cold tank; drain comes from the face's outlet tank. */
     private final class Handler implements IFluidHandler {
+        private final FluidTank out;
+
+        Handler(FluidTank out) {
+            this.out = out;
+        }
+
         @Override
         public int getTanks() {
             return 2;
@@ -140,7 +192,10 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
 
         @Override
         public FluidStack getFluidInTank(int tank) {
-            return tank == 0 ? cold.getFluid() : hot.getFluid();
+            return switch (tank) {
+                case 0 -> cold.getFluid();
+                default -> out.getFluid();
+            };
         }
 
         @Override
@@ -160,12 +215,13 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
 
         @Override
         public FluidStack drain(FluidStack resource, FluidAction action) {
-            return hot.drain(resource, action);
+            if (resource.isEmpty()) return FluidStack.EMPTY;
+            return FluidStack.isSameFluidSameComponents(out.getFluid(), resource) ? out.drain(resource, action) : FluidStack.EMPTY;
         }
 
         @Override
         public FluidStack drain(int maxDrain, FluidAction action) {
-            return hot.drain(maxDrain, action);
+            return out.drain(maxDrain, action);
         }
     }
 }

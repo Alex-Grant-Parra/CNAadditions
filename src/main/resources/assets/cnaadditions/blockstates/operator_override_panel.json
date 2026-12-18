@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "cnaadditions:block/operator_override_panel"
+    }
+  }
+}

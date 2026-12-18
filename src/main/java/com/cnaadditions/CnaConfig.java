@@ -19,7 +19,11 @@ public final class CnaConfig {
     private static final DoubleValue THORIUM_K_FRESH, THORIUM_K_END, BLANKET_K_FRESH, BLANKET_K_END, BLANKET_HEAT, RACK_MELT;
     private static final BooleanValue RACK_MELTDOWN;
     private static final DoubleValue NATURAL_K_FRESH, NATURAL_K_END, LEU2_K_FRESH, LEU2_K_END;
-    private static final DoubleValue GRAPHITE_WORTH, BORON_WORTH, SHUTDOWN_MARGIN, TIP_FRACTION, ORM_FRACTION;
+    private static final DoubleValue GRAPHITE_WORTH, BORON_WORTH, SHUTDOWN_MARGIN, TIP_FRACTION, ORM_INSERTION;
+    private static final DoubleValue RBMK_FLOW, MAGNOX_FLOW, TRIP_LOW_FLOW, TRIP_MAGNOX_OUTLET, TRIP_QUALITY, OVERPOWER_LIMIT, FAST_START_PERIOD, FUEL_DAMAGE;
+    private static final DoubleValue EXPLOSION_POWER, EXPLOSION_ENERGY, BLAST_MAX, FALLOUT_HALF_LIFE, FALLOUT_MAX, HYDROGEN_IGNITION, RECOMBINER_RATE;
+    private static final BooleanValue OVERRIDES_ALLOWED, EXPLOSION_DAMAGE, EXPLOSION_DEBRIS, EXPLOSION_FALLOUT;
+    private static final IntValue CONTAINMENT_VOLUME, CONTAINMENT_THICKNESS, BLAST_PER_TICK, REFERENCE_CHANNELS;
     private static final DoubleValue GRAPHITE_STROKE, GRAPHITE_SCRAM, BORON_STROKE, BORON_SCRAM;
     private static final DoubleValue REG_MIN_PERIOD, REG_TAU;
     private static final DoubleValue DECAY_TIME_SCALE;
@@ -130,8 +134,9 @@ public final class CnaConfig {
         BORON_WORTH = b.defineInRange("boronCarbideWorth", d.boronWorth, 0.0, 1.0);
         TIP_FRACTION = b.comment("Positive reactivity of a graphite displacer entering the core, as a fraction of the rod's worth (the RBMK positive scram).")
                 .defineInRange("graphiteTipFraction", d.graphiteTipFraction, 0.0, 1.0);
-        ORM_FRACTION = b.comment("Operational reactivity margin warning: inserted graphite-tipped rod worth below this share of their number.")
-                .defineInRange("ormMinFraction", d.ormMinFraction, 0.0, 1.0);
+        ORM_INSERTION = b.comment("Operational reactivity margin: graphite-tipped rods must hold at least the worth they would with every one at this",
+                        "insertion (each tip past its displacer). Below it the ORM warning comes on, and an RBMK-style core's regulator stops withdrawing them.")
+                .defineInRange("ormMinInsertion", d.ormMinInsertion, 0.0, 1.0);
         SHUTDOWN_MARGIN = b.comment("The controller only takes a reactor over if all rods fully in leave it at least this subcritical (with every rod fuelled).")
                 .defineInRange("minShutdownMargin", d.minShutdownMargin, 0.0, 1.0);
         GRAPHITE_STROKE = b.comment("Seconds for a full stroke while regulating.").defineInRange("graphiteTippedStroke", d.graphiteStroke, 0.1, 600.0);
@@ -196,6 +201,37 @@ public final class CnaConfig {
                 "taking 1 R as 10 mSv. The settings above stay in mSv either way.").defineEnum("units", r.units);
         b.pop();
 
+        b.comment("Coolant flow, operator overrides, explosions, containment and fallout.").push("accidents");
+        RBMK_FLOW = b.comment("Coolant circulation one RBMK-style channel needs at 100% power, mB per tick.").defineInRange("rbmkCirculation", d.rbmkCirculation, 0.1, 1000.0);
+        MAGNOX_FLOW = b.comment("Coolant circulation one Magnox-style channel needs at 100% power, mB per tick.").defineInRange("magnoxCirculation", d.magnoxCirculation, 0.1, 1000.0);
+        TRIP_LOW_FLOW = b.comment("Low flow trip: measured flow below this share of the flow needed for 1 s.").defineInRange("tripLowFlow", d.tripLowFlow, 0.0, 1.0);
+        TRIP_MAGNOX_OUTLET = b.comment("High outlet temperature trip for Magnox-style cores, degrees C.").defineInRange("tripMagnoxOutlet", d.tripMagnoxOutlet, 0.0, 3000.0);
+        TRIP_QUALITY = b.comment("High outlet trip for RBMK-style cores: exit steam quality.").defineInRange("tripSteamQuality", d.tripSteamQuality, 0.0, 1.0);
+        OVERRIDES_ALLOWED = b.comment("Whether Operator Override Panels work.").define("overridesAllowed", d.overridesAllowed);
+        OVERPOWER_LIMIT = b.comment("Highest target power under the Overpower override.").defineInRange("overpowerLimit", d.overpowerLimit, 1.0, 3.0);
+        FAST_START_PERIOD = b.comment("Shortest period the regulator uses under the Fast start override, s.").defineInRange("fastStartPeriod", d.fastStartPeriod, 1.0, 600.0);
+        FUEL_DAMAGE = b.comment("Seconds at 150% power (longer when less far above 100%) before an assembly fails and contaminates the steam.")
+                .defineInRange("fuelDamageLimit", d.fuelDamageLimit, 1.0, 1.0e7);
+        EXPLOSION_POWER = b.comment("A water-cooled core explodes past this multiple of nominal power... (0 turns steam explosions off)")
+                .defineInRange("explosionPower", d.explosionPower, 0.0, 1.0e6);
+        EXPLOSION_ENERGY = b.comment("...with more than this many full-power seconds of energy within 5 s.").defineInRange("explosionEnergy", d.explosionEnergy, 0.0, 1.0e6);
+        EXPLOSION_DAMAGE = b.comment("Whether explosions break blocks.").define("explosionDamage", d.explosionDamage);
+        EXPLOSION_DEBRIS = b.comment("Whether explosions leave radioactive debris blocks.").define("explosionDebris", d.explosionDebris);
+        EXPLOSION_FALLOUT = b.comment("Whether explosions outside containment spread fallout.").define("explosionFallout", d.explosionFallout);
+        BLAST_MAX = b.comment("Largest blast radius of a reactor explosion.").defineInRange("blastMax", d.blastMax, 0.0, 64.0);
+        REFERENCE_CHANNELS = b.comment("An explosion's size grows with the core: its energy is multiplied by fuelled channels / this.")
+                .defineInRange("explosionReferenceChannels", d.explosionReferenceChannels, 1, 100000);
+        BLAST_PER_TICK = b.comment("Blocks an explosion removes per tick. A big blast spreads over several ticks instead of stalling the server.")
+                .defineInRange("blastBlocksPerTick", d.blastBlocksPerTick, 1, 100000);
+        FALLOUT_MAX = b.comment("Highest fallout dose rate at the centre of a site, mSv/s.").defineInRange("falloutMax", d.falloutMax, 0.0, 1000.0);
+        FALLOUT_HALF_LIFE = b.comment("Game days for fallout to halve.").defineInRange("falloutHalfLifeDays", d.falloutHalfLifeDays, 0.01, 10000.0);
+        CONTAINMENT_VOLUME = b.comment("Largest interior a containment building may enclose, blocks.").defineInRange("containmentMaxVolume", d.containmentMaxVolume, 8, 100000);
+        CONTAINMENT_THICKNESS = b.comment("Deepest a containment wall counts, blocks. Its rating is the ratings of its blocks added up to this depth.")
+                .defineInRange("containmentMaxThickness", d.containmentMaxThickness, 1, 64);
+        HYDROGEN_IGNITION = b.comment("Hydrogen share of the containment interior at which it can ignite.").defineInRange("hydrogenIgnition", d.hydrogenIgnition, 0.0, 1.0);
+        RECOMBINER_RATE = b.comment("Hydrogen one Hydrogen Recombiner removes per tick, blocks of gas.").defineInRange("recombinerRate", d.recombinerRate, 0.0, 100.0);
+        b.pop();
+
         SPEC = b.build();
     }
 
@@ -241,7 +277,7 @@ public final class CnaConfig {
         p.graphiteWorth = GRAPHITE_WORTH.get();
         p.boronWorth = BORON_WORTH.get();
         p.graphiteTipFraction = TIP_FRACTION.get();
-        p.ormMinFraction = ORM_FRACTION.get();
+        p.ormMinInsertion = ORM_INSERTION.get();
         p.minShutdownMargin = SHUTDOWN_MARGIN.get();
         p.graphiteStroke = GRAPHITE_STROKE.get();
         p.graphiteScramStroke = GRAPHITE_SCRAM.get();
@@ -272,6 +308,29 @@ public final class CnaConfig {
         p.co2HeatPerMb = CO2_HEAT.get();
         p.rbmkVoidDollars = VOID_DOLLARS.get();
         p.rbmkNominalVoid = NOMINAL_VOID.get();
+        p.rbmkCirculation = RBMK_FLOW.get();
+        p.magnoxCirculation = MAGNOX_FLOW.get();
+        p.tripLowFlow = TRIP_LOW_FLOW.get();
+        p.tripMagnoxOutlet = TRIP_MAGNOX_OUTLET.get();
+        p.tripSteamQuality = TRIP_QUALITY.get();
+        p.overridesAllowed = OVERRIDES_ALLOWED.get();
+        p.overpowerLimit = OVERPOWER_LIMIT.get();
+        p.fastStartPeriod = FAST_START_PERIOD.get();
+        p.fuelDamageLimit = FUEL_DAMAGE.get();
+        p.explosionPower = EXPLOSION_POWER.get();
+        p.explosionEnergy = EXPLOSION_ENERGY.get();
+        p.explosionDamage = EXPLOSION_DAMAGE.get();
+        p.explosionDebris = EXPLOSION_DEBRIS.get();
+        p.explosionFallout = EXPLOSION_FALLOUT.get();
+        p.blastMax = BLAST_MAX.get();
+        p.blastBlocksPerTick = BLAST_PER_TICK.get();
+        p.explosionReferenceChannels = REFERENCE_CHANNELS.get();
+        p.falloutMax = FALLOUT_MAX.get();
+        p.falloutHalfLifeDays = FALLOUT_HALF_LIFE.get();
+        p.containmentMaxVolume = CONTAINMENT_VOLUME.get();
+        p.containmentMaxThickness = CONTAINMENT_THICKNESS.get();
+        p.hydrogenIgnition = HYDROGEN_IGNITION.get();
+        p.recombinerRate = RECOMBINER_RATE.get();
         params = p;
 
         RadiationParams r = RadiationParams.defaults();

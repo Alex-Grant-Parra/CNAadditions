@@ -1,23 +1,27 @@
 package com.cnaadditions.reactor.physics;
 
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 
 /**
  * The physics of one reactor, independent of Minecraft so it can be tested on its own. Each {@link #step} is one
  * game tick (0.05 s):
  * <ol>
- *   <li>fuel temperature and the cooling check are updated,</li>
+ *   <li>fuel temperature, the cooling check and the coolant flow are updated,</li>
  *   <li>the protection system checks every limit (so a reloaded reactor is checked before power resumes),</li>
  *   <li>control rods move: SCRAM, the rods' own redstone, or the power regulator,</li>
  *   <li>point kinetics (one delayed group) is solved exactly over the tick for the new reactivity,</li>
- *   <li>decay heat, iodine-135 and xenon-135 follow the fission power.</li>
+ *   <li>decay heat, iodine-135 and xenon-135 follow the fission power, and a fast excursion is watched for.</li>
  * </ol>
  * Power is a fraction of nominal: 1.0 is 100%, where each fuelled CNA rod makes CNA's normal heat per tick.
  */
 public final class ReactorCore {
     public static final double DT = 0.05;
     private static final double MAX_POWER = 1.0e4;
+    /** Ticks of power history kept for the steam explosion check (10 s). */
+    private static final int HISTORY = 200;
 
     /** What the controller measured in the world this tick. */
     public static final class Inputs {
@@ -33,21 +37,23 @@ public final class ReactorCore {
         /** Heat the controller added to the rods on the previous tick. */
         public double heatAddedLastTick;
         public List<ControlRod> rods = List.of();
-        /** Requested power, fraction of nominal; 0 shuts the reactor down. */
+        /** Requested power, fraction of nominal; 0 shuts the reactor down. Above 1 only counts with the Overpower override. */
         public double targetPower;
         public boolean scramSignal;
         public boolean autoRestart;
         /** Recognised reactor type: sets the void and coolant behaviour. */
         public ReactorType type = ReactorType.UNCLASSIFIED;
+        /** Channels the coolant must cool (those holding an assembly); 0 means the fuelled rods. */
+        public int cooledChannels;
+        /** Coolant reaching the Coolant Ports this tick, mB. Only read for coolant-cooled types. */
+        public double portFlow;
         /**
-         * Coolant ports' state, 0 to 1: the smaller of the share of cold coolant held and the share of room left for
-         * hot coolant. Only read for coolant-cooled types.
+         * Share of room left in the ports for what leaves the core (hot coolant and return water), 0 to 1. When it runs
+         * out, hot coolant is backing up because too little of it is taken away.
          */
-        public double coolantMargin = 1;
-        /** True when the coolant margin is set by the hot side: no room left for steam or hot CO2. */
-        public boolean hotSideFull;
-        /** Share of last tick's wanted heat removal the coolant could not supply (0 = enough coolant, 1 = none). */
-        public double coolantShortfall;
+        public double outletRoom = 1;
+        /** Operator overrides switched on. */
+        public Set<OverrideMode> overrides = EnumSet.noneOf(OverrideMode.class);
     }
 
     // State, all saved.
@@ -83,11 +89,30 @@ public final class ReactorCore {
     private double xenonWait;
     private int xenonWaitIn;
 
+    // Coolant flow: averaged at the ports, and through the core (which follows with the pumps' coastdown).
+    private boolean flowStarted;
+    private double flowAverage;
+    private double coreFlow;
+    private double lowFlowTime;
+    private CoolantLoop.State loop = new CoolantLoop.State(0, 0, 0, 0, 0, 0);
+    private int cooledChannels;
+    /** Graphite tips' strength relative to normal, raised by the xenon flux tilt. */
+    private double tipGain = 1;
+    private boolean ormInterlocked;
+    // Fast excursion watch: fission power of the last ticks, and an explosion once one is big enough.
+    private final double[] history = new double[HISTORY];
+    private int historyAt;
+    private boolean excursionArmed;
+    private boolean exploded;
+    private double explosionEnergy;
+
     public void step(Inputs in, Params p) {
         boolean fuelled = in.fuelledRods > 0;
+        double target = Math.clamp(in.targetPower, 0, in.overrides.contains(OverrideMode.OVERPOWER) ? p.overpowerLimit : 1);
 
         fuelTemp += (in.averageRodHeat - fuelTemp) * Math.min(1, DT / p.fuelTempTau);
         updateCooling(in, p);
+        updateFlow(in, p);
         if (xenonUnset) {
             setXenonSteady(power, p);
             xenonUnset = false;
@@ -109,10 +134,11 @@ public final class ReactorCore {
             iodine *= share;
             xenon *= share;
         }
+        updateTilt(in, p);
         double rhoFuel = fuelReactivity(loadedRods, loadedK, p);
         double rhoDoppler = p.dopplerPerHeat * fuelTemp;
         double voidDollars = in.type.voidDollars(p);
-        double voidTarget = voidDollars > 0 ? p.voidFraction(thermalPower(), in.coolantShortfall) : 0;
+        double voidTarget = voidDollars != 0 ? loop.voidFraction() : 0;
         voidFraction += (voidTarget - voidFraction) * Math.min(1, DT / p.voidTau);
         double rhoVoid = voidDollars * p.beta * voidFraction;
         double rhoXenon = xenonReactivity(p);
@@ -123,22 +149,53 @@ public final class ReactorCore {
             TripReason reason = in.scramSignal ? TripReason.MANUAL : checkLimits(in, p);
             if (reason != TripReason.NONE) trip(reason);
         } else {
-            updateAutoRestart(in, p, rhoFree);
+            updateAutoRestart(in, p, rhoFree, target);
         }
         if (!tripped) xenonWait = 0;
 
-        moveRods(in, p, rhoFuel + rhoDoppler + rhoVoid + rhoXenon);
-        updateFuelLimited(in, p, rhoFree);
+        moveRods(in, p, rhoFuel + rhoDoppler + rhoVoid + rhoXenon, target);
+        updateFuelLimited(in, p, rhoFree, target);
 
-        reactivity = rhoFuel + rhoDoppler + rhoVoid + rhoXenon + rodReactivity(in.rods, p);
+        reactivity = rhoFuel + rhoDoppler + rhoVoid + rhoXenon + rodReactivity(in.rods, p, tipGain);
         solveKinetics(reactivity, p, fuelled);
         updateXenon(p);
+        watchExcursion(in, p);
 
         decayFraction = p.decayFraction();
         for (int i = 0; i < decay.length; i++) {
-            double target = p.decayFractions[i] * power;
-            decay[i] = target + (decay[i] - target) * Math.exp(-DT / p.decayTaus[i]);
+            double t = p.decayFractions[i] * power;
+            decay[i] = t + (decay[i] - t) * Math.exp(-DT / p.decayTaus[i]);
         }
+    }
+
+    // ---------------------------------------------------------------- coolant flow
+
+    /**
+     * The flow at the ports is averaged for the trip; the flow through the core follows it more slowly, as pumps coast
+     * down and water keeps moving. The coolant's state (void, outlet temperature) follows from the flow through the core.
+     */
+    private void updateFlow(Inputs in, Params p) {
+        cooledChannels = in.cooledChannels > 0 ? in.cooledChannels : in.fuelledRods;
+        if (!in.type.coolantCooled()) {
+            flowStarted = false;
+            loop = new CoolantLoop.State(0, 0, 0, 0, 0, 0);
+            return;
+        }
+        double flow = Math.max(0, in.portFlow);
+        if (!flowStarted) {
+            // A new or reloaded controller: start from what the ports deliver now.
+            flowAverage = coreFlow = flow;
+            flowStarted = true;
+        }
+        flowAverage += (flow - flowAverage) * Math.min(1, DT / p.flowAverageSeconds);
+        coreFlow += (flow - coreFlow) * Math.min(1, DT / p.flowCoastdown);
+        double nominal = cooledChannels * CoolantLoop.nominalFlow(in.type, p);
+        loop = CoolantLoop.evaluate(in.type, thermalPower(), nominal > 0 ? coreFlow / nominal : 0, p);
+    }
+
+    /** Flow the core needs at a thermal power, mB/t. */
+    public double requiredFlow(ReactorType type, double thermalPower, Params p) {
+        return CoolantLoop.requiredFlow(type, cooledChannels, thermalPower, p);
     }
 
     // ---------------------------------------------------------------- reactivity
@@ -180,8 +237,13 @@ public final class ReactorCore {
     }
 
     public static double rodReactivity(List<ControlRod> rods, Params p) {
+        return rodReactivity(rods, p, 1);
+    }
+
+    /** Reactivity of the rods, with a running SCRAM's graphite-tip spike multiplied by tipGain. */
+    public static double rodReactivity(List<ControlRod> rods, Params p, double tipGain) {
         double rho = 0;
-        for (ControlRod r : rods) rho += r.reactivity(p);
+        for (ControlRod r : rods) rho += ControlRod.reactivity(r.type, r.worth, r.insertion, p, tipGain, r.scramFrom);
         return rho;
     }
 
@@ -198,6 +260,20 @@ public final class ReactorCore {
         double rho = fuelReactivity(fuelledRods, fuelledRods * kFresh, p);
         for (ControlRod r : rods) rho -= r.worth;
         return rho;
+    }
+
+    /**
+     * Xenon flux tilt, RBMK-style cores only: while xenon is above its steady level at low power (after a power cut),
+     * the flux shifts to the bottom of the core, where the graphite tips enter. It follows the xenon over a few seconds.
+     */
+    private void updateTilt(Inputs in, Params p) {
+        double wanted = 1;
+        if (in.type == ReactorType.RBMK && p.fluxTiltGain > 0 && p.xenonDollars > 0) {
+            double excess = xenon - p.xenonEquilibrium(power);
+            double lowPower = Math.clamp((0.5 - power) / 0.3, 0, 1);
+            wanted = 1 + p.fluxTiltGain * Math.clamp(excess / p.fluxTiltXenon, 0, 1) * lowPower;
+        }
+        tipGain += (wanted - tipGain) * Math.min(1, DT / 5);
     }
 
     // ---------------------------------------------------------------- kinetics
@@ -231,17 +307,66 @@ public final class ReactorCore {
         return p.beta * power / (p.generationTime * p.lambda);
     }
 
+    // ---------------------------------------------------------------- steam explosion
+
+    /**
+     * A prompt-critical excursion in a water-cooled core puts more energy into the fuel than the water can carry away:
+     * past {@link Params#explosionPower} times nominal, with more than {@link Params#explosionEnergy} full-power seconds
+     * within {@link Params#explosionWindow} seconds, the core explodes. The excursion is armed once power passes the
+     * limit and lasts until power falls under half of it: a spike that ends before enough energy is out only heats the
+     * fuel; a slow cooling failure melts down instead.
+     */
+    private void watchExcursion(Inputs in, Params p) {
+        history[historyAt] = power * DT;
+        historyAt = (historyAt + 1) % HISTORY;
+        if (exploded || in.type.coolant != ReactorType.Coolant.WATER || p.explosionPower <= 0) return;
+        if (power > p.explosionPower) excursionArmed = true;
+        else if (power < p.explosionPower / 2) excursionArmed = false;
+        if (!excursionArmed) return;
+        int window = (int) Math.clamp(Math.round(p.explosionWindow / DT), 1, HISTORY);
+        double energy = 0;
+        for (int i = 1; i <= window; i++) energy += history[(historyAt - i + HISTORY) % HISTORY];
+        if (energy > p.explosionEnergy) {
+            exploded = true;
+            explosionEnergy = energy;
+            if (!tripped) trip(TripReason.EXCURSION);
+        }
+    }
+
+    /** True once the core has blown apart in a steam explosion. The controller acts on it once. */
+    public boolean exploded() {
+        return exploded;
+    }
+
+    /** Full-power seconds of the excursion that blew the core apart. */
+    public double explosionEnergy() {
+        return explosionEnergy;
+    }
+
+    /** Fission energy of the last given seconds, in full-power seconds. */
+    public double recentEnergy(double seconds) {
+        int window = (int) Math.clamp(Math.round(seconds / DT), 1, HISTORY);
+        double energy = 0;
+        for (int i = 1; i <= window; i++) energy += history[(historyAt - i + HISTORY) % HISTORY];
+        return energy;
+    }
+
     // ---------------------------------------------------------------- control rods
 
-    private void moveRods(Inputs in, Params p, double rhoOther) {
+    private void moveRods(Inputs in, Params p, double rhoOther, double target) {
+        ormInterlocked = false;
         if (tripped) {
-            for (ControlRod r : in.rods) r.insertion = approach(r.insertion, 1, DT / p.stroke(r.type, true));
+            for (ControlRod r : in.rods) {
+                if (r.scramFrom < 0) r.scramFrom = r.insertion;
+                r.insertion = approach(r.insertion, 1, DT / p.stroke(r.type, true));
+            }
             return;
         }
-        double autoTarget = regulatorInsertion(in, p, rhoOther);
+        for (ControlRod r : in.rods) r.scramFrom = -1;
+        double autoTarget = regulatorInsertion(in, p, rhoOther, target);
         for (ControlRod r : in.rods) {
-            double target = r.automatic() ? autoTarget : r.manualTarget;
-            r.insertion = approach(r.insertion, target, DT / p.stroke(r.type, false));
+            double t = r.automatic() ? autoTarget : r.manualTarget;
+            r.insertion = approach(r.insertion, t, DT / p.stroke(r.type, false));
         }
     }
 
@@ -252,13 +377,13 @@ public final class ReactorCore {
      * fuel: it passes by itself. A tripped core waiting to restart asks for fuel only when it could never restart,
      * even with all its xenon gone.
      */
-    private void updateFuelLimited(Inputs in, Params p, double rhoFree) {
+    private void updateFuelLimited(Inputs in, Params p, double rhoFree, double target) {
         boolean anyAuto = false;
         for (ControlRod r : in.rods) anyAuto |= r.automatic();
         boolean limited;
-        if (!anyAuto || in.targetPower <= 0 || in.fuelledRods == 0) limited = false;
+        if (!anyAuto || target <= 0 || in.fuelledRods == 0) limited = false;
         else if (tripped) limited = in.autoRestart && resetBlocker(in, p) == null && rhoFree + xenonFreeBonus(p) < p.restartExcessDollars * p.beta;
-        else limited = rhoFree + xenonDollarsBeta(p) * (1 - p.xenonEquilibrium(in.targetPower)) < p.refuelExcessDollars * p.beta;
+        else limited = rhoFree + xenonDollarsBeta(p) * (1 - p.xenonEquilibrium(Math.min(target, 1))) < p.refuelExcessDollars * p.beta;
         fuelLimitedTime = limited ? fuelLimitedTime + DT : 0;
     }
 
@@ -331,9 +456,10 @@ public final class ReactorCore {
     /**
      * Insertion for the automatically driven rods. The regulator asks for the reactivity that gives a power period
      * toward the target (one-group inhour relation), limits how fast reactivity changes, then finds the common
-     * insertion of the automatic rods that gives it.
+     * insertion of the automatic rods that gives it. In an RBMK-style core the ORM interlock then keeps the
+     * graphite-tipped rods in far enough, unless the Xenon override is on.
      */
-    private double regulatorInsertion(Inputs in, Params p, double rhoOther) {
+    private double regulatorInsertion(Inputs in, Params p, double rhoOther, double target) {
         double sumWorth = 0, sumTip = 0, meanX = 0, manualRho = 0;
         int autoCount = 0;
         for (ControlRod r : in.rods) {
@@ -343,29 +469,32 @@ public final class ReactorCore {
                 if (r.type == RodType.GRAPHITE_TIPPED) sumTip += r.worth * p.graphiteTipFraction;
                 meanX += r.insertion;
             } else {
-                manualRho += r.reactivity(p);
+                manualRho += ControlRod.reactivity(r.type, r.worth, r.insertion, p);
             }
         }
         if (autoCount == 0) return 1;
         meanX /= autoCount;
-        if (in.targetPower <= 0 || in.fuelledRods == 0) return 1;
+        if (target <= 0 || in.fuelledRods == 0) return 1;
 
-        double rhoNow = rhoOther + rodReactivity(in.rods, p);
-        double error = Math.log(in.targetPower / Math.max(power, 1e-12));
-        double wanted = Math.clamp(error / p.regulatorTau, -p.regulatorMaxDownRate, 1 / p.regulatorMinPeriod);
+        double minPeriod = in.overrides.contains(OverrideMode.FAST_START) ? p.fastStartPeriod : p.regulatorMinPeriod;
+        double rhoNow = rhoOther + rodReactivity(in.rods, p, tipGain);
+        double error = Math.log(target / Math.max(power, 1e-12));
+        // Fast start shortens the regulator's time constant in step with its period.
+        double tau = p.regulatorTau * minPeriod / p.regulatorMinPeriod;
+        double wanted = Math.clamp(error / tau, -p.regulatorMaxDownRate, 1 / minPeriod);
         double rhoNeed = inhour(wanted, p);
         // The inhour relation assumes precursors in equilibrium. After a fast power drop they are not: power then
         // rebounds faster than the reactivity alone suggests. If the measured period gets shorter than the
         // regulator's minimum, take off the reactivity difference between the two periods. The 5% allowance keeps
         // this out of an ordinary climb at exactly the minimum period, where rounding alone would make it chatter.
-        double fastest = 1 / p.regulatorMinPeriod;
+        double fastest = 1 / minPeriod;
         if (power > 1e-4 && omega > 1.05 * fastest) rhoNeed = Math.min(rhoNeed, rhoNow + inhour(fastest, p) - inhour(omega, p));
         // Adding reactivity makes power jump promptly by about (beta - rho_before)/(beta - rho_after), so the
         // withdrawal rate is limited to keep that prompt rise at half the regulator's allowed rate, plus a floor
         // rate near critical. Inserting rods is never limited beyond drive speed.
         // At source level, deep subcritical, the rods drive out at full speed up to one dollar below critical:
         // prompt jumps there stay far below the range the period trip watches.
-        double rateUp = Math.max(p.regulatorRampDollars * p.beta, (p.beta - rhoNow) * 0.5 / p.regulatorMinPeriod);
+        double rateUp = Math.max(p.regulatorRampDollars * p.beta, (p.beta - rhoNow) * 0.5 / minPeriod);
         double rhoCommand;
         if (rhoNeed <= rhoNow) rhoCommand = rhoNeed;
         // (The 1% band hands over cleanly to the rate limit: burnup lowers reactivity a hair every tick.)
@@ -395,7 +524,37 @@ public final class ReactorCore {
             prevX = x;
             prevF = f;
         }
-        return Double.isNaN(bestX) ? closestX : bestX;
+        double x = Double.isNaN(bestX) ? closestX : bestX;
+        if (in.type == ReactorType.RBMK && !in.overrides.contains(OverrideMode.XENON)) {
+            double floor = ormInterlockInsertion(in.rods, p);
+            if (x < floor) {
+                x = floor;
+                ormInterlocked = true;
+            }
+        }
+        return x;
+    }
+
+    /**
+     * ORM interlock: the least common insertion of the automatic graphite-tipped rods that keeps the inserted
+     * graphite-tipped worth (hand-set rods included) at the ORM limit. 0 when there are none or the limit is met.
+     */
+    private static double ormInterlockInsertion(List<ControlRod> rods, Params p) {
+        double limit = ormLimit(rods, p), manual = 0, autoWorth = 0;
+        for (ControlRod r : rods) {
+            if (r.type != RodType.GRAPHITE_TIPPED) continue;
+            if (r.automatic()) autoWorth += r.worth;
+            else manual += r.worth * ControlRod.integralWorth(r.insertion);
+        }
+        double need = limit - manual;
+        if (autoWorth <= 0 || need <= 0) return 0;
+        double share = Math.min(1, need / autoWorth), lo = 0, hi = 1;
+        for (int k = 0; k < 40; k++) {
+            double mid = (lo + hi) / 2;
+            if (ControlRod.integralWorth(mid) < share) lo = mid;
+            else hi = mid;
+        }
+        return hi;
     }
 
     /** Reactivity that holds a steady inverse period omega (one-group inhour equation). */
@@ -424,26 +583,66 @@ public final class ReactorCore {
         return count == 0 ? Double.NaN : inserted / (total / count);
     }
 
+    /** Inserted graphite-tipped rod worth (reactivity). */
+    public static double ormReactivity(List<ControlRod> rods) {
+        double inserted = 0;
+        for (ControlRod r : rods) if (r.type == RodType.GRAPHITE_TIPPED) inserted += r.worth * ControlRod.integralWorth(r.insertion);
+        return inserted;
+    }
+
+    /**
+     * The ORM limit, as reactivity: what the graphite-tipped rods hold with every one at {@link Params#ormMinInsertion}.
+     * core with so few that they could not hold even that.
+     */
+    public static double ormLimit(List<ControlRod> rods, Params p) {
+        double total = 0;
+        for (ControlRod r : rods) if (r.type == RodType.GRAPHITE_TIPPED) total += r.worth;
+        return total * ControlRod.integralWorth(p.ormMinInsertion);
+    }
+
     /** True when graphite-tipped rods are so far out that a SCRAM would first add reactivity in a dangerous amount. */
     public static boolean ormLow(List<ControlRod> rods, Params p) {
-        int count = 0;
-        for (ControlRod r : rods) if (r.type == RodType.GRAPHITE_TIPPED) count++;
-        return count > 0 && orm(rods) < p.ormMinFraction * count;
+        boolean any = false;
+        for (ControlRod r : rods) any |= r.type == RodType.GRAPHITE_TIPPED;
+        return any && ormReactivity(rods) < ormLimit(rods, p) * (1 - 1e-6);
+    }
+
+    /**
+     * The low-ORM warning is given only in RBMK-style cores, where the graphite tips' positive scram combines with the
+     * steam void. Elsewhere graphite-tipped rods are just the cheap, slow option.
+     */
+    public static boolean ormWarning(ReactorType type, boolean ormLow, double power, boolean tripped) {
+        return type == ReactorType.RBMK && ormLow && power > 0.01 && !tripped;
     }
 
     // ---------------------------------------------------------------- protection
 
     private TripReason checkLimits(Inputs in, Params p) {
-        if (power > p.tripPower) return TripReason.HIGH_POWER;
-        if (power > 1e-4 && omega > 1 / p.tripPeriod) return TripReason.SHORT_PERIOD;
+        Set<OverrideMode> o = in.overrides;
+        if (!o.contains(OverrideMode.OVERPOWER) && power > p.tripPower) return TripReason.HIGH_POWER;
+        if (!o.contains(OverrideMode.FAST_START) && power > 1e-4 && omega > 1 / p.tripPeriod) return TripReason.SHORT_PERIOD;
         if (in.hottestFraction > p.tripFuelTemp) return TripReason.HIGH_FUEL_TEMP;
-        if (failedWindows >= p.coolingWindowsToTrip) return TripReason.LOW_COOLING;
-        if (in.type.coolantCooled() && in.coolantMargin < p.tripCoolantLevel) return coolantReason(in);
+        // The cooling check is for vent-cooled cores; coolant-cooled ones are guarded by their flow.
+        if (!in.type.coolantCooled() && failedWindows >= p.coolingWindowsToTrip) return TripReason.LOW_COOLING;
+        if (in.type.coolantCooled()) {
+            if (!o.contains(OverrideMode.LOW_FLOW)) {
+                double thermal = thermalPower();
+                boolean low = thermal > 0.01 && flowAverage < p.tripLowFlow * requiredFlow(in.type, thermal, p);
+                lowFlowTime = low ? lowFlowTime + DT : 0;
+                if (lowFlowTime >= p.tripLowFlowSeconds) return TripReason.LOW_FLOW;
+                if (thermal > 0.01 && outletTooHot(in.type, p)) return TripReason.HIGH_OUTLET_TEMP;
+            }
+            if (in.outletRoom < p.tripCoolantLevel) return TripReason.HOT_COOLANT_BACKUP;
+        }
         return TripReason.NONE;
     }
 
-    private static TripReason coolantReason(Inputs in) {
-        return in.hotSideFull ? TripReason.HOT_COOLANT_BACKUP : TripReason.LOW_COOLANT;
+    private boolean outletTooHot(ReactorType type, Params p) {
+        return switch (type) {
+            case MAGNOX -> loop.outletTemp() > p.tripMagnoxOutlet;
+            case RBMK -> loop.exitQuality() > p.tripSteamQuality;
+            case UNCLASSIFIED -> false;
+        };
     }
 
     private void trip(TripReason reason) {
@@ -451,15 +650,24 @@ public final class ReactorCore {
         tripReason = reason;
         restartTimer = 0;
         xenonWaitIn = 0;
+        lowFlowTime = 0;
     }
 
     /** Conditions that must hold before a tripped reactor may be reset; null when safe, else the blocking reason. */
     public TripReason resetBlocker(Inputs in, Params p) {
+        if (exploded) return TripReason.EXCURSION;
         if (in.scramSignal) return TripReason.MANUAL;
         if (in.hottestFraction > p.tripFuelTemp * 0.75) return TripReason.HIGH_FUEL_TEMP;
-        if (failedWindows > 0) return TripReason.LOW_COOLING;
-        // Twice the trip level, so a reset does not trip again at once as the ports drain a little.
-        if (in.type.coolantCooled() && in.coolantMargin < Math.min(1, 2 * p.tripCoolantLevel)) return coolantReason(in);
+        if (!in.type.coolantCooled() && failedWindows > 0) return TripReason.LOW_COOLING;
+        if (in.type.coolantCooled()) {
+            if (!in.overrides.contains(OverrideMode.LOW_FLOW)) {
+                // Enough flow for the target power, with a margin, so a restart does not trip again on low flow.
+                double power = Math.max(Math.min(in.targetPower, 1), thermalPower());
+                if (flowAverage < p.tripLowFlow / 0.75 * requiredFlow(in.type, power, p)) return TripReason.LOW_FLOW;
+            }
+            // Twice the trip level, so a reset does not trip again at once as the ports fill a little.
+            if (in.outletRoom < Math.min(1, 2 * p.tripCoolantLevel)) return TripReason.HOT_COOLANT_BACKUP;
+        }
         return null;
     }
 
@@ -474,13 +682,15 @@ public final class ReactorCore {
         return blocker;
     }
 
-    private void updateAutoRestart(Inputs in, Params p, double rhoFree) {
+    private void updateAutoRestart(Inputs in, Params p, double rhoFree, double target) {
         // Xenon only changes over minutes: once a second is plenty.
         if (--xenonWaitIn <= 0) {
             xenonWaitIn = 20;
             xenonWait = restartWait(rhoFree, p);
         }
-        if (!in.autoRestart || resetBlocker(in, p) != null || power > 0.01 || xenonWait > 0) {
+        // The Xenon override restarts without waiting for the xenon: the regulator pulls the rods out as far as it takes.
+        boolean xenonHolds = xenonWait > 0 && !in.overrides.contains(OverrideMode.XENON);
+        if (!in.autoRestart || target <= 0 || resetBlocker(in, p) != null || power > 0.01 || xenonHolds) {
             restartTimer = 0;
             return;
         }
@@ -589,6 +799,30 @@ public final class ReactorCore {
         return voidFraction;
     }
 
+    /** Flow at the ports averaged over {@link Params#flowAverageSeconds}, mB/t. */
+    public double flowAverage() {
+        return flowAverage;
+    }
+
+    /** Flow through the core, mB/t: follows the ports' flow with the pumps' coastdown. */
+    public double coreFlow() {
+        return coreFlow;
+    }
+
+    /** The coolant's state on the last step (void, steam quality, outlet temperature, fuel heat targets). */
+    public CoolantLoop.State coolant() {
+        return loop;
+    }
+
+    /** Graphite tips' positive scram relative to normal: above 1 while the xenon flux tilt is on. */
+    public double tipGain() {
+        return tipGain;
+    }
+
+    /** True when the ORM interlock held the regulator's graphite-tipped rods in on the last step. */
+    public boolean ormInterlocked() {
+        return ormInterlocked;
+    }
 
     /** Xenon relative to its steady level at 100% power. */
     public double xenon() {
@@ -659,6 +893,13 @@ public final class ReactorCore {
         tag.putDouble("Iodine", iodine);
         tag.putDouble("Xenon", xenon);
         tag.putDouble("XenonWait", xenonWait);
+        if (flowStarted) {
+            tag.putDouble("FlowAverage", flowAverage);
+            tag.putDouble("CoreFlow", coreFlow);
+        }
+        tag.putDouble("TipGain", tipGain);
+        tag.putBoolean("Exploded", exploded);
+        tag.putDouble("ExplosionEnergy", explosionEnergy);
     }
 
     public void load(CompoundTag tag) {
@@ -689,6 +930,13 @@ public final class ReactorCore {
         // Saved before xenon existed: start it at its steady level for the saved power, so a running reactor does not
         // suddenly find itself without its xenon (several dollars of reactivity).
         xenonUnset = !tag.contains("Xenon");
+        // Saved before flow was measured: the first measurement sets it.
+        flowStarted = tag.contains("CoreFlow");
+        flowAverage = tag.getDouble("FlowAverage");
+        coreFlow = tag.getDouble("CoreFlow");
+        tipGain = tag.contains("TipGain") ? tag.getDouble("TipGain") : 1;
+        exploded = tag.getBoolean("Exploded");
+        explosionEnergy = tag.getDouble("ExplosionEnergy");
         // The cooling window restarts after a load: stored rod heat may have changed while unloaded.
         windowStartHeat = Double.NaN;
     }

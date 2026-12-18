@@ -511,7 +511,7 @@ final class ReactorScenes {
         scene.world().showSection(util.select().position(LOOP_PORT), Direction.DOWN);
         scene.idle(15);
         scene.overlay().showText(80)
-                .text("One Coolant Port is enough: pipes can fill it with cold coolant and drain hot coolant from it")
+                .text("One Coolant Port is enough: pipes fill it with cold coolant and drain hot coolant from its sides. Water the core does not boil comes out of the bottom, for a pump to send back in")
                 .pointAt(util.vector().topOf(LOOP_PORT))
                 .placeNearTarget()
                 .attachKeyFrame();

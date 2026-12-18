@@ -98,7 +98,7 @@ public class NeutronDetectorBlockEntity extends SmartBlockEntity implements IHav
             }
             case ALARM -> {
                 if (core.tripped()) yield 15;
-                boolean warning = c.ormWarning(CnaConfig.params()) || core.coolingRatio() < 0.75;
+                boolean warning = c.ormWarning(CnaConfig.params()) || core.coolingRatio() < 0.75 || !c.overrides().isEmpty();
                 yield warning ? 8 : 0;
             }
             // 15 at 2.5 times the steady full-power level, about the peak after a trip from full power.

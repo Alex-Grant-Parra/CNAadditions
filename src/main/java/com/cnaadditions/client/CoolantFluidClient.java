@@ -15,6 +15,7 @@ public final class CoolantFluidClient {
     public static void register(RegisterClientExtensionsEvent event) {
         event.registerFluidType(tinted(0xFFE6E9EC), CoolantFluids.STEAM_TYPE.get());
         event.registerFluidType(tinted(0xFFB08A78), CoolantFluids.HOT_CO2_TYPE.get());
+        event.registerFluidType(tinted(0xFFC8E6A0), CoolantFluids.CONTAMINATED_STEAM_TYPE.get());
         for (com.cnaadditions.fuel.ProcessFluids.Entry e : com.cnaadditions.fuel.ProcessFluids.ALL)
             event.registerFluidType(tinted(e.tint), e.type.get());
     }

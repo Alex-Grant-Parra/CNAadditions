@@ -14,7 +14,8 @@ import net.minecraft.network.chat.MutableComponent;
 public final class ReactorReadout {
     public enum Stat {
         STATUS, POWER, THERMAL_POWER, TARGET_POWER, PERIOD, REACTIVITY, FUEL_TEMPERATURE, ROD_INSERTION, ORM,
-        DECAY_HEAT, SHUTDOWN_MARGIN, FUELLED_RODS, REACTOR_TYPE, FUEL_BURNUP, REFUEL, COOLANT_LEVEL, STEAM_VOID, XENON, XENON_RESTART;
+        DECAY_HEAT, SHUTDOWN_MARGIN, FUELLED_RODS, REACTOR_TYPE, FUEL_BURNUP, REFUEL, COOLANT_LEVEL, STEAM_VOID, XENON, XENON_RESTART,
+        COOLANT_FLOW, COOLANT_OUTLET, OVERRIDES, CONTAINMENT, HYDROGEN;
 
         public String key() {
             return "cnaadditions.display_source.reactor_control." + name().toLowerCase(Locale.ROOT);
@@ -77,9 +78,38 @@ public final class ReactorReadout {
                 yield Component.literal(Double.isNaN(b) || !r.contains("Burnup") ? "-" : String.format(Locale.ROOT, "%.1f%%", b * 100));
             }
             case REFUEL -> Component.translatable(r.getBoolean("FuelLimited") ? "cnaadditions.goggles.refuel_needed" : "cnaadditions.goggles.refuel_ok");
+            // Flow as a share of what the core needs now (the low flow trip acts below 60%).
             case COOLANT_LEVEL -> {
-                double level = r.contains("CoolantLevel") ? r.getDouble("CoolantLevel") : -1;
-                yield Component.literal(level < 0 ? "-" : String.format(Locale.ROOT, "%.0f%%", level * 100));
+                double flow = r.contains("Flow") ? r.getDouble("Flow") : -1, need = r.getDouble("FlowNeeded");
+                yield Component.literal(flow < 0 ? "-" : need <= 1e-6 ? "OK" : String.format(Locale.ROOT, "%.0f%%", flow / need * 100));
+            }
+            case COOLANT_FLOW -> {
+                double flow = r.contains("Flow") ? r.getDouble("Flow") : -1;
+                yield Component.literal(flow < 0 ? "-" : String.format(Locale.ROOT, "%.1f / %.1f mB/t", flow, r.getDouble("FlowNeeded")));
+            }
+            case COOLANT_OUTLET -> {
+                if (!type().coolantCooled()) yield Component.literal("-");
+                if (type() == ReactorType.RBMK) yield Component.translatable("cnaadditions.goggles.steam_quality", String.format(Locale.ROOT, "%.0f%%", r.getDouble("Quality") * 100));
+                yield Component.literal(String.format(Locale.ROOT, "%.0f \u00b0C", r.getDouble("Outlet")));
+            }
+            case OVERRIDES -> {
+                String on = r.getString("Overrides");
+                if (on.isEmpty()) yield Component.translatable("cnaadditions.goggles.none");
+                MutableComponent c = Component.empty();
+                boolean first = true;
+                for (String name : on.split(",")) {
+                    if (!first) c.append(", ");
+                    c.append(Component.translatable("cnaadditions.override." + name.toLowerCase(Locale.ROOT)));
+                    first = false;
+                }
+                yield c;
+            }
+            case CONTAINMENT -> r.getBoolean("Contained")
+                    ? Component.translatable("cnaadditions.goggles.contained", r.getInt("Volume"), String.format(Locale.ROOT, "%.0f", r.getDouble("Rating")))
+                    : Component.translatable("cnaadditions.goggles.not_contained");
+            case HYDROGEN -> {
+                double h = r.contains("Hydrogen") ? r.getDouble("Hydrogen") : -1;
+                yield Component.literal(h < 0 ? "-" : String.format(Locale.ROOT, "%.1f%%", h * 100));
             }
             case STEAM_VOID -> Component.literal(r.getBoolean("Voids") ? String.format(Locale.ROOT, "%.0f%%", r.getDouble("Void") * 100) : "-");
             case XENON -> {
@@ -122,6 +152,9 @@ public final class ReactorReadout {
             default -> ChatFormatting.GOLD;
         };
         lines.add(statusText().withStyle(colour));
+        if (!r.getString("Overrides").isEmpty())
+            lines.add(Component.translatable("cnaadditions.goggles.override_on", value(Stat.OVERRIDES)).withStyle(ChatFormatting.RED));
+        if (r.getBoolean("Exploded")) lines.add(Component.translatable("cnaadditions.goggles.exploded").withStyle(ChatFormatting.DARK_RED));
         if (!s.operating) {
             if (s == ReactorControllerBlockEntity.Status.LOW_SHUTDOWN_MARGIN)
                 lines.add(line("shutdown_margin", value(Stat.SHUTDOWN_MARGIN)));
@@ -138,14 +171,23 @@ public final class ReactorReadout {
         lines.add(line("reactivity", value(Stat.REACTIVITY)));
         lines.add(line("rod_insertion", value(Stat.ROD_INSERTION)));
         if (type().coolantCooled()) {
-            Component coolant = line("coolant_level", value(Stat.COOLANT_LEVEL));
-            boolean low = r.getDouble("CoolantLevel") < 0.5;
-            lines.add(low ? coolant.copy().withStyle(ChatFormatting.GOLD) : coolant);
-            if (low && r.getBoolean("HotBackup"))
+            Component flow = line("coolant_flow", value(Stat.COOLANT_FLOW));
+            boolean low = r.getDouble("Flow") < r.getDouble("FlowNeeded") * 0.75;
+            lines.add(low ? flow.copy().withStyle(ChatFormatting.GOLD) : flow);
+            lines.add(line(type() == ReactorType.RBMK ? "coolant_quality" : "coolant_outlet", value(Stat.COOLANT_OUTLET)));
+            if (r.getDouble("OutletRoom") < 0.5)
                 lines.add(Component.translatable("cnaadditions.goggles.hot_backup", Component.translatable(
                         "cnaadditions.goggles.hot_backup." + r.getString("Coolant").toLowerCase(java.util.Locale.ROOT))).withStyle(ChatFormatting.GOLD));
         }
         if (r.getBoolean("Voids")) lines.add(line("steam_void", value(Stat.STEAM_VOID)));
+        if (r.getBoolean("OrmInterlock")) lines.add(Component.translatable("cnaadditions.goggles.orm_interlock").withStyle(ChatFormatting.GOLD));
+        if (r.getInt("FailedFuel") > 0)
+            lines.add(Component.translatable("cnaadditions.goggles.failed_fuel", r.getInt("FailedFuel")).withStyle(ChatFormatting.RED));
+        lines.add(line("containment", value(Stat.CONTAINMENT)));
+        if (r.getBoolean("Contained") && r.getDouble("Hydrogen") > 0.001) {
+            Component h = line("hydrogen", value(Stat.HYDROGEN));
+            lines.add(r.getDouble("Hydrogen") > 0.02 ? h.copy().withStyle(ChatFormatting.RED) : h);
+        }
         if (!Double.isNaN(r.getDouble("Orm"))) {
             Component orm = line("orm", value(Stat.ORM));
             lines.add(r.getBoolean("OrmLow") ? orm.copy().withStyle(ChatFormatting.RED) : orm);

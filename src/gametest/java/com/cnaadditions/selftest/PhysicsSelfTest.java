@@ -1,6 +1,8 @@
 package com.cnaadditions.selftest;
 
 import com.cnaadditions.reactor.physics.ControlRod;
+import com.cnaadditions.reactor.physics.CoolantLoop;
+import com.cnaadditions.reactor.physics.OverrideMode;
 import com.cnaadditions.reactor.physics.FluxSplit;
 import com.cnaadditions.reactor.physics.FuelKind;
 import com.cnaadditions.reactor.physics.Params;
@@ -37,13 +39,12 @@ final class PhysicsSelfTest {
     private double storedHeat;
     private boolean coolingLost;
     private double minPeriod;
-    // Coolant-cooled types: one lumped rod heat, and the coolant ports' cold and hot tanks (two ports of 8000 mB).
+    // Coolant-cooled types: one lumped rod heat, and the flow the pumps deliver to the ports (mB/t).
     private ReactorType type = ReactorType.UNCLASSIFIED;
-    private double rodHeat, cold, hot, inflow, outflow;
+    private double rodHeat, inflow, maxHeatShare;
     /** Fuel in the channels of {@link #channels}, and the core type its multiplication factor is read for. */
     private FuelKind fuelKind = FuelKind.LEGACY;
     private ReactorType fuelCore = ReactorType.UNCLASSIFIED;
-    private static final double TANKS = 16_000;
 
     private PhysicsSelfTest() {}
 
@@ -103,20 +104,15 @@ final class PhysicsSelfTest {
             r.manualTarget = 0;
         }
         core.setSteadyState(0.5, 16, 16.5, p);
+        core.setXenon(p.iodineShare * 0.5, 1); // the fuel k counts full-power xenon: exactly critical
+        check.accept(String.format("all graphite rods out is flagged as low ORM (%.2f $ inserted, limit %.2f $)", ReactorCore.ormReactivity(rods) / p.beta,
+                ReactorCore.ormLimit(rods, p) / p.beta), ReactorCore.ormLow(rods, p));
         runFor(2);
-        check.accept("all graphite rods out is flagged as low ORM", ReactorCore.ormLow(rods, p));
         check.accept("low ORM is warned about only in RBMK-style cores, at power and not tripped",
-                com.cnaadditions.reactor.control.ReactorControllerBlockEntity.ormWarning(com.cnaadditions.reactor.physics.ReactorType.RBMK, true, 0.5, false)
-                        && !com.cnaadditions.reactor.control.ReactorControllerBlockEntity.ormWarning(com.cnaadditions.reactor.physics.ReactorType.UNCLASSIFIED, true, 0.5, false)
-                        && !com.cnaadditions.reactor.control.ReactorControllerBlockEntity.ormWarning(com.cnaadditions.reactor.physics.ReactorType.MAGNOX, true, 0.5, false)
-                        && !com.cnaadditions.reactor.control.ReactorControllerBlockEntity.ormWarning(com.cnaadditions.reactor.physics.ReactorType.RBMK, true, 0.5, true));
-        check.accept("heat exchanger comparator: 1 level per 500 heat/s, any flow reads at least 1, capped at 15",
-                com.cnaadditions.coolant.HeatExchangerBlockEntity.comparatorLevel(0) == 0
-                        && com.cnaadditions.coolant.HeatExchangerBlockEntity.comparatorLevel(1) == 1
-                        && com.cnaadditions.coolant.HeatExchangerBlockEntity.comparatorLevel(500) == 1
-                        && com.cnaadditions.coolant.HeatExchangerBlockEntity.comparatorLevel(501) == 2
-                        && com.cnaadditions.coolant.HeatExchangerBlockEntity.comparatorLevel(6300) == 13
-                        && com.cnaadditions.coolant.HeatExchangerBlockEntity.comparatorLevel(1e6f) == 15);
+                ReactorCore.ormWarning(ReactorType.RBMK, true, 0.5, false)
+                        && !ReactorCore.ormWarning(ReactorType.UNCLASSIFIED, true, 0.5, false)
+                        && !ReactorCore.ormWarning(ReactorType.MAGNOX, true, 0.5, false)
+                        && !ReactorCore.ormWarning(ReactorType.RBMK, true, 0.5, true));
         in.scramSignal = true;
         double peak = peakDuring(10);
         check.accept(String.format("RBMK positive scram: SCRAM at zero ORM first raises power, peak %.0f%% from 50%%", peak * 100), peak > 0.75);
@@ -173,6 +169,8 @@ final class PhysicsSelfTest {
         rackHeat(check);
         reactorTypes(check);
         xenon(check);
+        accidents(check);
+        overrides(check);
     }
 
     // ------------------------------------------------------------------ xenon
@@ -280,7 +278,7 @@ final class PhysicsSelfTest {
     private void reactorTypes(BiConsumer<String, Boolean> check) {
         for (ReactorType t : new ReactorType[] {ReactorType.RBMK, ReactorType.MAGNOX}) {
             String name = t.name();
-            buildTyped(t);
+            buildTyped(t, RodType.BORON_CARBIDE, 2);
             int reached = runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
             check.accept(String.format("%s: start-up from cold reaches 100%% in %d s, shortest period %.1f s, no trip", name, reached, minPeriod),
                     reached >= 0 && !core.tripped() && minPeriod > p.tripPeriod);
@@ -290,43 +288,86 @@ final class PhysicsSelfTest {
                     range[0] > 0.995 && range[1] < 1.005 && !core.tripped());
             double share = rodHeat / p.rodMeltdownHeat;
             check.accept(String.format("%s: rods settle at %.0f%% of meltdown heat at full power", name, share * 100), Math.abs(share - p.coolantRatedHeat) < 0.02);
-            if (t == ReactorType.RBMK)
-                check.accept(String.format("RBMK: steam void %.0f%% at full power", core.voidFraction() * 100), Math.abs(core.voidFraction() - p.rbmkNominalVoid) < 0.03);
-            else
-                check.accept("MAGNOX: CO2 never voids", core.voidFraction() == 0);
-            inflow = 0; // the coolant pump stops
+            if (t == ReactorType.RBMK) {
+                check.accept(String.format("RBMK: steam void %.0f%% at full power, steam quality %.1f%% leaving the core", core.voidFraction() * 100,
+                        core.coolant().exitQuality() * 100), Math.abs(core.voidFraction() - p.rbmkNominalVoid) < 0.03);
+            } else {
+                check.accept(String.format("MAGNOX: CO2 never voids; gas leaves at %.0f C", core.coolant().outletTemp()),
+                        core.voidFraction() == 0 && Math.abs(core.coolant().outletTemp() - p.magnoxOutlet) < 10);
+            }
+            inflow = 0; // the coolant pumps stop
+            maxHeatShare = 0;
             double peak = peakDuring(120);
-            check.accept(String.format("%s: coolant pump failure trips on low coolant (%s), peak power %.1f%%", name, core.tripReason(), peak * 100),
-                    core.tripReason() == TripReason.LOW_COOLANT && peak < 1.02);
+            check.accept(String.format("%s: coolant pump failure trips on low flow (%s), peak power %.1f%%, hottest fuel %.0f%% of meltdown",
+                    name, core.tripReason(), peak * 100, maxHeatShare * 100), core.tripReason() == TripReason.LOW_FLOW && peak < 1.02
+                    && maxHeatShare < p.tripFuelTemp && !core.exploded());
             TripReason blocked = core.reset(in, p);
-            check.accept(name + ": reset refused while the coolant ports are low", blocked == TripReason.LOW_COOLANT);
+            check.accept(name + ": reset refused while there is no flow: " + blocked, blocked == TripReason.LOW_FLOW);
         }
 
-        // Power coefficient: at 20% power, with the rods held still, add 0.1 dollars.
+        // Full flow at low power: the water warms but never boils. Flow cut back: the whole core boils.
+        buildTyped(ReactorType.RBMK, RodType.BORON_CARBIDE, 2);
+        in.targetPower = 0.2;
+        runUntil(10 * 60, () -> Math.abs(core.power() - 0.2) < 0.002);
+        runFor(600);
+        double fullFlowVoid = core.voidFraction();
+        inflow = 0.3 * nominalFlow();
+        runFor(120);
+        check.accept(String.format("RBMK at 20%%: full flow holds no steam (void %.1f%%); at 30%% flow the core boils (void %.0f%%), no trip",
+                fullFlowVoid * 100, core.voidFraction() * 100), fullFlowVoid < 0.005 && core.voidFraction() > 0.05 && !core.tripped());
+
+        // Power coefficient: at 20% power and 30% flow, with the rods held still and protection off, add 0.1 dollars.
         double[] peaks = new double[2];
+        double[] saved = {p.tripPower, p.tripPeriod, p.tripFuelTemp, p.tripCooling, p.tripLowFlow, p.tripMagnoxOutlet, p.tripSteamQuality};
         for (int i = 0; i < 2; i++) {
-            buildTyped(i == 0 ? ReactorType.RBMK : ReactorType.MAGNOX);
+            buildTyped(i == 0 ? ReactorType.RBMK : ReactorType.MAGNOX, RodType.BORON_CARBIDE, 2);
             in.targetPower = 0.2;
             runUntil(10 * 60, () -> Math.abs(core.power() - 0.2) < 0.002);
+            inflow = 0.3 * nominalFlow();
             runFor(600);
             for (ControlRod r : rods) r.manualTarget = r.insertion;
             in.fuelKSum += 0.1 * p.beta * (16 + p.leakageRods);
+            protectionOff();
             peaks[i] = peakDuring(180);
+            protectionOn(saved);
         }
-        check.accept(String.format("RBMK at 20%% with rods held: +0.1 $ runs away to %.0f%% (positive power coefficient at low power)", peaks[0] * 100),
+        check.accept(String.format("RBMK at 20%% and low flow, rods held, protection off: +0.1 $ runs away to %.0f%% (positive power coefficient)", peaks[0] * 100),
                 peaks[0] > 0.6);
-        check.accept(String.format("MAGNOX at 20%% with rods held: the same +0.1 $ settles at %.0f%% (negative power coefficient)", peaks[1] * 100),
+        check.accept(String.format("MAGNOX likewise: the same +0.1 $ settles at %.0f%% (negative power coefficient)", peaks[1] * 100),
                 peaks[1] < 0.35);
 
+        // Magnox outlet temperature follows flow.
+        buildTyped(ReactorType.MAGNOX, RodType.BORON_CARBIDE, 2);
+        runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        runFor(60);
+        inflow = 0.5 * nominalFlow();
+        runFor(60);
+        check.accept(String.format("MAGNOX: half flow at 100%% (gas heading for %.0f C) trips: %s", 250 + 150 / 0.5, core.tripReason()),
+                core.tripReason() == TripReason.HIGH_OUTLET_TEMP || core.tripReason() == TripReason.LOW_FLOW);
+        buildTyped(ReactorType.MAGNOX, RodType.BORON_CARBIDE, 2);
+        in.targetPower = 0.5;
+        runUntil(10 * 60, () -> Math.abs(core.power() - 0.5) < 0.005);
+        inflow = 0.5 * nominalFlow();
+        runFor(300);
+        check.accept(String.format("MAGNOX: half flow at 50%% is fine (gas at %.0f C, no trip)", core.coolant().outletTemp()),
+                !core.tripped() && Math.abs(core.coolant().outletTemp() - p.magnoxOutlet) < 10);
+
+        // Decay heat after shutdown: a core that loses all flow early heats up; after about 45 min it can sit dry.
+        buildTyped(ReactorType.RBMK, RodType.BORON_CARBIDE, 2);
+        runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        runFor(1800);
+        scramPulse();
+        runFor(45 * 60);
+        inflow = 0;
+        maxHeatShare = 0;
+        runFor(60 * 60);
+        check.accept(String.format("RBMK shut down 45 min, then all flow lost: decay heat %.1f%%, graphite sheds it, hottest fuel %.0f%% of meltdown",
+                core.thermalPower() * 100, maxHeatShare * 100), maxHeatShare < 0.45);
+
         // Loss of coolant with protection and regulator off: rods held where they were at full power.
-        double[] saved = {p.tripPower, p.tripPeriod, p.tripFuelTemp, p.tripCooling, p.tripCoolantLevel};
-        p.tripPower = 1e9;
-        p.tripPeriod = 1e-9;
-        p.tripFuelTemp = 1e9;
-        p.tripCooling = -1;
-        p.tripCoolantLevel = -1;
+        protectionOff();
         for (int i = 0; i < 2; i++) {
-            buildTyped(i == 0 ? ReactorType.RBMK : ReactorType.MAGNOX);
+            buildTyped(i == 0 ? ReactorType.RBMK : ReactorType.MAGNOX, RodType.BORON_CARBIDE, 2);
             runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
             runFor(300);
             for (ControlRod r : rods) r.manualTarget = r.insertion;
@@ -335,41 +376,225 @@ final class PhysicsSelfTest {
         }
         double magnoxEnd = core.power();
         check.accept(String.format("RBMK, protection off, coolant lost: the core voids and power surges to %.0f%%", peaks[0] * 100), peaks[0] > 10);
-        check.accept(String.format("MAGNOX, protection off, coolant lost: no surge (peak %.0f%%), Doppler alone brings power down to %.0f%%",
-                peaks[1] * 100, magnoxEnd * 100), peaks[1] < 1.02 && magnoxEnd < 0.5);
+        check.accept(String.format("MAGNOX, protection off, coolant lost: no surge (peak %.0f%%), Doppler alone brings power down to %.0f%%, no explosion",
+                peaks[1] * 100, magnoxEnd * 100), peaks[1] < 1.02 && magnoxEnd < 0.5 && !core.exploded());
+        protectionOn(saved);
+        type = ReactorType.UNCLASSIFIED;
+    }
+
+    private void protectionOff() {
+        p.tripPower = 1e9;
+        p.tripPeriod = 1e-9;
+        p.tripFuelTemp = 1e9;
+        p.tripCooling = -1;
+        p.tripLowFlow = 0;
+        p.tripMagnoxOutlet = 1e9;
+        p.tripSteamQuality = 2;
+    }
+
+    private void protectionOn(double[] saved) {
         p.tripPower = saved[0];
         p.tripPeriod = saved[1];
         p.tripFuelTemp = saved[2];
         p.tripCooling = saved[3];
-        p.tripCoolantLevel = saved[4];
+        p.tripLowFlow = saved[4];
+        p.tripMagnoxOutlet = saved[5];
+        p.tripSteamQuality = saved[6];
+    }
+
+    // ------------------------------------------------------------------ accidents
+
+    /**
+     * Chernobyl-style accidents. An RBMK-style core with graphite-tipped rods, run by an operator who does not
+     * understand it, explodes through the same chain of mistakes as in 1986; run correctly, the same core survives
+     * every pump stop. Deliberate routes (overrides) explode it too, and a Magnox core never does.
+     */
+    private void accidents(BiConsumer<String, Boolean> check) {
+        // The 1986 chain, protection on.
+        chernobylCore();
+        check.accept(String.format("RBMK, 8 graphite-tipped rods at steady 100%%: ORM %.2f $, no ORM warning", ReactorCore.ormReactivity(rods) / p.beta),
+                !ReactorCore.ormLow(rods, p) && !core.tripped());
+        in.targetPower = 0.2;
+        double lowest = 1, minOrm = Double.MAX_VALUE;
+        boolean interlocked = false;
+        for (int t = 0; t < 7 * 60 * TICKS_PER_SECOND; t++) {
+            tick();
+            lowest = Math.min(lowest, core.power());
+            minOrm = Math.min(minOrm, ReactorCore.ormReactivity(rods));
+            interlocked |= core.ormInterlocked();
+        }
+        check.accept(String.format("cut to 20%% for 7 min: xenon swells, the ORM interlock keeps the tips in (ORM never below %.2f $) and lets power sag to %.1f%%",
+                minOrm / p.beta, lowest * 100), interlocked && minOrm >= ReactorCore.ormLimit(rods, p) * 0.999 && lowest < 0.15 && !core.tripped());
+        // The operator overrides the interlock to fight the xenon at 7%, then pulls 6 of the 8 rods fully out by hand.
+        in.overrides.add(OverrideMode.XENON);
+        in.targetPower = 0.07;
+        runFor(4 * 60);
+        pullByHand(6, 0.005);
+        runFor(120);
+        boolean warned = ReactorCore.ormWarning(ReactorType.RBMK, ReactorCore.ormLow(rods, p), core.power(), core.tripped());
+        check.accept(String.format("... Xenon override on, 6 rods pulled out by hand: power held at %.1f%%, ORM %.2f $ and the warning is on; xenon flux tilt x%.1f",
+                core.power() * 100, ReactorCore.ormReactivity(rods) / p.beta, core.tipGain()), warned && core.tipGain() > 2 && Math.abs(core.power() - 0.07) < 0.01 && !core.tripped());
+        // The pumps' network is overstressed: they stop.
+        inflow = 0;
+        double peak = peakDuring(60);
+        check.accept(String.format("... the pumps stop: the %s SCRAM drives the tips into the bottom, power peaks at %.0fx nominal and the core explodes (%.0f full-power s)",
+                core.tripReason(), peak, core.explosionEnergy()), core.exploded() && peak > p.explosionPower && core.tripReason() == TripReason.LOW_FLOW);
+
+        // The same core run correctly: no rods pulled by hand, the interlock respected.
+        chernobylCore();
+        in.targetPower = 0.2;
+        runFor(20 * 60);
+        inflow = 0;
+        peak = peakDuring(120);
+        check.accept(String.format("the same core run correctly (interlock respected): pumps stop in the xenon pit, it trips on %s, peak %.1f%%, no explosion",
+                core.tripReason(), peak * 100), core.tripped() && !core.exploded() && peak < 0.3);
+        chernobylCore();
+        inflow = 0;
+        maxHeatShare = 0;
+        peak = peakDuring(120);
+        check.accept(String.format("... pumps stop at 100%%: trips on %s, peak %.1f%%, hottest fuel %.0f%% of meltdown, no explosion",
+                core.tripReason(), peak * 100, maxHeatShare * 100), core.tripped() && !core.exploded() && peak < 1.1 && maxHeatShare < p.tripFuelTemp);
+
+        // Loss of flow at power with the Low-flow running override on: nothing trips before the fuel dries out.
+        chernobylCore();
+        in.overrides.add(OverrideMode.LOW_FLOW);
+        inflow = 0;
+        maxHeatShare = 0;
+        double voidPeak = 0;
+        int trippedAt = -1;
+        for (int t = 0; t < 10 * 60 * TICKS_PER_SECOND; t++) {
+            tick();
+            voidPeak = Math.max(voidPeak, core.voidFraction());
+            if (trippedAt < 0 && core.tripped()) trippedAt = t / TICKS_PER_SECOND;
+        }
+        check.accept(String.format("Low-flow running override on, pumps stop at 100%%: void reaches %.0f%%, the fuel dries out and trips on %s after %d s, "
+                + "then decay heat with no flow takes the fuel to %.0f%% of meltdown heat", voidPeak * 100, core.tripReason(), trippedAt, maxHeatShare * 100),
+                voidPeak > 0.9 && core.tripReason() == TripReason.HIGH_FUEL_TEMP && maxHeatShare > p.claddingLimit);
+
+        // Deliberate: overrides on and every rod pulled out at once, 4.5 $ in a few seconds.
+        chernobylCore();
+        in.overrides.add(OverrideMode.OVERPOWER);
+        in.overrides.add(OverrideMode.FAST_START);
+        for (ControlRod r : rods) r.manualTarget = 0;
+        peak = peakDuring(60);
+        check.accept(String.format("deliberate: Overpower and Fast start on, every rod pulled by hand: power peaks at %.0fx, exploded: %s",
+                peak, core.exploded()), core.exploded());
+
+        // A Magnox core cannot explode this way: no water, no void.
+        buildTyped(ReactorType.MAGNOX, RodType.GRAPHITE_TIPPED, 8);
+        fuelForExcess(16, 3.0);
+        runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        in.overrides.add(OverrideMode.LOW_FLOW);
+        inflow = 0;
+        for (ControlRod r : rods) r.manualTarget = 0;
+        peakDuring(120);
+        check.accept("a Magnox core with flow lost, rods pulled and protection overridden never has a steam explosion", !core.exploded());
         type = ReactorType.UNCLASSIFIED;
     }
 
-    private void buildTyped(ReactorType t) {
+    /**
+     * An RBMK-style core with 8 graphite-tipped rods and 1 $ of excess (low, as Chernobyl 4's was late in its fuel
+     * cycle), run 2 hours at 100% so its xenon is steady.
+     */
+    private void chernobylCore() {
+        buildTyped(ReactorType.RBMK, RodType.GRAPHITE_TIPPED, 8);
+        fuelForExcess(16, 5.0);
+        runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        runFor(2 * 3600);
+    }
+
+    /** The operator pulls the first count rods fully out by hand, one at a time, at rate (stroke share) per second. */
+    private void pullByHand(int count, double rate) {
+        for (int i = 0; i < count; i++) {
+            ControlRod r = rods.get(i);
+            r.manualTarget = r.insertion;
+            while (r.manualTarget > 0 && !core.tripped()) {
+                r.manualTarget = Math.max(0, r.manualTarget - rate / TICKS_PER_SECOND);
+                tick();
+            }
+        }
+    }
+
+    /** Operator overrides: each one's reward is real, and its guard is gone. */
+    private void overrides(BiConsumer<String, Boolean> check) {
+        buildTyped(ReactorType.RBMK, RodType.BORON_CARBIDE, 2);
+        fuelForExcess(16, 3.0);
+        runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        in.targetPower = 1.5;
+        double[] range = holdRange(300, false);
+        check.accept(String.format("target 150%% without the Overpower override: held at 100%% (%.1f%%..%.1f%%)", range[0] * 100, range[1] * 100),
+                range[1] < 1.01 && !core.tripped());
+        in.overrides.add(OverrideMode.OVERPOWER);
+        int reached = runUntil(15 * 60, () -> Math.abs(core.power() - 1.5) < 0.015);
+        runFor(300);
+        check.accept(String.format("Overpower override: reaches 150%% in %d s and holds it, fuel at %.0f%% of meltdown heat, no trip",
+                reached, rodHeat / p.rodMeltdownHeat * 100), reached >= 0 && Math.abs(core.power() - 1.5) < 0.02 && !core.tripped());
+
+        buildTyped(ReactorType.RBMK, RodType.BORON_CARBIDE, 2);
+        fuelForExcess(16, 3.0);
+        int normal = runUntil(20 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        buildTyped(ReactorType.RBMK, RodType.BORON_CARBIDE, 2);
+        fuelForExcess(16, 3.0);
+        in.overrides.add(OverrideMode.FAST_START);
+        minPeriod = Double.MAX_VALUE;
+        reached = runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        check.accept(String.format("Fast start override: cold to 100%% in %d s against %d s without (period down to %.1f s), no trip", reached, normal, minPeriod),
+                reached >= 0 && reached * 3 < normal && minPeriod < p.tripPeriod && !core.tripped());
+
+        buildTyped(ReactorType.RBMK, RodType.BORON_CARBIDE, 2);
+        runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        inflow = 0.5 * nominalFlow();
+        runFor(10);
+        TripReason without = core.tripReason();
+        buildTyped(ReactorType.RBMK, RodType.BORON_CARBIDE, 2);
+        runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        in.overrides.add(OverrideMode.LOW_FLOW);
+        inflow = 0.5 * nominalFlow();
+        range = holdRange(600, false);
+        check.accept(String.format("half flow at 100%% trips (%s); with the Low-flow running override it runs on: %.1f%%..%.1f%%, void %.0f%%",
+                without, range[0] * 100, range[1] * 100, core.voidFraction() * 100), without == TripReason.LOW_FLOW && !core.tripped());
+
+        // Xenon override: a trip from full power restarts at once instead of waiting out the pit.
+        buildTyped(ReactorType.RBMK, RodType.BORON_CARBIDE, 2);
+        fuelForExcess(16, 2.0);
+        runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        runFor(2 * 3600);
+        in.autoRestart = true;
+        in.overrides.add(OverrideMode.XENON);
+        scramPulse();
+        runFor(1);
+        double predicted = core.xenonWait();
+        int restarted = runUntil(30 * 60, () -> !core.tripped());
+        check.accept(String.format("Xenon override: restarts after %d s instead of waiting %.0f min for the xenon", restarted, predicted / 60),
+                restarted >= 0 && restarted < predicted / 2);
+        in.autoRestart = false;
+        type = ReactorType.UNCLASSIFIED;
+    }
+
+    private double nominalFlow() {
+        return 16 * CoolantLoop.nominalFlow(type, p);
+    }
+
+    private void buildTyped(ReactorType t, RodType rodType, int count) {
         type = t;
         rodHeat = 0;
-        cold = TANKS;
-        hot = 0;
-        inflow = outflow = 1000; // pumps far faster than the core needs
-        build(16, RodType.BORON_CARBIDE, 2);
+        inflow = nominalFlow(); // pumps at the core's nominal circulation
+        build(16, rodType, count);
     }
 
     /** One tick of rod heat and coolant for a coolant-cooled type: the same rules as the controller's. */
     private void coolantTick() {
         double perRodFull = ROD_HEAT * type.heatMultiplier(p);
         double add = core.thermalPower() * perRodFull;
-        double want = rodHeat * p.coolantRemovalRate(perRodFull, p.rodMeltdownHeat);
-        double needMb = 16 * want / type.coolant.heatPerMb(p);
-        double avail = Math.min(cold, TANKS - hot);
-        double f = needMb > 1e-9 ? Math.min(1, avail / needMb) : (cold > 0 ? 1 : 0);
-        rodHeat += add - want * f;
-        cold -= needMb * f;
-        hot += needMb * f;
-        cold = Math.min(TANKS, cold + inflow);
-        hot = Math.max(0, hot - outflow);
+        CoolantLoop.State s = core.coolant();
+        double want = CoolantLoop.rodRemoval(rodHeat, perRodFull, p.rodMeltdownHeat, s);
+        double cap = CoolantLoop.capacity(type, core.coreFlow() / 16, p) * perRodFull;
+        double removed = (want < 0 ? (cap > 0 ? want : 0) : Math.min(want, cap)) + CoolantLoop.passiveRemoval(rodHeat, perRodFull, p.rodMeltdownHeat, p);
+        rodHeat = Math.max(0, rodHeat + add - removed);
+        maxHeatShare = Math.max(maxHeatShare, rodHeat / p.rodMeltdownHeat);
         in.type = type;
-        in.coolantShortfall = 1 - f;
-        in.coolantMargin = Math.min(cold, TANKS - hot) / TANKS;
+        in.cooledChannels = 16;
+        in.portFlow = Math.min(inflow, p.maxFlowMultiple * nominalFlow());
         in.averageRodHeat = rodHeat;
         in.totalRodHeat = 16 * rodHeat;
         in.heatAddedLastTick = 16 * add;

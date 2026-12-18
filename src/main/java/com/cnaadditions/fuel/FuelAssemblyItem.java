@@ -155,6 +155,17 @@ public class FuelAssemblyItem extends Item {
         tooltip.add(Component.translatable("cnaadditions.tooltip.assembly.life", formatTicks(remaining)).withStyle(ChatFormatting.GRAY));
         int cooling = coolingLeft(stack);
         if (cooling > 0) tooltip.add(Component.translatable("cnaadditions.tooltip.assembly.hot", formatTicks(cooling)).withStyle(ChatFormatting.RED));
+        int damage = com.cnaadditions.reactor.control.ReactorControllerBlockEntity.fuelDamage(stack);
+        if (damage > 0) {
+            var p = com.cnaadditions.CnaConfig.params();
+            if (com.cnaadditions.reactor.control.ReactorControllerBlockEntity.failed(stack, p)) {
+                tooltip.add(Component.translatable("cnaadditions.tooltip.fuel_failed").withStyle(ChatFormatting.RED));
+            } else {
+                double share = damage / (p.fuelDamageLimit * 20 * 100);
+                tooltip.add(Component.translatable("cnaadditions.tooltip.fuel_damage", String.format(Locale.ROOT, "%.0f%%", share * 100))
+                        .withStyle(ChatFormatting.GOLD));
+            }
+        }
         String info = "cnaadditions.tooltip." + BuiltInRegistries.ITEM.getKey(this).getPath();
         tooltip.add(Component.translatable(info).withStyle(ChatFormatting.DARK_GRAY));
         if (kind != FuelKind.LEGACY && kind != FuelKind.LEU_2) tooltip.add(Component.translatable(info + ".1").withStyle(ChatFormatting.DARK_GRAY));

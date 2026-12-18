@@ -80,6 +80,7 @@ public final class RadiationField {
 
         Set<LivingEntity> touched = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Source s : sources) irradiate(level, s, touched);
+        falloutDose(level, touched);
         for (Entity e : level.getAllEntities()) {
             if (e instanceof LivingEntity living && (touched.contains(living) || living.hasData(RadiationContent.DOSE))) settle(living);
         }
@@ -180,6 +181,21 @@ public final class RadiationField {
             if (rate < 1e-6) continue;
             dose(e, rate);
             touched.add(e);
+        }
+    }
+
+    /** Fallout in the chunk an entity stands in doses it; a roof overhead cuts it to a tenth. */
+    private static void falloutDose(ServerLevel level, Set<LivingEntity> touched) {
+        Fallout fallout = Fallout.get(level);
+        if (fallout.isEmpty()) return;
+        if (level.getGameTime() % (PULSE * 50) == 0) fallout.prune(level);
+        for (Entity e : level.getAllEntities()) {
+            if (!(e instanceof LivingEntity living) || !canTakeDose(living)) continue;
+            double rate = fallout.level(level, living.blockPosition()) * Radiation.params().strength;
+            if (rate < 1e-4) continue;
+            if (!level.canSeeSky(living.blockPosition().above())) rate *= 0.1;
+            dose(living, rate);
+            touched.add(living);
         }
     }
 

@@ -21,6 +21,9 @@ public final class CnaAdditions {
         container.registerConfig(ModConfig.Type.SERVER, CnaConfig.SPEC);
         CnaConfig.register(modBus);
         NeoForge.EVENT_BUS.addListener(FuelEvents::onRightClick);
+        NeoForge.EVENT_BUS.addListener(com.cnaadditions.reactor.control.Blast::onLevelTick);
+        NeoForge.EVENT_BUS.addListener(com.cnaadditions.reactor.control.Blast::onServerStopped);
+        NeoForge.EVENT_BUS.addListener(com.cnaadditions.reactor.control.AccidentCommands::register);
         RadiationContent.register(modBus);
         if (FMLEnvironment.dist == Dist.CLIENT) {
             modBus.addListener(com.cnaadditions.client.CoolantFluidClient::register);

@@ -23,6 +23,8 @@ import com.cnaadditions.reactor.control.ControlRodBlockEntity;
 import com.cnaadditions.reactor.control.GraphiteBlock;
 import com.cnaadditions.reactor.control.NeutronDetectorBlock;
 import com.cnaadditions.reactor.control.NeutronDetectorBlockEntity;
+import com.cnaadditions.reactor.control.OverridePanelBlock;
+import com.cnaadditions.reactor.control.OverridePanelBlockEntity;
 import com.cnaadditions.reactor.control.ReactorControllerBlock;
 import com.cnaadditions.reactor.control.ReactorControllerBlockEntity;
 import com.cnaadditions.reactor.physics.RodType;
@@ -62,6 +64,10 @@ public final class Registration {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> COOLING_LEFT =
             COMPONENTS.registerComponentType("cooling_left", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
 
+    /** Fuel damage taken under the Overpower override, in ticks weighted by how far above 100% (1 at 150%). */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> FUEL_DAMAGE =
+            COMPONENTS.registerComponentType("fuel_damage", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
+
     private static BlockBehaviour.Properties metal() {
         return BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(5f, 6f).requiresCorrectToolForDrops().sound(SoundType.NETHERITE_BLOCK);
     }
@@ -74,6 +80,14 @@ public final class Registration {
             block("boron_carbide_control_rod", p -> new ControlRodBlock(RodType.BORON_CARBIDE, p));
     public static final DeferredBlock<NeutronDetectorBlock> NEUTRON_DETECTOR =
             block("neutron_detector", NeutronDetectorBlock::new);
+
+    public static final DeferredBlock<OverridePanelBlock> OPERATOR_OVERRIDE_PANEL = block("operator_override_panel", OverridePanelBlock::new,
+            metal().isRedstoneConductor((s, l, pos) -> false));
+    public static final DeferredBlock<Block> HYDROGEN_RECOMBINER = block("hydrogen_recombiner", Block::new, metal().noOcclusion());
+    public static final DeferredBlock<Block> RADIOACTIVE_GRAPHITE_DEBRIS = block("radioactive_graphite_debris", Block::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(2f, 6f).requiresCorrectToolForDrops().sound(SoundType.STONE));
+    public static final DeferredBlock<Block> FUEL_DEBRIS = block("fuel_debris", Block::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_GREEN).strength(4f, 6f).requiresCorrectToolForDrops().sound(SoundType.NETHERITE_BLOCK));
 
     public static final DeferredBlock<GraphiteBlock> GRAPHITE_BLOCK = block("graphite_block", GraphiteBlock::new,
             BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(3f, 6f).requiresCorrectToolForDrops().sound(SoundType.STONE));
@@ -165,6 +179,10 @@ public final class Registration {
             BLOCK_ENTITIES.register("neutron_detector", () -> BlockEntityType.Builder
                     .of((pos, state) -> new NeutronDetectorBlockEntity(Registration.NEUTRON_DETECTOR_BE.get(), pos, state), NEUTRON_DETECTOR.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<OverridePanelBlockEntity>> OVERRIDE_PANEL_BE =
+            BLOCK_ENTITIES.register("operator_override_panel", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new OverridePanelBlockEntity(Registration.OVERRIDE_PANEL_BE.get(), pos, state), OPERATOR_OVERRIDE_PANEL.get()).build(null));
+
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CoolantPortBlockEntity>> COOLANT_PORT_BE =
             BLOCK_ENTITIES.register("coolant_port", () -> BlockEntityType.Builder
                     .of((pos, state) -> new CoolantPortBlockEntity(Registration.COOLANT_PORT_BE.get(), pos, state), COOLANT_PORT.get()).build(null));
@@ -187,6 +205,8 @@ public final class Registration {
                 output.accept(GRAPHITE_TIPPED_CONTROL_ROD.get());
                 output.accept(BORON_CARBIDE_CONTROL_ROD.get());
                 output.accept(NEUTRON_DETECTOR.get());
+                output.accept(OPERATOR_OVERRIDE_PANEL.get());
+                output.accept(HYDROGEN_RECOMBINER.get());
                 output.accept(GRAPHITE_BLOCK.get());
                 output.accept(COOLANT_PORT.get());
                 output.accept(HEAT_EXCHANGER.get());
@@ -233,6 +253,8 @@ public final class Registration {
                 output.accept(CLADDING_SCRAP_BLOCK.get());
                 output.accept(VITRIFIED_WASTE.get());
                 output.accept(VITRIFIED_WASTE_BLOCK.get());
+                output.accept(RADIOACTIVE_GRAPHITE_DEBRIS.get());
+                output.accept(FUEL_DEBRIS.get());
                 output.accept(com.cnaadditions.radiation.RadiationContent.GEIGER_COUNTER.get());
                 output.accept(com.cnaadditions.radiation.RadiationContent.HAZMAT_HELMET.get());
                 output.accept(com.cnaadditions.radiation.RadiationContent.HAZMAT_CHESTPLATE.get());
@@ -276,7 +298,7 @@ public final class Registration {
     }
 
     private static void registerCapabilities(RegisterCapabilitiesEvent event) {
-        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, COOLANT_PORT_BE.get(), (be, side) -> be.fluidHandler());
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, COOLANT_PORT_BE.get(), (be, side) -> be.fluidHandler(side));
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, HEAT_EXCHANGER_BE.get(), (be, side) -> be.fluidHandler());
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, ELECTROLYSIS_CELL_BE.get(), (be, side) -> be.fluidHandler(side));
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, ELECTROLYSIS_CELL_BE.get(), (be, side) -> be.energy());
