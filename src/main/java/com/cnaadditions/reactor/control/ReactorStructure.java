@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import javax.annotation.Nullable;
+import com.cnaadditions.coolant.CalandriaBlock;
 import com.cnaadditions.coolant.CoolantPortBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -28,6 +29,8 @@ public final class ReactorStructure {
     public final List<BlockPos> controllers = new ArrayList<>();
     public final List<BlockPos> coolantPorts = new ArrayList<>();
     public final Set<BlockPos> graphite = new HashSet<>();
+    public final Set<BlockPos> calandria = new HashSet<>();
+    private final Set<BlockPos> fuelRodSet = new HashSet<>();
     /** Chunks the reactor occupies; the reactor runs only while all of them tick. */
     public final Set<Long> chunks = new HashSet<>();
     /** A neighbouring position was in an unloaded chunk, so part of the reactor may be missing. */
@@ -36,7 +39,8 @@ public final class ReactorStructure {
 
     public static boolean isPart(Block block) {
         return block instanceof ReactorBlock || block instanceof ControlRodBlock || block instanceof ReactorControllerBlock
-                || block instanceof NeutronDetectorBlock || block instanceof GraphiteBlock || block instanceof CoolantPortBlock;
+                || block instanceof NeutronDetectorBlock || block instanceof GraphiteBlock || block instanceof CoolantPortBlock
+                || block instanceof CalandriaBlock;
     }
 
     public static ReactorStructure scan(Level level, BlockPos start) {
@@ -51,11 +55,15 @@ public final class ReactorStructure {
             s.chunks.add(ChunkPos.asLong(pos));
             Block block = level.getBlockState(pos).getBlock();
             BlockEntity be = level.getBlockEntity(pos);
-            if (be instanceof ReactorRodBlockEntity) s.fuelRods.add(pos);
+            if (be instanceof ReactorRodBlockEntity) {
+                s.fuelRods.add(pos);
+                s.fuelRodSet.add(pos);
+            }
             else if (block instanceof ControlRodBlock) s.controlRods.add(pos);
             else if (block instanceof ReactorControllerBlock) s.controllers.add(pos);
             else if (block instanceof CoolantPortBlock) s.coolantPorts.add(pos);
             else if (block instanceof GraphiteBlock) s.graphite.add(pos);
+            else if (block instanceof CalandriaBlock) s.calandria.add(pos);
             for (Direction d : Direction.values()) {
                 BlockPos next = pos.relative(d);
                 if (seen.contains(next)) continue;
@@ -80,6 +88,18 @@ public final class ReactorStructure {
         int n = 0;
         for (Direction d : Direction.values()) if (graphite.contains(pos.relative(d))) n++;
         return n;
+    }
+
+    /** Faces of the fuel channel at pos that touch a Calandria Tank. */
+    public int calandriaFaces(BlockPos pos) {
+        int n = 0;
+        for (Direction d : Direction.values()) if (calandria.contains(pos.relative(d))) n++;
+        return n;
+    }
+
+    /** True when the fuel channel at pos runs horizontally: no other channel directly above or below it. */
+    public boolean horizontal(BlockPos pos) {
+        return !fuelRodSet.contains(pos.above()) && !fuelRodSet.contains(pos.below());
     }
 
     /** The controller in charge: the one with the lowest position, so two controllers never fight over a reactor. */

@@ -4,11 +4,13 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.IItemHandler;
+import org.antarcticgardens.cna.content.nuclear.reactor.fuelacceptor.ReactorFuelAcceptorBlockEntity;
 
 /**
  * Item access to a refuelling port for funnels, chutes and hoppers. Slots 0-3 take fresh assemblies or CNA Nuclear
  * Fuel (packed 12 to an assembly when needed); slots 4-5 hold assemblies taken out of the reactor, and are the only
- * ones automation can pull from (apart from anything a port cannot use, so it never jams).
+ * ones automation can pull from (apart from anything a port cannot use, so it never jams). A port feeding pressure tubes
+ * (a CANDU core) takes only CANDU bundles, any other port only assemblies and Nuclear Fuel.
  */
 public final class PortItemHandler implements IItemHandler {
     private final SimpleContainer container;
@@ -49,7 +51,7 @@ public final class PortItemHandler implements IItemHandler {
     public ItemStack extractItem(int slot, int amount, boolean simulate) {
         ItemStack current = container.getItem(slot);
         if (current.isEmpty() || amount <= 0) return ItemStack.EMPTY;
-        if (RefuellingPort.isInputSlot(slot) && RefuellingPort.isPortFuel(current)) return ItemStack.EMPTY;
+        if (RefuellingPort.isInputSlot(slot) && usable(current)) return ItemStack.EMPTY;
         int move = Math.min(amount, current.getCount());
         ItemStack out = current.copyWithCount(move);
         if (!simulate) {
@@ -67,6 +69,10 @@ public final class PortItemHandler implements IItemHandler {
 
     @Override
     public boolean isItemValid(int slot, ItemStack stack) {
-        return RefuellingPort.isInputSlot(slot) && RefuellingPort.isPortFuel(stack);
+        return RefuellingPort.isInputSlot(slot) && usable(stack);
+    }
+
+    private boolean usable(ItemStack stack) {
+        return owner instanceof ReactorFuelAcceptorBlockEntity port ? RefuellingPort.usable(port, stack) : RefuellingPort.isPortFuel(stack);
     }
 }

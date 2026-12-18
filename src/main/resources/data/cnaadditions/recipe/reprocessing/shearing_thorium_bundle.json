@@ -1,0 +1,19 @@
+{
+  "type": "create:cutting",
+  "ingredients": [
+    {
+      "item": "cnaadditions:cooled_thorium_fuel_bundle"
+    }
+  ],
+  "processing_time": 100,
+  "results": [
+    {
+      "id": "cnaadditions:chopped_thorium_fuel",
+      "count": 1
+    },
+    {
+      "id": "cnaadditions:cladding_hull",
+      "count": 2
+    }
+  ]
+}

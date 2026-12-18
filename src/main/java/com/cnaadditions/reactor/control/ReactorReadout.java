@@ -15,7 +15,7 @@ public final class ReactorReadout {
     public enum Stat {
         STATUS, POWER, THERMAL_POWER, TARGET_POWER, PERIOD, REACTIVITY, FUEL_TEMPERATURE, ROD_INSERTION, ORM,
         DECAY_HEAT, SHUTDOWN_MARGIN, FUELLED_RODS, REACTOR_TYPE, FUEL_BURNUP, REFUEL, COOLANT_LEVEL, STEAM_VOID, XENON, XENON_RESTART,
-        COOLANT_FLOW, COOLANT_OUTLET, OVERRIDES, CONTAINMENT, HYDROGEN;
+        COOLANT_FLOW, COOLANT_OUTLET, OVERRIDES, CONTAINMENT, HYDROGEN, MODERATOR;
 
         public String key() {
             return "cnaadditions.display_source.reactor_control." + name().toLowerCase(Locale.ROOT);
@@ -111,6 +111,10 @@ public final class ReactorReadout {
                 double h = r.contains("Hydrogen") ? r.getDouble("Hydrogen") : -1;
                 yield Component.literal(h < 0 ? "-" : String.format(Locale.ROOT, "%.1f%%", h * 100));
             }
+            case MODERATOR -> {
+                double m = r.contains("Moderator") ? r.getDouble("Moderator") : -1;
+                yield Component.literal(m < 0 ? "-" : String.format(Locale.ROOT, "%.0f%%", m * 100));
+            }
             case STEAM_VOID -> Component.literal(r.getBoolean("Voids") ? String.format(Locale.ROOT, "%.0f%%", r.getDouble("Void") * 100) : "-");
             case XENON -> {
                 if (!r.getBoolean("XenonOn")) yield Component.literal("-");
@@ -133,13 +137,19 @@ public final class ReactorReadout {
         }
     }
 
-    /** Hint about the moderator: how much of the core touches graphite when it is not enough for a graphite core. */
+    /**
+     * Hint about the moderator: how much of the core touches graphite or heavy water when it is not enough for a
+     * moderated core, and channels standing vertically in Calandria Tanks.
+     */
     private void moderationHint(List<Component> lines) {
         double m = r.getDouble("Moderation");
-        if (type() != ReactorType.UNCLASSIFIED || m <= 0) return;
-        lines.add(Component.translatable("cnaadditions.goggles.moderation_low",
-                String.format(Locale.ROOT, "%.0f%%", m * 100), String.format(Locale.ROOT, "%.0f%%", r.getDouble("ModerationNeeded") * 100))
-                .withStyle(ChatFormatting.DARK_GRAY));
+        boolean heavy = r.getBoolean("HeavyWater");
+        if (type() == ReactorType.UNCLASSIFIED && m > 0)
+            lines.add(Component.translatable(heavy ? "cnaadditions.goggles.moderation_low_heavy" : "cnaadditions.goggles.moderation_low",
+                    String.format(Locale.ROOT, "%.0f%%", m * 100), String.format(Locale.ROOT, "%.0f%%", r.getDouble("ModerationNeeded") * 100))
+                    .withStyle(ChatFormatting.DARK_GRAY));
+        if (r.getInt("Vertical") > 0)
+            lines.add(Component.translatable("cnaadditions.goggles.vertical_channels", r.getInt("Vertical")).withStyle(ChatFormatting.GOLD));
     }
 
     public List<Component> goggleLines(boolean detailed) {
@@ -158,8 +168,10 @@ public final class ReactorReadout {
         if (!s.operating) {
             if (s == ReactorControllerBlockEntity.Status.LOW_SHUTDOWN_MARGIN)
                 lines.add(line("shutdown_margin", value(Stat.SHUTDOWN_MARGIN)));
-            if (s == ReactorControllerBlockEntity.Status.NO_COOLANT || s == ReactorControllerBlockEntity.Status.MIXED_COOLANT)
-                lines.add(Component.translatable("cnaadditions.goggles.coolant_hint").withStyle(ChatFormatting.GRAY));
+            if (s == ReactorControllerBlockEntity.Status.NO_COOLANT || s == ReactorControllerBlockEntity.Status.MIXED_COOLANT
+                    || s == ReactorControllerBlockEntity.Status.WRONG_COOLANT)
+                lines.add(Component.translatable(r.getBoolean("HeavyWater") ? "cnaadditions.goggles.coolant_hint_heavy"
+                        : "cnaadditions.goggles.coolant_hint").withStyle(ChatFormatting.GRAY));
             moderationHint(lines);
             lines.add(Component.translatable("cnaadditions.goggles.legacy_mode").withStyle(ChatFormatting.DARK_GRAY));
             return lines;
@@ -178,6 +190,10 @@ public final class ReactorReadout {
             if (r.getDouble("OutletRoom") < 0.5)
                 lines.add(Component.translatable("cnaadditions.goggles.hot_backup", Component.translatable(
                         "cnaadditions.goggles.hot_backup." + r.getString("Coolant").toLowerCase(java.util.Locale.ROOT))).withStyle(ChatFormatting.GOLD));
+        }
+        if (type() == ReactorType.CANDU) {
+            Component mod = line("moderator", value(Stat.MODERATOR));
+            lines.add(r.getDouble("Moderator") < 0.999 ? mod.copy().withStyle(ChatFormatting.GOLD) : mod);
         }
         if (r.getBoolean("Voids")) lines.add(line("steam_void", value(Stat.STEAM_VOID)));
         if (r.getBoolean("OrmInterlock")) lines.add(Component.translatable("cnaadditions.goggles.orm_interlock").withStyle(ChatFormatting.GOLD));

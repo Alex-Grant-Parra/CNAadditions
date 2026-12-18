@@ -168,6 +168,7 @@ final class PhysicsSelfTest {
         fluxSplit(check);
         rackHeat(check);
         reactorTypes(check);
+        candu(check);
         xenon(check);
         accidents(check);
         overrides(check);
@@ -379,6 +380,110 @@ final class PhysicsSelfTest {
         check.accept(String.format("MAGNOX, protection off, coolant lost: no surge (peak %.0f%%), Doppler alone brings power down to %.0f%%, no explosion",
                 peaks[1] * 100, magnoxEnd * 100), peaks[1] < 1.02 && magnoxEnd < 0.5 && !core.exploded());
         protectionOn(saved);
+        type = ReactorType.UNCLASSIFIED;
+    }
+
+    /**
+     * CANDU: heavy water moderator in a calandria, pressurised heavy water coolant in horizontal channels. It holds
+     * power on coolant alone without boiling, trips cleanly when its pumps stop, has a small positive void coefficient
+     * (a loss of coolant with protection off surges, but far less than an RBMK), and shuts down when its moderator is
+     * drained, without asking for fuel. Natural uranium and thorium bundles run it for hours with on-power refuelling.
+     */
+    private void candu(BiConsumer<String, Boolean> check) {
+        buildTyped(ReactorType.CANDU, RodType.BORON_CARBIDE, 2);
+        int reached = runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        check.accept(String.format("CANDU: start-up from cold reaches 100%% in %d s, shortest period %.1f s, no trip", reached, minPeriod),
+                reached >= 0 && !core.tripped() && minPeriod > p.tripPeriod);
+        runFor(120);
+        double[] range = holdRange(3600, false);
+        check.accept(String.format("CANDU: holds 100%% (+-0.5%%) for an hour on coolant alone: %.2f%%..%.2f%%", range[0] * 100, range[1] * 100),
+                range[0] > 0.995 && range[1] < 1.005 && !core.tripped());
+        double share = rodHeat / p.rodMeltdownHeat;
+        check.accept(String.format("CANDU: rods settle at %.0f%% of meltdown heat at full power", share * 100), Math.abs(share - p.coolantRatedHeat) < 0.02);
+        check.accept(String.format("CANDU: pressurised, the heavy water never boils at full flow (void %.2f%%) and leaves at %.0f C",
+                core.voidFraction() * 100, core.coolant().outletTemp()),
+                core.voidFraction() < 0.005 && Math.abs(core.coolant().outletTemp() - p.canduOutlet) < 10);
+
+        inflow = 0;
+        maxHeatShare = 0;
+        double peak = peakDuring(120);
+        check.accept(String.format("CANDU: coolant pump failure trips (%s), peak power %.1f%%, hottest fuel %.0f%% of meltdown",
+                core.tripReason(), peak * 100, maxHeatShare * 100), core.tripped() && peak < 1.1
+                && maxHeatShare < p.tripFuelTemp && !core.exploded());
+
+        // Loss of coolant with protection off and the rods held: the void coefficient is positive but small.
+        double[] saved = {p.tripPower, p.tripPeriod, p.tripFuelTemp, p.tripCooling, p.tripLowFlow, p.tripMagnoxOutlet, p.tripSteamQuality};
+        double savedQuality = p.tripCanduQuality;
+        protectionOff();
+        p.tripCanduQuality = 2;
+        double[] peaks = new double[2];
+        for (int i = 0; i < 2; i++) {
+            buildTyped(i == 0 ? ReactorType.RBMK : ReactorType.CANDU, RodType.BORON_CARBIDE, 2);
+            runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+            runFor(300);
+            for (ControlRod r : rods) r.manualTarget = r.insertion;
+            inflow = 0;
+            peaks[i] = peakDuring(240);
+        }
+        check.accept(String.format("CANDU, protection off, coolant lost: power rises (peak %.0f%%) but far less than an RBMK (%.0f%%): it needs a fast shutdown",
+                peaks[1] * 100, peaks[0] * 100), peaks[1] > 1.02 && peaks[1] < peaks[0] / 3);
+        protectionOn(saved);
+        p.tripCanduQuality = savedQuality;
+
+        // With protection on, the same loss of coolant is caught before the surge.
+        buildTyped(ReactorType.CANDU, RodType.BORON_CARBIDE, 2);
+        runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        runFor(300);
+        inflow = 0;
+        peak = peakDuring(120);
+        check.accept(String.format("CANDU, protection on, coolant lost: trips (%s) with peak %.1f%%, no explosion", core.tripReason(), peak * 100),
+                core.tripped() && peak < 1.1 && !core.exploded());
+
+        // Draining the moderator at power: the chain reaction stops, and the controller does not call for fuel.
+        buildTyped(ReactorType.CANDU, RodType.BORON_CARBIDE, 2);
+        runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        runFor(300);
+        double drained = ReactorCore.fuelReactivity(16, in.fuelKSum * p.moderatorFactor(0), p) - ReactorCore.fuelReactivity(16, in.fuelKSum, p);
+        in.moderatorRho = drained;
+        boolean limited = false;
+        for (int t = 0; t < 600 * TICKS_PER_SECOND; t++) {
+            tick();
+            limited |= core.fuelLimited(p);
+        }
+        check.accept(String.format("CANDU: draining the calandria at power (%.1f $) trips it (%s) and shuts it down to %.3f%% with no call for fuel",
+                drained / p.beta, core.tripReason(), core.power() * 100), core.tripReason() == TripReason.LOW_MODERATOR
+                && core.power() < 0.01 && !limited && !core.exploded());
+        TripReason held = core.reset(in, p);
+        check.accept("... no reset while the calandria is empty: " + held, held == TripReason.LOW_MODERATOR && core.tripped());
+        in.moderatorRho = 0;
+        core.reset(in, p);
+        in.targetPower = 1;
+        minPeriod = Double.POSITIVE_INFINITY;
+        int back = runUntil(20 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        check.accept(String.format("... refilled and reset, it starts up from rods in to 100%% in %d s (shortest period %.0f s), no trip", back, minPeriod),
+                back > 60 && !core.tripped() && minPeriod > p.tripPeriod);
+
+        // Fuel: bundles only work in a CANDU, and run it for hours with staggered on-power refuelling.
+        type = ReactorType.UNCLASSIFIED; // heat removal modelled as perfect for the long runs
+        double natural = ReactorCore.fuelReactivity(1000, 1000 * FuelKind.CANDU_NATURAL.k(p, ReactorType.CANDU, 0), p);
+        double outOfPlace = ReactorCore.fuelReactivity(1000, 1000 * FuelKind.CANDU_NATURAL.k(p, ReactorType.MAGNOX, 0), p);
+        double thoriumOut = ReactorCore.fuelReactivity(1000, 1000 * FuelKind.CANDU_THORIUM.k(p, ReactorType.RBMK, 0), p);
+        check.accept(String.format("bundles: critical in a CANDU (%.3f), never in a graphite core (%.3f, %.3f)", natural, outOfPlace, thoriumOut),
+                natural > 0 && outOfPlace < 0 && thoriumOut < 0);
+        int life = 72_000;
+        Params d = Params.defaults();
+        p.canduNaturalLifeTicks = p.canduThoriumLifeTicks = p.blanketLifeTicks = life;
+        longRun(check, "natural uranium bundles in a CANDU", FuelKind.CANDU_NATURAL, ReactorType.CANDU, 16, 0);
+        longRun(check, "thorium + U-233 bundles in a CANDU", FuelKind.CANDU_THORIUM, ReactorType.CANDU, 16, 0);
+        longRun(check, "natural uranium CANDU with thorium blanket bundles", FuelKind.CANDU_NATURAL, ReactorType.CANDU, 22, 2);
+        check.accept("... and finishes blankets as it goes: " + blanketsDone, blanketsDone >= 4);
+        blankets = null;
+        channels = null;
+        fuelKind = FuelKind.LEGACY;
+        fuelCore = ReactorType.UNCLASSIFIED;
+        p.canduNaturalLifeTicks = d.canduNaturalLifeTicks;
+        p.canduThoriumLifeTicks = d.canduThoriumLifeTicks;
+        p.blanketLifeTicks = d.blanketLifeTicks;
         type = ReactorType.UNCLASSIFIED;
     }
 

@@ -12,6 +12,10 @@ package com.cnaadditions.reactor.physics;
  *       (homogeneous model). With full flow at low power it never reaches boiling; when flow drops, the whole core
  *       starts boiling at once.</li>
  *   <li><b>Magnox-style (CO2).</b> The gas only gets hotter: its outlet temperature rises as flow falls.</li>
+ *   <li><b>CANDU-style (pressurised heavy water).</b> The coolant is kept under pressure, so at full flow it only gets
+ *       hotter ({@link Params#canduInlet} to {@link Params#canduOutlet}). With too little flow for the power it reaches
+ *       its boiling point inside the channel and starts to boil: the void that follows is what raises a CANDU's power
+ *       when it loses coolant.</li>
  * </ul>
  * Fuel heat is driven toward the coolant's temperature plus a film rise that grows with the channel's power, both as
  * shares of the rods' meltdown heat.
@@ -41,6 +45,7 @@ public final class CoolantLoop {
         return switch (type) {
             case RBMK -> p.rbmkCirculation;
             case MAGNOX -> p.magnoxCirculation;
+            case CANDU -> p.canduCirculation;
             case UNCLASSIFIED -> 0;
         };
     }
@@ -57,8 +62,34 @@ public final class CoolantLoop {
         return switch (type) {
             case RBMK -> boiling(power, flow, p);
             case MAGNOX -> gas(power, flow, p);
+            case CANDU -> pressurised(power, flow, p);
             case UNCLASSIFIED -> new State(0, 0, 0, 0, 0, 0);
         };
+    }
+
+    private static State pressurised(double power, double flow, Params p) {
+        double base0 = p.canduOutlet / p.meltingTemp;
+        double film = Math.max(0.01, p.coolantRatedHeat - base0);
+        double quality = pressurisedQuality(power, flow, 1, p);
+        double outlet = Math.min(p.canduInlet + designRise(p) * power / Math.max(flow, 1e-3), p.canduSaturation);
+        double sum = 0;
+        for (int i = 0; i < AXIAL_STEPS; i++) {
+            double x = pressurisedQuality(power, flow, (i + 0.5) / AXIAL_STEPS, p);
+            sum += x <= 0 ? 0 : x / (x + (1 - x) * p.canduSteamDensityRatio);
+        }
+        double dry = Math.max(0, quality - p.dryoutQuality) / Math.max(1e-6, 1 - p.dryoutQuality);
+        return new State(sum / AXIAL_STEPS, quality, outlet, outlet / p.meltingTemp, film * (1 + p.dryoutFilmGain * dry), p.canduInlet / p.meltingTemp);
+    }
+
+    private static double designRise(Params p) {
+        return Math.max(1e-6, p.canduOutlet - p.canduInlet);
+    }
+
+    /** Steam quality at height z of a CANDU channel: the heat past what brings the coolant to its boiling point. */
+    private static double pressurisedQuality(double power, double flow, double z, Params p) {
+        if (flow < 1e-6) return power > 1e-6 ? 1 : 0;
+        double reached = p.canduInlet + designRise(p) * power * z / flow;
+        return Math.clamp((reached - p.canduSaturation) / Math.max(1e-6, p.canduLatent), 0, 1);
     }
 
     private static State boiling(double power, double flow, Params p) {
@@ -103,13 +134,15 @@ public final class CoolantLoop {
 
     /**
      * Hot coolant leaving per tick, mB, for heat carried out of the core (in units of one channel's heat at 100%) and
-     * the flow through it (mB/t): RBMK steam, one mB per unit of heat; Magnox hot CO2 for the heat-equivalent amount.
+     * the flow through it (mB/t): RBMK steam, one mB per unit of heat; Magnox hot CO2 and CANDU hot heavy water for the
+     * heat-equivalent amount.
      * Never more than the flow.
      */
     public static double hotOut(ReactorType type, double heatUnits, double flowMb, Params p) {
         double perUnit = switch (type) {
             case RBMK -> 1;
             case MAGNOX -> p.magnoxCirculation;
+            case CANDU -> p.canduCirculation;
             case UNCLASSIFIED -> 0;
         };
         return Math.clamp(heatUnits * perUnit, 0, Math.max(0, flowMb));
@@ -137,13 +170,14 @@ public final class CoolantLoop {
     }
 
     /**
-     * Most heat the flow can carry away, in units of one channel's heat at 100%: all the water boiled off, or the gas
-     * heated to three times its design rise.
+     * Most heat the flow can carry away, in units of one channel's heat at 100%: all the water boiled off, the gas
+     * heated to three times its design rise, or the heavy water brought to its boiling point and boiled off.
      */
     public static double capacity(ReactorType type, double flowMb, Params p) {
         return switch (type) {
             case RBMK -> flowMb * (1 + p.inletSubcooling);
             case MAGNOX -> 3 * flowMb / p.magnoxCirculation;
+            case CANDU -> flowMb / p.canduCirculation * (p.canduSaturation - p.canduInlet + p.canduLatent) / designRise(p);
             case UNCLASSIFIED -> 0;
         };
     }

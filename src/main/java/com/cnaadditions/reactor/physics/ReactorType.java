@@ -13,11 +13,16 @@ public enum ReactorType {
     /** Graphite moderated, boiling water cooled: powerful, with a positive void coefficient. */
     RBMK(Coolant.WATER),
     /** Graphite moderated, carbon dioxide cooled: low power density, long fuel life, very stable. */
-    MAGNOX(Coolant.CARBON_DIOXIDE);
+    MAGNOX(Coolant.CARBON_DIOXIDE),
+    /**
+     * Heavy water moderated (in Calandria Tanks around horizontal channels), pressurised heavy water cooled: the best
+     * neutron economy, so it burns natural uranium and thorium + U-233 bundles. Slightly positive void coefficient.
+     */
+    CANDU(Coolant.HEAVY_WATER);
 
-    /** What a type's Coolant Ports carry. Cold coolant goes in; hot coolant (steam, hot CO2) comes out. */
+    /** What a type's Coolant Ports carry. Cold coolant goes in; hot coolant (steam, hot CO2, hot heavy water) comes out. */
     public enum Coolant {
-        NONE, WATER, CARBON_DIOXIDE;
+        NONE, WATER, CARBON_DIOXIDE, HEAVY_WATER;
 
         public String key() {
             return "cnaadditions.coolant." + name().toLowerCase(Locale.ROOT);
@@ -28,8 +33,14 @@ public enum ReactorType {
             return switch (this) {
                 case WATER -> p.waterHeatPerMb;
                 case CARBON_DIOXIDE -> p.co2HeatPerMb;
+                case HEAVY_WATER -> p.heavyWaterHeatPerMb;
                 case NONE -> 0;
             };
+        }
+
+        /** Water of either kind: it can flash to steam (explosions) and reacts with hot zirconium (hydrogen). */
+        public boolean isWater() {
+            return this == WATER || this == HEAVY_WATER;
         }
     }
 
@@ -39,12 +50,12 @@ public enum ReactorType {
         this.coolant = coolant;
     }
 
-    /** Graphite moderated core of the given coolant; UNCLASSIFIED when the coolant names no type. */
+    /** Graphite moderated core of the given coolant; UNCLASSIFIED when the coolant names no graphite type. */
     public static ReactorType graphite(Coolant coolant) {
         return switch (coolant) {
             case WATER -> RBMK;
             case CARBON_DIOXIDE -> MAGNOX;
-            case NONE -> UNCLASSIFIED;
+            case HEAVY_WATER, NONE -> UNCLASSIFIED;
         };
     }
 
@@ -58,6 +69,7 @@ public enum ReactorType {
         return switch (this) {
             case RBMK -> p.rbmkHeat;
             case MAGNOX -> p.magnoxHeat;
+            case CANDU -> p.canduHeat;
             case UNCLASSIFIED -> 1;
         };
     }
@@ -67,13 +79,18 @@ public enum ReactorType {
         return switch (this) {
             case RBMK -> p.rbmkLife;
             case MAGNOX -> p.magnoxLife;
+            case CANDU -> p.canduLife;
             case UNCLASSIFIED -> 1;
         };
     }
 
     /** Reactivity of a fully voided core, in dollars; zero for coolants that cannot boil. */
     public double voidDollars(Params p) {
-        return this == RBMK ? p.rbmkVoidDollars : 0;
+        return switch (this) {
+            case RBMK -> p.rbmkVoidDollars;
+            case CANDU -> p.canduVoidDollars;
+            default -> 0;
+        };
     }
 
     public String key() {

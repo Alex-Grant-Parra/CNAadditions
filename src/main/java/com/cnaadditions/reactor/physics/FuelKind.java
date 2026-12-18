@@ -31,7 +31,16 @@ public enum FuelKind {
      * makes little heat, but the thorium becomes U-233, which is recovered by reprocessing. As U-233 builds up it
      * costs the core less. It cannot run a core by itself.
      */
-    THORIUM_BLANKET;
+    THORIUM_BLANKET,
+    /**
+     * CANDU bundle of natural uranium. Short bundles sit end to end in a horizontal pressure tube and are pushed through
+     * it on power. Heavy water loses so few neutrons that natural uranium burns further than in a Magnox core.
+     */
+    CANDU_NATURAL,
+    /** CANDU bundle of thorium driven by U-233: the thorium workhorse, its reactivity held up by breeding. */
+    CANDU_THORIUM,
+    /** CANDU bundle of thorium with no driver: breeds U-233 like a blanket assembly. */
+    CANDU_BLANKET;
 
     /** Life of a fresh assembly in ticks at 100% power, before the reactor type's life multiplier. */
     public int lifeTicks(Params p) {
@@ -41,6 +50,9 @@ public enum FuelKind {
             case LEU_2 -> p.leu2LifeTicks;
             case THORIUM_U233 -> p.thoriumLifeTicks;
             case THORIUM_BLANKET -> p.blanketLifeTicks;
+            case CANDU_NATURAL -> p.canduNaturalLifeTicks;
+            case CANDU_THORIUM -> p.canduThoriumLifeTicks;
+            case CANDU_BLANKET -> p.canduBlanketLifeTicks;
         };
     }
 
@@ -49,32 +61,42 @@ public enum FuelKind {
         return switch (this) {
             case LEGACY -> p.legacyK(burnup);
             case NATURAL_URANIUM -> p.naturalK(burnup) * switch (type) {
-                case MAGNOX -> 1.0;
+                case MAGNOX, CANDU -> 1.0;
                 case RBMK -> p.naturalLightWaterFactor;
                 case UNCLASSIFIED -> p.naturalUnmoderatedFactor;
             };
             case LEU_2 -> p.leu2K(burnup) * switch (type) {
                 case RBMK -> 1.0;
-                case MAGNOX -> p.leu2MagnoxFactor;
+                case MAGNOX, CANDU -> p.leu2MagnoxFactor;
                 case UNCLASSIFIED -> p.leu2UnmoderatedFactor;
             };
             case THORIUM_U233 -> p.thoriumK(burnup) * switch (type) {
-                case MAGNOX -> 1.0;
+                case MAGNOX, CANDU -> 1.0;
                 case RBMK -> p.thoriumLightWaterFactor;
                 case UNCLASSIFIED -> p.thoriumUnmoderatedFactor;
             };
-            case THORIUM_BLANKET -> p.blanketK(burnup);
+            case THORIUM_BLANKET, CANDU_BLANKET -> p.blanketK(burnup);
+            case CANDU_NATURAL -> p.canduNaturalK(burnup) * (type == ReactorType.CANDU ? 1 : p.bundleOutOfPlaceFactor);
+            case CANDU_THORIUM -> p.canduThoriumK(burnup) * (type == ReactorType.CANDU ? 1 : p.bundleOutOfPlaceFactor);
         };
     }
 
     /** Heat this fuel makes in the same flux, relative to ordinary fuel. */
     public double heatShare(Params p) {
-        return this == THORIUM_BLANKET ? p.blanketHeatShare : 1;
+        return drivesCore() ? 1 : p.blanketHeatShare;
     }
 
     /** True for fuel that keeps a core going; false for a blanket, which only absorbs and breeds. */
     public boolean drivesCore() {
-        return this != THORIUM_BLANKET;
+        return this != THORIUM_BLANKET && this != CANDU_BLANKET;
+    }
+
+    /**
+     * True for a CANDU bundle. Bundles fit only the pressure tubes of a heavy-water core (channels touching a Calandria
+     * Tank), and assemblies only other channels.
+     */
+    public boolean bundle() {
+        return this == CANDU_NATURAL || this == CANDU_THORIUM || this == CANDU_BLANKET;
     }
 
     /** The largest multiplication factor this fuel can have in a core of the given type: fresh. */

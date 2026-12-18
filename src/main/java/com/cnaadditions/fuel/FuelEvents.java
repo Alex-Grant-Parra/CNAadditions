@@ -12,6 +12,7 @@ import org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlock;
 /**
  * Loading a channel by hand: right-click a CNA reactor rod with an assembly to load it into an empty channel;
  * sneak-right-click with an empty hand takes the assembly out, but only while the rod is not lit (not making heat).
+ * A pressure tube (a channel touching a Calandria Tank) takes only CANDU bundles, any other channel only assemblies.
  */
 public final class FuelEvents {
     private FuelEvents() {}
@@ -23,6 +24,15 @@ public final class FuelEvents {
         ItemStack held = event.getItemStack();
         BlockState state = level.getBlockState(event.getPos());
         if (FuelAssemblyItem.isAssembly(held) && !ch.cnaadditions$hasAssembly()) {
+            boolean tube = level.getBlockEntity(event.getPos()) instanceof org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntity rod
+                    && RefuellingPort.pressureTube(rod);
+            if (!RefuellingPort.fits(held, tube)) {
+                // A bundle is too short for an ordinary channel's fittings, an assembly too long for a pressure tube.
+                if (!level.isClientSide) player.displayClientMessage(Component.translatable(tube ? "cnaadditions.channel.needs_bundle" : "cnaadditions.channel.needs_assembly"), true);
+                event.setCanceled(true);
+                event.setCancellationResult(InteractionResult.sidedSuccess(level.isClientSide));
+                return;
+            }
             if (!level.isClientSide) {
                 ch.cnaadditions$load(held.copyWithCount(1));
                 if (!player.getAbilities().instabuild) held.shrink(1);

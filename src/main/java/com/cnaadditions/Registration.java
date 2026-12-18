@@ -1,5 +1,7 @@
 package com.cnaadditions;
 
+import com.cnaadditions.coolant.CalandriaBlock;
+import com.cnaadditions.coolant.CalandriaBlockEntity;
 import com.cnaadditions.coolant.CoolantFluids;
 import com.cnaadditions.coolant.CoolantPortBlock;
 import com.cnaadditions.coolant.CoolantPortBlockEntity;
@@ -94,6 +96,7 @@ public final class Registration {
     public static final DeferredBlock<GraphiteBlock> GRAPHITE_BLOCK = block("graphite_block", GraphiteBlock::new,
             BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(3f, 6f).requiresCorrectToolForDrops().sound(SoundType.STONE));
     public static final DeferredBlock<CoolantPortBlock> COOLANT_PORT = block("coolant_port", CoolantPortBlock::new);
+    public static final DeferredBlock<CalandriaBlock> CALANDRIA_TANK = block("calandria_tank", CalandriaBlock::new);
     public static final DeferredBlock<HeatExchangerBlock> HEAT_EXCHANGER = block("heat_exchanger", HeatExchangerBlock::new);
     public static final DeferredBlock<EmergencyRadiatorBlock> EMERGENCY_RADIATOR = block("emergency_radiator", EmergencyRadiatorBlock::new);
 
@@ -155,12 +158,23 @@ public final class Registration {
     public static final DeferredHolder<Item, FuelAssemblyItem> THORIUM_FUEL_ASSEMBLY =
             ITEMS.register("thorium_fuel_assembly", () -> new FuelAssemblyItem(FuelKind.THORIUM_U233, new Item.Properties()));
 
+    // CANDU bundles: two fuel rods each, pushed end to end through a heavy-water core's pressure tubes.
+    public static final DeferredHolder<Item, FuelAssemblyItem> NATURAL_URANIUM_FUEL_BUNDLE =
+            ITEMS.register("natural_uranium_fuel_bundle", () -> new FuelAssemblyItem(FuelKind.CANDU_NATURAL, new Item.Properties()));
+    public static final DeferredHolder<Item, FuelAssemblyItem> THORIUM_FUEL_BUNDLE =
+            ITEMS.register("thorium_fuel_bundle", () -> new FuelAssemblyItem(FuelKind.CANDU_THORIUM, new Item.Properties()));
+    public static final DeferredHolder<Item, FuelAssemblyItem> THORIUM_BLANKET_BUNDLE =
+            ITEMS.register("thorium_blanket_bundle", () -> new FuelAssemblyItem(FuelKind.CANDU_BLANKET, new Item.Properties()));
+
     // Reprocessing: cooled assembly -> chopped fuel + hulls -> dissolved fuel -> recovered material + waste -> glass.
     public static final DeferredHolder<Item, Item> COOLED_LEGACY_FUEL_ASSEMBLY = cooled("cooled_legacy_fuel_assembly");
     public static final DeferredHolder<Item, Item> COOLED_NATURAL_URANIUM_FUEL_ASSEMBLY = cooled("cooled_natural_uranium_fuel_assembly");
     public static final DeferredHolder<Item, Item> COOLED_LEU2_FUEL_ASSEMBLY = cooled("cooled_leu2_fuel_assembly");
     public static final DeferredHolder<Item, Item> COOLED_THORIUM_FUEL_ASSEMBLY = cooled("cooled_thorium_fuel_assembly");
     public static final DeferredHolder<Item, Item> COOLED_THORIUM_BLANKET_ASSEMBLY = cooled("cooled_thorium_blanket_assembly");
+    public static final DeferredHolder<Item, Item> COOLED_NATURAL_URANIUM_FUEL_BUNDLE = cooled("cooled_natural_uranium_fuel_bundle");
+    public static final DeferredHolder<Item, Item> COOLED_THORIUM_FUEL_BUNDLE = cooled("cooled_thorium_fuel_bundle");
+    public static final DeferredHolder<Item, Item> COOLED_THORIUM_BLANKET_BUNDLE = cooled("cooled_thorium_blanket_bundle");
     public static final DeferredHolder<Item, Item> CHOPPED_NATURAL_URANIUM_FUEL = item("chopped_natural_uranium_fuel");
     public static final DeferredHolder<Item, Item> CHOPPED_LEU2_FUEL = item("chopped_leu2_fuel");
     public static final DeferredHolder<Item, Item> CHOPPED_THORIUM_FUEL = item("chopped_thorium_fuel");
@@ -189,6 +203,9 @@ public final class Registration {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CoolantPortBlockEntity>> COOLANT_PORT_BE =
             BLOCK_ENTITIES.register("coolant_port", () -> BlockEntityType.Builder
                     .of((pos, state) -> new CoolantPortBlockEntity(Registration.COOLANT_PORT_BE.get(), pos, state), COOLANT_PORT.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CalandriaBlockEntity>> CALANDRIA_TANK_BE =
+            BLOCK_ENTITIES.register("calandria_tank", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new CalandriaBlockEntity(Registration.CALANDRIA_TANK_BE.get(), pos, state), CALANDRIA_TANK.get()).build(null));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<HeatExchangerBlockEntity>> HEAT_EXCHANGER_BE =
             BLOCK_ENTITIES.register("heat_exchanger", () -> BlockEntityType.Builder
                     .of((pos, state) -> new HeatExchangerBlockEntity(Registration.HEAT_EXCHANGER_BE.get(), pos, state), HEAT_EXCHANGER.get()).build(null));
@@ -215,6 +232,7 @@ public final class Registration {
                 output.accept(HYDROGEN_RECOMBINER.get());
                 output.accept(GRAPHITE_BLOCK.get());
                 output.accept(COOLANT_PORT.get());
+                output.accept(CALANDRIA_TANK.get());
                 output.accept(HEAT_EXCHANGER.get());
                 output.accept(EMERGENCY_RADIATOR.get());
                 output.accept(GRAPHITE.get());
@@ -246,12 +264,18 @@ public final class Registration {
                 output.accept(THORIUM_FUEL_PELLET.get());
                 output.accept(THORIUM_FUEL_ROD.get());
                 output.accept(THORIUM_FUEL_ASSEMBLY.get());
+                output.accept(NATURAL_URANIUM_FUEL_BUNDLE.get());
+                output.accept(THORIUM_FUEL_BUNDLE.get());
+                output.accept(THORIUM_BLANKET_BUNDLE.get());
                 output.accept(SPENT_FUEL_RACK.get());
                 output.accept(COOLED_LEGACY_FUEL_ASSEMBLY.get());
                 output.accept(COOLED_NATURAL_URANIUM_FUEL_ASSEMBLY.get());
                 output.accept(COOLED_LEU2_FUEL_ASSEMBLY.get());
                 output.accept(COOLED_THORIUM_FUEL_ASSEMBLY.get());
                 output.accept(COOLED_THORIUM_BLANKET_ASSEMBLY.get());
+                output.accept(COOLED_NATURAL_URANIUM_FUEL_BUNDLE.get());
+                output.accept(COOLED_THORIUM_FUEL_BUNDLE.get());
+                output.accept(COOLED_THORIUM_BLANKET_BUNDLE.get());
                 output.accept(CHOPPED_NATURAL_URANIUM_FUEL.get());
                 output.accept(CHOPPED_LEU2_FUEL.get());
                 output.accept(CHOPPED_THORIUM_FUEL.get());
@@ -307,6 +331,7 @@ public final class Registration {
     private static void registerCapabilities(RegisterCapabilitiesEvent event) {
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, COOLANT_PORT_BE.get(), (be, side) -> be.fluidHandler(side));
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, HEAT_EXCHANGER_BE.get(), (be, side) -> be.fluidHandler());
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, CALANDRIA_TANK_BE.get(), (be, side) -> be.fluidHandler());
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, EMERGENCY_RADIATOR_BE.get(), (be, side) -> be.fluidHandler());
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, ELECTROLYSIS_CELL_BE.get(), (be, side) -> be.fluidHandler(side));
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, ELECTROLYSIS_CELL_BE.get(), (be, side) -> be.energy());

@@ -41,6 +41,12 @@
     "cnaadditions:chopped_thorium_fuel": 0.06,
     "cnaadditions:chopped_irradiated_thorium": 0.03,
     "cnaadditions:cladding_hull": 0.01,
-    "cnaadditions:vitrified_waste": 0.02
+    "cnaadditions:vitrified_waste": 0.02,
+    "cnaadditions:natural_uranium_fuel_bundle": 0.004,
+    "cnaadditions:thorium_fuel_bundle": 0.075,
+    "cnaadditions:thorium_blanket_bundle": 0.004,
+    "cnaadditions:cooled_natural_uranium_fuel_bundle": 0.075,
+    "cnaadditions:cooled_thorium_fuel_bundle": 0.125,
+    "cnaadditions:cooled_thorium_blanket_bundle": 0.05
   }
 }

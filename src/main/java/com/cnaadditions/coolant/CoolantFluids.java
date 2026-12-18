@@ -21,10 +21,10 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 /**
- * Reactor coolants. Cold coolant is an existing fluid: water, or carbon dioxide from TFMG (read through the
- * {@code c:carbon_dioxide} tag). The core turns it into this mod's hot coolant, steam or hot CO2, which a Heat
- * Exchanger turns back into cold coolant while handing its heat to CNA heat pipes. The hot fluids are gases with no
- * block or bucket: they live in pipes and tanks.
+ * Reactor coolants. Cold coolant is water, carbon dioxide from TFMG (read through the {@code c:carbon_dioxide} tag), or
+ * this mod's heavy water (made in the Electrolysis Cell; it is also the CANDU moderator in Calandria Tanks). The core
+ * turns it into this mod's hot coolant, steam, hot CO2 or hot heavy water, which a Heat Exchanger turns back into cold
+ * coolant while handing its heat to CNA heat pipes. These fluids have no block or bucket: they live in pipes and tanks.
  */
 public final class CoolantFluids {
     private static final DeferredRegister<FluidType> TYPES = DeferredRegister.create(NeoForgeRegistries.Keys.FLUID_TYPES, CnaAdditions.MOD_ID);
@@ -34,12 +34,18 @@ public final class CoolantFluids {
 
     public static final DeferredHolder<FluidType, FluidType> STEAM_TYPE = TYPES.register("steam", () -> new FluidType(gas("steam", 373 + 200)));
     public static final DeferredHolder<FluidType, FluidType> HOT_CO2_TYPE = TYPES.register("hot_carbon_dioxide", () -> new FluidType(gas("hot_carbon_dioxide", 273 + 400)));
+    public static final DeferredHolder<FluidType, FluidType> HEAVY_WATER_TYPE = TYPES.register("heavy_water", () -> new FluidType(liquid("heavy_water", 300)));
+    public static final DeferredHolder<FluidType, FluidType> HOT_HEAVY_WATER_TYPE = TYPES.register("hot_heavy_water", () -> new FluidType(liquid("hot_heavy_water", 273 + 310)));
     public static final DeferredHolder<FluidType, FluidType> CONTAMINATED_STEAM_TYPE = TYPES.register("contaminated_steam", () -> new FluidType(gas("contaminated_steam", 373 + 200)));
 
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> STEAM = FLUIDS.register("steam", () -> new BaseFlowingFluid.Source(steamProps()));
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_STEAM = FLUIDS.register("flowing_steam", () -> new BaseFlowingFluid.Flowing(steamProps()));
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> HOT_CO2 = FLUIDS.register("hot_carbon_dioxide", () -> new BaseFlowingFluid.Source(hotCo2Props()));
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_HOT_CO2 = FLUIDS.register("flowing_hot_carbon_dioxide", () -> new BaseFlowingFluid.Flowing(hotCo2Props()));
+    public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> HEAVY_WATER = FLUIDS.register("heavy_water", () -> new BaseFlowingFluid.Source(heavyWaterProps()));
+    public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_HEAVY_WATER = FLUIDS.register("flowing_heavy_water", () -> new BaseFlowingFluid.Flowing(heavyWaterProps()));
+    public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> HOT_HEAVY_WATER = FLUIDS.register("hot_heavy_water", () -> new BaseFlowingFluid.Source(hotHeavyWaterProps()));
+    public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_HOT_HEAVY_WATER = FLUIDS.register("flowing_hot_heavy_water", () -> new BaseFlowingFluid.Flowing(hotHeavyWaterProps()));
     /** Steam from a core with a failed fuel assembly: it carries fission products, so steam lines and exchangers radiate. */
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> CONTAMINATED_STEAM = FLUIDS.register("contaminated_steam", () -> new BaseFlowingFluid.Source(contaminatedProps()));
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_CONTAMINATED_STEAM = FLUIDS.register("flowing_contaminated_steam", () -> new BaseFlowingFluid.Flowing(contaminatedProps()));
@@ -49,6 +55,24 @@ public final class CoolantFluids {
     private static FluidType.Properties gas(String name, int kelvin) {
         return FluidType.Properties.create().descriptionId("fluid." + CnaAdditions.MOD_ID + "." + name)
                 .density(-100).viscosity(200).temperature(kelvin).canSwim(false).canDrown(false).canPushEntity(false);
+    }
+
+    private static FluidType.Properties liquid(String name, int kelvin) {
+        return FluidType.Properties.create().descriptionId("fluid." + CnaAdditions.MOD_ID + "." + name)
+                .density(1100).viscosity(1000).temperature(kelvin).canSwim(false).canDrown(false);
+    }
+
+    private static BaseFlowingFluid.Properties heavyWaterProps() {
+        return new BaseFlowingFluid.Properties(HEAVY_WATER_TYPE, HEAVY_WATER, FLOWING_HEAVY_WATER);
+    }
+
+    private static BaseFlowingFluid.Properties hotHeavyWaterProps() {
+        return new BaseFlowingFluid.Properties(HOT_HEAVY_WATER_TYPE, HOT_HEAVY_WATER, FLOWING_HOT_HEAVY_WATER);
+    }
+
+    /** True for heavy water (cold): the CANDU coolant and moderator. */
+    public static boolean isHeavyWater(FluidStack stack) {
+        return !stack.isEmpty() && stack.getFluid().isSame(HEAVY_WATER.get());
     }
 
     private static BaseFlowingFluid.Properties steamProps() {
@@ -71,6 +95,7 @@ public final class CoolantFluids {
     /** The coolant a cold fluid is, or NONE when it is no coolant. */
     public static Coolant coldKind(FluidStack stack) {
         if (stack.isEmpty()) return Coolant.NONE;
+        if (isHeavyWater(stack)) return Coolant.HEAVY_WATER;
         if (stack.is(Tags.Fluids.WATER)) return Coolant.WATER;
         if (stack.is(CARBON_DIOXIDE)) return Coolant.CARBON_DIOXIDE;
         return Coolant.NONE;
@@ -82,6 +107,7 @@ public final class CoolantFluids {
         if (stack.getFluid().isSame(STEAM.get())) return Coolant.WATER;
         if (stack.getFluid().isSame(CONTAMINATED_STEAM.get())) return Coolant.WATER;
         if (stack.getFluid().isSame(HOT_CO2.get())) return Coolant.CARBON_DIOXIDE;
+        if (stack.getFluid().isSame(HOT_HEAVY_WATER.get())) return Coolant.HEAVY_WATER;
         return Coolant.NONE;
     }
 
@@ -90,15 +116,17 @@ public final class CoolantFluids {
         return switch (coolant) {
             case WATER -> STEAM.get();
             case CARBON_DIOXIDE -> HOT_CO2.get();
+            case HEAVY_WATER -> HOT_HEAVY_WATER.get();
             case NONE -> Fluids.EMPTY;
         };
     }
 
-    /** Cold coolant a Heat Exchanger gives back: water, or the first carbon dioxide in the tag (TFMG's). */
+    /** Cold coolant a Heat Exchanger gives back: water, heavy water, or the first carbon dioxide in the tag (TFMG's). */
     @Nullable
     public static Fluid cold(Coolant coolant) {
         return switch (coolant) {
             case WATER -> Fluids.WATER;
+            case HEAVY_WATER -> HEAVY_WATER.get();
             case CARBON_DIOXIDE -> {
                 Fluid first = null;
                 for (Holder<Fluid> f : BuiltInRegistries.FLUID.getTagOrEmpty(CARBON_DIOXIDE)) {

@@ -31,6 +31,9 @@ public final class CnaConfig {
     private static final DoubleValue TRIP_POWER, TRIP_PERIOD, TRIP_FUEL_TEMP, TRIP_COOLING, TRIP_COOLANT, RESTART_DELAY;
     private static final DoubleValue MODERATED_SHARE, RBMK_HEAT, RBMK_LIFE, MAGNOX_HEAT, MAGNOX_LIFE, RATED_HEAT, WATER_HEAT, CO2_HEAT, VOID_DOLLARS, NOMINAL_VOID;
     private static final IntValue GRAPHITE_FACES;
+    private static final DoubleValue CANDU_HEAT, CANDU_LIFE, CANDU_NAT_K_FRESH, CANDU_NAT_K_END, CANDU_TH_K_FRESH, CANDU_TH_K_END, CANDU_VOID,
+            CANDU_FLOW, HEAVY_WATER_HEAT, TRIP_CANDU_QUALITY, CANDU_DRAINED, CALANDRIA_FULL, HEAVY_WATER_YIELD, TRIP_MODERATOR;
+    private static final IntValue CANDU_NAT_LIFE, CANDU_TH_LIFE, CANDU_BLANKET_LIFE;
     private static final BooleanValue RAD_ENABLED, RAD_MOBS;
     private static final ModConfigSpec.EnumValue<RadiationParams.Units> RAD_UNITS;
     private static final DoubleValue RAD_STRENGTH, RAD_ROD, RAD_HOT_FUEL, RAD_HALF_LIFE, RAD_MILD, RAD_SICK, RAD_SEVERE, RAD_LETHAL, RAD_SUIT;
@@ -109,7 +112,8 @@ public final class CnaConfig {
         b.pop();
 
         b.comment("Reactor types, recognised from the build. A core is graphite moderated when enough of its fuel channels touch graphite;",
-                "its Coolant Ports' coolant then sets the type: water for RBMK-style, carbon dioxide for Magnox-style.").push("reactorTypes");
+                "its Coolant Ports' coolant then sets the type: water for RBMK-style, carbon dioxide for Magnox-style.",
+                "A core whose horizontal channels touch Calandria Tanks of heavy water instead is CANDU-style (see the candu section).").push("reactorTypes");
         GRAPHITE_FACES = b.comment("Faces of a fuel channel that must touch graphite blocks for it to count as moderated.")
                 .defineInRange("graphiteFacesPerChannel", d.graphiteFacesPerChannel, 1, 6);
         MODERATED_SHARE = b.comment("Share of the fuel channels that must be moderated for a graphite core.")
@@ -127,6 +131,39 @@ public final class CnaConfig {
         VOID_DOLLARS = b.comment("Reactivity of a fully voided RBMK-style core, in dollars. Positive: boiling and loss of coolant raise power.")
                 .defineInRange("rbmkVoidDollars", d.rbmkVoidDollars, -100.0, 100.0);
         NOMINAL_VOID = b.comment("Steam void fraction of an RBMK-style core at 100% power.").defineInRange("rbmkNominalVoid", d.rbmkNominalVoid, 0.0, 1.0);
+        b.pop();
+
+        b.comment("CANDU-style cores: horizontal fuel channels through Calandria Tanks of heavy water, cooled by heavy water.").push("candu");
+        CANDU_HEAT = b.comment("Heat per fuel channel at 100% power in a CANDU-style core, relative to Create: New Age's rod heat.")
+                .defineInRange("canduHeat", d.canduHeat, 0.01, 100.0);
+        CANDU_LIFE = b.comment("Fuel life in a CANDU-style core, relative to the bundle's rated life.").defineInRange("canduFuelLife", d.canduLife, 0.01, 100.0);
+        CANDU_NAT_K_FRESH = b.comment("Infinite multiplication factor of a fresh natural uranium bundle in a CANDU-style core.")
+                .defineInRange("naturalBundleKFresh", d.canduNaturalKFresh, 0.5, 2.0);
+        CANDU_NAT_K_END = b.comment("... and at the end of its life.").defineInRange("naturalBundleKEnd", d.canduNaturalKEnd, 0.5, 2.0);
+        CANDU_TH_K_FRESH = b.comment("Infinite multiplication factor of a fresh thorium + U-233 bundle in a CANDU-style core.")
+                .defineInRange("thoriumBundleKFresh", d.canduThoriumKFresh, 0.5, 2.0);
+        CANDU_TH_K_END = b.comment("... and at the end of its life.").defineInRange("thoriumBundleKEnd", d.canduThoriumKEnd, 0.5, 2.0);
+        CANDU_NAT_LIFE = b.comment("Life of a natural uranium bundle in ticks at full power.")
+                .defineInRange("naturalBundleLifeTicks", d.canduNaturalLifeTicks, 20, Integer.MAX_VALUE);
+        CANDU_TH_LIFE = b.comment("Life of a thorium + U-233 bundle in ticks at full power.")
+                .defineInRange("thoriumBundleLifeTicks", d.canduThoriumLifeTicks, 20, Integer.MAX_VALUE);
+        CANDU_BLANKET_LIFE = b.comment("Ticks at full power until a thorium blanket bundle holds all the U-233 it will.")
+                .defineInRange("blanketBundleLifeTicks", d.canduBlanketLifeTicks, 20, Integer.MAX_VALUE);
+        CANDU_VOID = b.comment("Reactivity of a fully voided CANDU-style core, in dollars. Slightly positive: losing coolant raises power until the rods go in.")
+                .defineInRange("canduVoidDollars", d.canduVoidDollars, -100.0, 100.0);
+        CANDU_FLOW = b.comment("Heavy water circulation one CANDU-style channel needs at 100% power, mB per tick.")
+                .defineInRange("canduCirculation", d.canduCirculation, 0.1, 1000.0);
+        HEAVY_WATER_HEAT = b.comment("Heat carried by 1 mB of hot heavy water.").defineInRange("heavyWaterHeatPerMb", d.heavyWaterHeatPerMb, 0.1, 100000.0);
+        TRIP_CANDU_QUALITY = b.comment("High outlet trip for CANDU-style cores: steam quality at the channel exit.")
+                .defineInRange("tripCanduQuality", d.tripCanduQuality, 0.0, 1.0);
+        CANDU_DRAINED = b.comment("A channel's k with its Calandria Tanks drained, relative to full. Draining the moderator shuts the core down.")
+                .defineInRange("drainedModeratorFactor", d.canduDrainedFactor, 0.0, 1.0);
+        TRIP_MODERATOR = b.comment("Trip a CANDU-style core when its calandria has lost this much reactivity (dollars). A reset waits until it is within half of it.")
+                .defineInRange("tripModeratorDollars", d.tripModeratorDollars, 0.01, 1000.0);
+        CALANDRIA_FULL = b.comment("Share of a Calandria Tank's 1000 mB from which it counts as full moderator.")
+                .defineInRange("calandriaFullShare", d.calandriaFullShare, 0.01, 1.0);
+        HEAVY_WATER_YIELD = b.comment("Heavy water an Electrolysis Cell keeps from each mB of water it splits.")
+                .defineInRange("heavyWaterYield", d.heavyWaterYield, 0.0001, 1.0);
         b.pop();
 
         b.comment("Control rods. Worth is reactivity of a fully inserted rod with four or more neighbouring fuel rods.").push("controlRods");
@@ -308,6 +345,23 @@ public final class CnaConfig {
         p.co2HeatPerMb = CO2_HEAT.get();
         p.rbmkVoidDollars = VOID_DOLLARS.get();
         p.rbmkNominalVoid = NOMINAL_VOID.get();
+        p.canduHeat = CANDU_HEAT.get();
+        p.canduLife = CANDU_LIFE.get();
+        p.canduNaturalKFresh = CANDU_NAT_K_FRESH.get();
+        p.canduNaturalKEnd = CANDU_NAT_K_END.get();
+        p.canduThoriumKFresh = CANDU_TH_K_FRESH.get();
+        p.canduThoriumKEnd = CANDU_TH_K_END.get();
+        p.canduNaturalLifeTicks = CANDU_NAT_LIFE.get();
+        p.canduThoriumLifeTicks = CANDU_TH_LIFE.get();
+        p.canduBlanketLifeTicks = CANDU_BLANKET_LIFE.get();
+        p.canduVoidDollars = CANDU_VOID.get();
+        p.canduCirculation = CANDU_FLOW.get();
+        p.heavyWaterHeatPerMb = HEAVY_WATER_HEAT.get();
+        p.tripCanduQuality = TRIP_CANDU_QUALITY.get();
+        p.canduDrainedFactor = CANDU_DRAINED.get();
+        p.tripModeratorDollars = TRIP_MODERATOR.get();
+        p.calandriaFullShare = CALANDRIA_FULL.get();
+        p.heavyWaterYield = HEAVY_WATER_YIELD.get();
         p.rbmkCirculation = RBMK_FLOW.get();
         p.magnoxCirculation = MAGNOX_FLOW.get();
         p.tripLowFlow = TRIP_LOW_FLOW.get();

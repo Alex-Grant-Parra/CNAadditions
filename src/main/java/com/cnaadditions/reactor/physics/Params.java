@@ -46,6 +46,22 @@ public final class Params {
     public int thoriumLifeTicks = 518_400;
     /** Thorium fuel's multiplication factor relative to a graphite-CO2 core: with light water (RBMK), and with no moderator. */
     public double thoriumLightWaterFactor = 0.98, thoriumUnmoderatedFactor = 0.6;
+    /**
+     * CANDU bundles in a heavy-water core, fresh and at the end of their life. Heavy water wastes so few neutrons that
+     * natural uranium starts well above Magnox's and is burnt down to just critical: on-power refuelling keeps the
+     * core's average in between. Thorium + U-233 bundles keep more of their reactivity, as breeding replaces the U-233.
+     */
+    public double canduNaturalKFresh = 1.12, canduNaturalKEnd = 1.00, canduThoriumKFresh = 1.12, canduThoriumKEnd = 1.06;
+    /**
+     * Life of a CANDU bundle (two fuel rods) at full power: half an assembly's rods, yet more energy per rod than a
+     * Magnox assembly gets, as real CANDU fuel reaches higher burnup. The blanket bundle's is its time to full irradiation.
+     */
+    public int canduNaturalLifeTicks = 259_200, canduThoriumLifeTicks = 388_800, canduBlanketLifeTicks = 259_200;
+    /**
+     * A CANDU bundle somewhere its moderator does not reach (a graphite core, or none): it is built for heavy water and
+     * fissions poorly anywhere else. Its k is multiplied by this.
+     */
+    public double bundleOutOfPlaceFactor = 0.33;
     /** A thorium blanket, fresh and fully irradiated: below 1, so it costs the core reactivity, less as U-233 builds up. */
     public double blanketKFresh = 0.75, blanketKEnd = 0.90;
     /** Ticks at full power until a blanket holds all the U-233 it will. */
@@ -133,6 +149,34 @@ public final class Params {
     public double rbmkSaturation = 284, magnoxInlet = 250, magnoxOutlet = 400, meltingTemp = 3000;
     /** Steam quality past which an RBMK channel's fuel starts to dry out, and how much worse its film then gets at quality 1. */
     public double dryoutQuality = 0.4, dryoutFilmGain = 4;
+    // --- CANDU-style (heavy water moderator in the calandria, pressurised heavy water coolant in the channels).
+    /** Heat per channel at 100% power, relative to CNA's rod heat, and fuel life relative to the bundle's. */
+    public double canduHeat = 1.0, canduLife = 1.0;
+    /** Share of a Calandria Tank's heavy water from which it counts as full moderator. */
+    public double calandriaFullShare = 0.95;
+    /**
+     * A channel with its calandria drained: its fuel's k is multiplied by this (rising in line with the moderator level
+     * to 1 when full). Draining the moderator shuts a CANDU down, as the first CANDUs were shut down by dumping it.
+     */
+    /** Trip when the calandria has lost this much reactivity, in dollars; a reset waits until it is within half of it. */
+    public double tripModeratorDollars = 1.0;
+    public double canduDrainedFactor = 0.3;
+    /** Reactivity of a fully voided CANDU core, in dollars: positive, but far less than an RBMK's (the moderator stays). */
+    public double canduVoidDollars = 1.5;
+    /** Heavy water coolant: inlet and outlet at full power and flow, and boiling point at channel pressure, degrees C. */
+    public double canduInlet = 265, canduOutlet = 310, canduSaturation = 318;
+    /** Heat to boil heavy water at channel pressure, in degrees of the coolant's own temperature rise. */
+    public double canduLatent = 200;
+    /** Steam to water density in a CANDU channel (higher pressure than an RBMK's, so denser steam). */
+    public double canduSteamDensityRatio = 0.1;
+    /** Circulation one CANDU channel needs at 100% power, mB/t. All of it leaves heated, as hot heavy water. */
+    public double canduCirculation = 4;
+    /** Heat carried by one mB of hot heavy water: one channel at 100% heats {@link #canduCirculation} mB/t. */
+    public double heavyWaterHeatPerMb = 7.5;
+    /** High outlet trip for CANDU-style cores: steam quality at the channel exit (any real boiling). */
+    public double tripCanduQuality = 0.1;
+    /** Heavy water an Electrolysis Cell gets from each mB of water it splits (natural water holds about 1 in 6,400). */
+    public double heavyWaterYield = 0.01;
     /** Heat a shut-down graphite core loses by itself, share of a channel's rated heat (at rated fuel heat). */
     public double passiveLoss = 0.01;
     /** Fuel heat, share of the meltdown heat, above which zirconium cladding reacts with steam and makes hydrogen. */
@@ -311,6 +355,21 @@ public final class Params {
         if (underWater) return heat * Math.exp(-ticks / rackWaterTicks);
         double settles = hotAssemblies * rackAirTicks / rackMeltTicks;
         return settles + (heat - settles) * Math.exp(-ticks / rackAirTicks);
+    }
+
+    /** Infinite multiplication factor of a natural uranium CANDU bundle in a heavy-water core. */
+    public double canduNaturalK(double burnup) {
+        return canduNaturalKFresh - (canduNaturalKFresh - canduNaturalKEnd) * Math.clamp(burnup, 0, 1);
+    }
+
+    /** Infinite multiplication factor of a thorium + U-233 CANDU bundle in a heavy-water core. */
+    public double canduThoriumK(double burnup) {
+        return canduThoriumKFresh - (canduThoriumKFresh - canduThoriumKEnd) * Math.clamp(burnup, 0, 1);
+    }
+
+    /** Multiplier on a CANDU channel's k for its moderator level, 0 (drained) to 1 (full). */
+    public double moderatorFactor(double level) {
+        return canduDrainedFactor + (1 - canduDrainedFactor) * Math.clamp(level, 0, 1);
     }
 
     /** Infinite multiplication factor of natural uranium in a graphite-CO2 core with the given share of its life used. */

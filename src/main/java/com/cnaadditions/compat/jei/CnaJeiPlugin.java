@@ -44,7 +44,7 @@ public final class CnaJeiPlugin implements IModPlugin {
 
     @Override
     public void registerRecipes(IRecipeRegistration registration) {
-        registration.addRecipes(ElectrolysisCategory.TYPE, List.of(ElectrolysisRecipe.of(200)));
+        registration.addRecipes(ElectrolysisCategory.TYPE, List.of(ElectrolysisRecipe.of(200), ElectrolysisRecipe.water(10_000)));
         registration.addRecipes(CentrifugeCategory.TYPE, List.of(CentrifugeRecipe.reference(CnaConfig.params(), 1000)));
         registration.addRecipes(SpentCoolingCategory.TYPE, SpentCoolingCategory.recipes());
     }
@@ -66,10 +66,26 @@ public final class CnaJeiPlugin implements IModPlugin {
         runtime = null;
     }
 
-    /** {@code hf} mB of hydrogen fluoride split into fluorine and hydrogen, and the energy it takes. */
-    public record ElectrolysisRecipe(int hf, int fluorine, int hydrogen, int energy) {
+    /**
+     * {@code hf} mB of the feed (hydrogen fluoride, or water when {@code water}) split into the heavy product (fluorine,
+     * or heavy water) and hydrogen, and the energy it takes.
+     */
+    public record ElectrolysisRecipe(boolean water, int hf, int fluorine, int hydrogen, int energy) {
         static ElectrolysisRecipe of(int hf) {
-            return new ElectrolysisRecipe(hf, hf / 2, hf / 2, hf * ElectrolysisCellBlockEntity.FE_PER_MB);
+            return new ElectrolysisRecipe(false, hf, hf / 2, hf / 2, hf * ElectrolysisCellBlockEntity.FE_PER_MB);
+        }
+
+        static ElectrolysisRecipe water(int water) {
+            int heavy = (int) Math.round(water * com.cnaadditions.CnaConfig.params().heavyWaterYield);
+            return new ElectrolysisRecipe(true, water, heavy, water / 2, water * ElectrolysisCellBlockEntity.FE_PER_MB_WATER);
+        }
+
+        int fePerMb() {
+            return water ? ElectrolysisCellBlockEntity.FE_PER_MB_WATER : ElectrolysisCellBlockEntity.FE_PER_MB;
+        }
+
+        int ratePerSecond() {
+            return 20 * (water ? ElectrolysisCellBlockEntity.WATER_RATE : ElectrolysisCellBlockEntity.RATE);
         }
     }
 

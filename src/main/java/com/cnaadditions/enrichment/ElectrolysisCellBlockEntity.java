@@ -1,5 +1,7 @@
 package com.cnaadditions.enrichment;
 
+import com.cnaadditions.CnaConfig;
+import com.cnaadditions.coolant.CoolantFluids;
 import com.cnaadditions.fuel.ProcessFluids;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
@@ -20,6 +22,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
+import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.energy.EnergyStorage;
 import net.neoforged.neoforge.energy.IEnergyStorage;
 import net.neoforged.neoforge.fluids.FluidStack;
@@ -27,24 +30,32 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 
 /**
- * Splits hydrogen fluoride into fluorine and hydrogen with electricity (2 HF -> H2 + F2), as fluorine is made in
- * industry: it is too reactive to come any other way.
+ * Electrolysis with electricity, in one of two ways depending on what is piped in:
+ * <ul>
+ *   <li><b>Hydrogen fluoride</b> splits into fluorine and hydrogen (2 HF -> H2 + F2), as fluorine is made in industry:
+ *   it is too reactive to come any other way.</li>
+ *   <li><b>Water</b> is split for its hydrogen, and the heavy water in it, which splits more slowly, is left behind and
+ *   builds up: {@link com.cnaadditions.reactor.physics.Params#heavyWaterYield} of each mB (heavy water was first made
+ *   this way). Cheap in fluid, costly in power.</li>
+ * </ul>
  * <ul>
  *   <li>Power: Forge Energy from any side, such as a Create: New Age electrical connector on the cell.</li>
- *   <li>HF goes in through the sides. Hydrogen, lighter than air, leaves through the top; fluorine, heavier, through
- *   the bottom.</li>
- *   <li>When the hydrogen tank is full the cell flares the surplus, so a full hydrogen line never stops the fluorine.
- *   When the fluorine tank is full, it stops.</li>
+ *   <li>The feed goes in through the sides, one fluid at a time. Hydrogen, lighter than air, leaves through the top;
+ *   fluorine or heavy water, heavier, through the bottom.</li>
+ *   <li>When the hydrogen tank is full the cell flares the surplus, so a full hydrogen line never stops it. When the
+ *   bottom tank is full, or holds the other product, it stops.</li>
  * </ul>
  */
 public class ElectrolysisCellBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {
     public static final int CAPACITY = 4000;
     /** Most HF split per tick, and the energy each mB takes. */
     public static final int RATE = 10, FE_PER_MB = 20;
+    /** Most water split per tick, and the energy each mB takes. */
+    public static final int WATER_RATE = 50, FE_PER_MB_WATER = 4;
     public static final int ENERGY_CAPACITY = 20_000;
     private static final TagKey<Fluid> HYDROGEN = FluidTags.create(ResourceLocation.fromNamespaceAndPath("c", "hydrogen"));
 
-    private final FluidTank hf = new FluidTank(CAPACITY, s -> s.getFluid().isSame(ProcessFluids.HYDROGEN_FLUORIDE.get())) {
+    private final FluidTank hf = new FluidTank(CAPACITY, ElectrolysisCellBlockEntity::isFeed) {
         @Override
         protected void onContentsChanged() {
             changed();
@@ -76,6 +87,8 @@ public class ElectrolysisCellBlockEntity extends SmartBlockEntity implements IHa
     private boolean dirty;
     /** Half an mB of each gas is made per mB of HF; the halves carry over. */
     private boolean halfCarry;
+    /** Heavy water collected but not yet a whole mB. */
+    private double heavyCarry;
 
     public ElectrolysisCellBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
@@ -139,8 +152,55 @@ public class ElectrolysisCellBlockEntity extends SmartBlockEntity implements IHa
         }
     }
 
-    /** Splits as much HF as power and fluorine room allow. Two mB of HF give one of each gas. */
+    /** HF or (light) water: what the cell splits. */
+    public static boolean isFeed(FluidStack stack) {
+        return stack.getFluid().isSame(ProcessFluids.HYDROGEN_FLUORIDE.get()) || isWater(stack);
+    }
+
+    private static boolean isWater(FluidStack stack) {
+        return !stack.isEmpty() && stack.is(Tags.Fluids.WATER) && !CoolantFluids.isHeavyWater(stack);
+    }
+
+    /** True while the cell holds water to split for heavy water. */
+    public boolean makingHeavyWater() {
+        return isWater(hf.getFluid());
+    }
+
     private void split() {
+        if (makingHeavyWater()) splitWater();
+        else splitHf();
+    }
+
+    /**
+     * Splits water for its hydrogen, keeping the heavy water. Each two mB give one of hydrogen, and
+     * {@link com.cnaadditions.reactor.physics.Params#heavyWaterYield} of each mB stays behind as heavy water.
+     */
+    private void splitWater() {
+        if (!fluorine.isEmpty() && !CoolantFluids.isHeavyWater(fluorine.getFluid())) return; // fluorine still waiting below
+        double yield = CnaConfig.params().heavyWaterYield;
+        int n = Math.min(WATER_RATE, hf.getFluidAmount());
+        n = Math.min(n, energy.getEnergyStored() / FE_PER_MB_WATER);
+        if (yield > 0) n = Math.min(n, (int) Math.floor((fluorine.getSpace() - heavyCarry) / yield));
+        if (n <= 0) return;
+        hf.drain(n, IFluidHandler.FluidAction.EXECUTE);
+        energy.spend(n * FE_PER_MB_WATER);
+        heavyCarry += n * yield;
+        int heavy = (int) Math.floor(heavyCarry);
+        if (heavy > 0) {
+            heavyCarry -= heavy;
+            fluorine.fill(new FluidStack(CoolantFluids.HEAVY_WATER.get(), heavy), IFluidHandler.FluidAction.EXECUTE);
+        }
+        int gas = (n + (halfCarry ? 1 : 0)) / 2;
+        halfCarry = (n + (halfCarry ? 1 : 0)) % 2 == 1;
+        Fluid h2 = hydrogenFluid();
+        if (gas > 0 && h2 != null) hydrogen.fill(new FluidStack(h2, gas), IFluidHandler.FluidAction.EXECUTE); // surplus is flared
+        window += n;
+        changed();
+    }
+
+    /** Splits as much HF as power and fluorine room allow. Two mB of HF give one of each gas. */
+    private void splitHf() {
+        if (!fluorine.isEmpty() && !fluorine.getFluid().getFluid().isSame(ProcessFluids.FLUORINE.get())) return; // heavy water still waiting below
         int n = Math.min(RATE, hf.getFluidAmount());
         n = Math.min(n, energy.getEnergyStored() / FE_PER_MB);
         n = Math.min(n, 2 * fluorine.getSpace() - (halfCarry ? 1 : 0));
@@ -172,6 +232,7 @@ public class ElectrolysisCellBlockEntity extends SmartBlockEntity implements IHa
         tag.putInt("PerSecond", perSecond);
         tag.putInt("Signal", signal);
         tag.putBoolean("HalfCarry", halfCarry);
+        tag.putDouble("HeavyCarry", heavyCarry);
     }
 
     @Override
@@ -184,6 +245,7 @@ public class ElectrolysisCellBlockEntity extends SmartBlockEntity implements IHa
         perSecond = tag.getInt("PerSecond");
         signal = tag.getInt("Signal");
         halfCarry = tag.getBoolean("HalfCarry");
+        heavyCarry = tag.getDouble("HeavyCarry");
     }
 
     public int perSecond() {
@@ -205,12 +267,14 @@ public class ElectrolysisCellBlockEntity extends SmartBlockEntity implements IHa
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         tooltip.add(Component.literal("    ").append(Component.translatable("block.cnaadditions.electrolysis_cell")).withStyle(ChatFormatting.WHITE));
+        boolean water = makingHeavyWater() || CoolantFluids.isHeavyWater(fluorine.getFluid());
         tooltip.add(Component.literal("    ").append(Component.translatable("cnaadditions.goggles.electrolysis.power",
-                energy.getEnergyStored(), ENERGY_CAPACITY, RATE * FE_PER_MB)).withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.literal("    ").append(Component.translatable("cnaadditions.goggles.electrolysis.rate", perSecond))
+                energy.getEnergyStored(), ENERGY_CAPACITY, water ? WATER_RATE * FE_PER_MB_WATER : RATE * FE_PER_MB)).withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.literal("    ").append(Component.translatable(water ? "cnaadditions.goggles.electrolysis.rate_water"
+                        : "cnaadditions.goggles.electrolysis.rate", perSecond))
                 .withStyle(perSecond > 0 ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY));
-        tooltip.add(tankLine("cnaadditions.goggles.electrolysis.hf", hf));
-        tooltip.add(tankLine("cnaadditions.goggles.electrolysis.fluorine", fluorine));
+        tooltip.add(tankLine(water ? "cnaadditions.goggles.electrolysis.water" : "cnaadditions.goggles.electrolysis.hf", hf));
+        tooltip.add(tankLine(water ? "cnaadditions.goggles.electrolysis.heavy_water" : "cnaadditions.goggles.electrolysis.fluorine", fluorine));
         tooltip.add(tankLine("cnaadditions.goggles.electrolysis.hydrogen", hydrogen));
         return true;
     }

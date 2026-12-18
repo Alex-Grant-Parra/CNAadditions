@@ -93,7 +93,7 @@ public class FuelAssemblyItem extends Item {
      */
     private static ItemStack cooledForm(ItemStack stack) {
         FuelKind kind = kind(stack);
-        if (kind == FuelKind.THORIUM_BLANKET && burnup(stack, remaining(stack)) < CnaConfig.params().blanketMinIrradiation) return stack;
+        if (!kind.drivesCore() && burnup(stack, remaining(stack)) < CnaConfig.params().blanketMinIrradiation) return stack;
         return new ItemStack(cooledItem(kind));
     }
 
@@ -105,6 +105,9 @@ public class FuelAssemblyItem extends Item {
             case LEU_2 -> Registration.COOLED_LEU2_FUEL_ASSEMBLY.get();
             case THORIUM_U233 -> Registration.COOLED_THORIUM_FUEL_ASSEMBLY.get();
             case THORIUM_BLANKET -> Registration.COOLED_THORIUM_BLANKET_ASSEMBLY.get();
+            case CANDU_NATURAL -> Registration.COOLED_NATURAL_URANIUM_FUEL_BUNDLE.get();
+            case CANDU_THORIUM -> Registration.COOLED_THORIUM_FUEL_BUNDLE.get();
+            case CANDU_BLANKET -> Registration.COOLED_THORIUM_BLANKET_BUNDLE.get();
         };
     }
 

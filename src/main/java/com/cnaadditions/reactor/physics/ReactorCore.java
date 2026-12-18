@@ -54,6 +54,11 @@ public final class ReactorCore {
         public double outletRoom = 1;
         /** Operator overrides switched on. */
         public Set<OverrideMode> overrides = EnumSet.noneOf(OverrideMode.class);
+        /**
+         * Reactivity lost to a moderator below its full level (CANDU Calandria Tanks part drained), zero or negative. It
+         * follows the moderator at once, without the fuel loading rate, and is not a fuel shortage: it never asks for fuel.
+         */
+        public double moderatorRho;
     }
 
     // State, all saved.
@@ -135,7 +140,8 @@ public final class ReactorCore {
             xenon *= share;
         }
         updateTilt(in, p);
-        double rhoFuel = fuelReactivity(loadedRods, loadedK, p);
+        double rhoModerator = Math.min(0, in.moderatorRho);
+        double rhoFuel = fuelReactivity(loadedRods, loadedK, p) + rhoModerator;
         double rhoDoppler = p.dopplerPerHeat * fuelTemp;
         double voidDollars = in.type.voidDollars(p);
         double voidTarget = voidDollars != 0 ? loop.voidFraction() : 0;
@@ -154,7 +160,7 @@ public final class ReactorCore {
         if (!tripped) xenonWait = 0;
 
         moveRods(in, p, rhoFuel + rhoDoppler + rhoVoid + rhoXenon, target);
-        updateFuelLimited(in, p, rhoFree, target);
+        updateFuelLimited(in, p, rhoFree - rhoModerator, target);
 
         reactivity = rhoFuel + rhoDoppler + rhoVoid + rhoXenon + rodReactivity(in.rods, p, tipGain);
         solveKinetics(reactivity, p, fuelled);
@@ -319,7 +325,7 @@ public final class ReactorCore {
     private void watchExcursion(Inputs in, Params p) {
         history[historyAt] = power * DT;
         historyAt = (historyAt + 1) % HISTORY;
-        if (exploded || in.type.coolant != ReactorType.Coolant.WATER || p.explosionPower <= 0) return;
+        if (exploded || !in.type.coolant.isWater() || p.explosionPower <= 0) return;
         if (power > p.explosionPower) excursionArmed = true;
         else if (power < p.explosionPower / 2) excursionArmed = false;
         if (!excursionArmed) return;
@@ -622,6 +628,7 @@ public final class ReactorCore {
         if (!o.contains(OverrideMode.OVERPOWER) && power > p.tripPower) return TripReason.HIGH_POWER;
         if (!o.contains(OverrideMode.FAST_START) && power > 1e-4 && omega > 1 / p.tripPeriod) return TripReason.SHORT_PERIOD;
         if (in.hottestFraction > p.tripFuelTemp) return TripReason.HIGH_FUEL_TEMP;
+        if (in.moderatorRho < -p.tripModeratorDollars * p.beta) return TripReason.LOW_MODERATOR;
         // The cooling check is for vent-cooled cores; coolant-cooled ones are guarded by their flow.
         if (!in.type.coolantCooled() && failedWindows >= p.coolingWindowsToTrip) return TripReason.LOW_COOLING;
         if (in.type.coolantCooled()) {
@@ -641,6 +648,7 @@ public final class ReactorCore {
         return switch (type) {
             case MAGNOX -> loop.outletTemp() > p.tripMagnoxOutlet;
             case RBMK -> loop.exitQuality() > p.tripSteamQuality;
+            case CANDU -> loop.exitQuality() > p.tripCanduQuality;
             case UNCLASSIFIED -> false;
         };
     }
@@ -659,6 +667,8 @@ public final class ReactorCore {
         if (in.scramSignal) return TripReason.MANUAL;
         if (in.hottestFraction > p.tripFuelTemp * 0.75) return TripReason.HIGH_FUEL_TEMP;
         if (!in.type.coolantCooled() && failedWindows > 0) return TripReason.LOW_COOLING;
+        // Half the trip level, so a reset waits until the calandria is all but full again.
+        if (in.moderatorRho < -0.5 * p.tripModeratorDollars * p.beta) return TripReason.LOW_MODERATOR;
         if (in.type.coolantCooled()) {
             if (!in.overrides.contains(OverrideMode.LOW_FLOW)) {
                 // Enough flow for the target power, with a margin, so a restart does not trip again on low flow.

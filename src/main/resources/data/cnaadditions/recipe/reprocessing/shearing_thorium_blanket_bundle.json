@@ -1,0 +1,19 @@
+{
+  "type": "create:cutting",
+  "ingredients": [
+    {
+      "item": "cnaadditions:cooled_thorium_blanket_bundle"
+    }
+  ],
+  "processing_time": 100,
+  "results": [
+    {
+      "id": "cnaadditions:chopped_irradiated_thorium",
+      "count": 1
+    },
+    {
+      "id": "cnaadditions:cladding_hull",
+      "count": 2
+    }
+  ]
+}

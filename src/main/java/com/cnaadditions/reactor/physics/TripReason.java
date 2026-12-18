@@ -10,7 +10,9 @@ public enum TripReason {
     /** Magnox gas outlet too hot, or RBMK steam quality too high (dryout). */
     HIGH_OUTLET_TEMP,
     /** A prompt-critical excursion blew the core apart. */
-    EXCURSION;
+    EXCURSION,
+    /** A heavy-water core's calandria lost moderator: the rods go in, so refilling it cannot restart the core at once. */
+    LOW_MODERATOR;
 
     public String key() {
         return "cnaadditions.trip." + name().toLowerCase(Locale.ROOT);

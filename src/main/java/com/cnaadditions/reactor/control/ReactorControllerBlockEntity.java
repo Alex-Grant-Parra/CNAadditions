@@ -1,6 +1,7 @@
 package com.cnaadditions.reactor.control;
 
 import com.cnaadditions.CnaConfig;
+import com.cnaadditions.coolant.CalandriaBlockEntity;
 import com.cnaadditions.coolant.CoolantPortBlockEntity;
 import com.cnaadditions.fuel.FuelAssemblyItem;
 import com.cnaadditions.fuel.FuelChannel;
@@ -52,7 +53,7 @@ import org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntit
  */
 public class ReactorControllerBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {
     public enum Status {
-        NO_REACTOR(false), NO_CONTROL_RODS(false), LOW_SHUTDOWN_MARGIN(false), SECONDARY(false), NO_COOLANT(false), MIXED_COOLANT(false),
+        NO_REACTOR(false), NO_CONTROL_RODS(false), LOW_SHUTDOWN_MARGIN(false), SECONDARY(false), NO_COOLANT(false), MIXED_COOLANT(false), WRONG_COOLANT(false),
         SHUT_DOWN(true), STARTING(true), RUNNING(true), TRIPPED(true);
 
         public final boolean operating;
@@ -86,6 +87,13 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
     /** Last coolant seen in the ports, so a core whose ports run dry keeps its type (and trips on low coolant). */
     private Coolant rememberedCoolant = Coolant.NONE;
     private double moderation;
+    /** Which moderator the core has (or most nearly has): graphite or heavy water. */
+    private boolean heavyWaterModerated;
+    /** Channels standing vertically in Calandria Tanks: a heavy-water core needs horizontal channels. */
+    private int verticalInCalandria;
+    /** Each fuel channel's Calandria Tanks (CANDU only), whose heavy water level moderates it. */
+    private List<List<CalandriaBlockEntity>> channelTanks = List.of();
+    private double moderatorLevel = 1;
     private final List<CoolantPortBlockEntity> coolantPorts = new ArrayList<>();
     private double coolantCarry;
     // Coolant flow this tick, mB: what the cold tanks hold, up to the most the core takes.
@@ -313,8 +321,18 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
     private Status classify(ReactorStructure s, Params p) {
         coolantPorts.clear();
         for (BlockPos pos : s.coolantPorts) if (level.getBlockEntity(pos) instanceof CoolantPortBlockEntity port) coolantPorts.add(port);
-        int moderated = 0;
-        for (ReactorRodBlockEntity r : fuelRods) if (s.graphiteFaces(r.getBlockPos()) >= p.graphiteFacesPerChannel) moderated++;
+        int graphite = 0, heavy = 0;
+        verticalInCalandria = 0;
+        for (ReactorRodBlockEntity r : fuelRods) {
+            BlockPos pos = r.getBlockPos();
+            if (s.graphiteFaces(pos) >= p.graphiteFacesPerChannel) graphite++;
+            if (s.calandriaFaces(pos) >= p.graphiteFacesPerChannel) {
+                if (s.horizontal(pos)) heavy++;
+                else verticalInCalandria++;
+            }
+        }
+        int moderated = Math.max(graphite, heavy);
+        heavyWaterModerated = heavy > graphite || (graphite == 0 && verticalInCalandria > 0);
         moderation = fuelRods.isEmpty() ? 0 : (double) moderated / fuelRods.size();
 
         Coolant seen = Coolant.NONE;
@@ -332,8 +350,25 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         if (moderated > 0 && moderation >= p.moderatedShare) {
             if (mixed) problem = Status.MIXED_COOLANT;
             else if (coolantPorts.isEmpty() || rememberedCoolant == Coolant.NONE) problem = Status.NO_COOLANT;
-            else newType = ReactorType.graphite(rememberedCoolant);
+            else if (heavyWaterModerated) {
+                // A heavy-water core runs on heavy water: light water or CO2 in its channels would waste its neutrons.
+                if (rememberedCoolant == Coolant.HEAVY_WATER) newType = ReactorType.CANDU;
+                else problem = Status.WRONG_COOLANT;
+            } else {
+                newType = ReactorType.graphite(rememberedCoolant);
+                if (newType == ReactorType.UNCLASSIFIED) problem = Status.WRONG_COOLANT;
+            }
         }
+        List<List<CalandriaBlockEntity>> tanks = new ArrayList<>();
+        if (newType == ReactorType.CANDU) {
+            for (ReactorRodBlockEntity r : fuelRods) {
+                List<CalandriaBlockEntity> mine = new ArrayList<>();
+                for (Direction d : Direction.values())
+                    if (level.getBlockEntity(r.getBlockPos().relative(d)) instanceof CalandriaBlockEntity tank) mine.add(tank);
+                tanks.add(mine);
+            }
+        }
+        channelTanks = tanks;
         if (newType != type) {
             if (status.operating && !core.tripped() && core.power() > 1e-3) core.forceTrip(TripReason.CORE_CHANGED);
             type = newType;
@@ -345,16 +380,26 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
 
     private void run(Params p) {
         ReactorCore.Inputs in = new ReactorCore.Inputs();
-        double sum = 0, hottest = 0;
-        for (ReactorRodBlockEntity rod : fuelRods) {
+        double sum = 0, hottest = 0, moderatedKSum = 0, levels = 0;
+        boolean candu = type == ReactorType.CANDU && channelTanks.size() == fuelRods.size();
+        for (int i = 0; i < fuelRods.size(); i++) {
+            ReactorRodBlockEntity rod = fuelRods.get(i);
             sum += rod.heat;
             hottest = Math.max(hottest, rod.heat);
+            double level = candu ? moderatorLevel(channelTanks.get(i)) : 1;
+            levels += level;
             FuelChannel ch = (FuelChannel) rod;
             if (ch.cnaadditions$remaining() > 0) {
                 in.fuelledRods++;
-                in.fuelKSum += FuelAssemblyItem.kind(ch.cnaadditions$assembly()).k(p, type, ch.cnaadditions$burnup());
+                double k = FuelAssemblyItem.kind(ch.cnaadditions$assembly()).k(p, type, ch.cnaadditions$burnup());
+                in.fuelKSum += k;
+                moderatedKSum += k * p.moderatorFactor(level);
             }
         }
+        moderatorLevel = fuelRods.isEmpty() ? 1 : levels / fuelRods.size();
+        // A part-drained calandria: the fuel is all there, but the moderator it needs is not.
+        in.moderatorRho = candu && in.fuelledRods > 0
+                ? ReactorCore.fuelReactivity(in.fuelledRods, moderatedKSum, p) - ReactorCore.fuelReactivity(in.fuelledRods, in.fuelKSum, p) : 0;
         double meltdown = p.rodMeltdownHeat * overheatMultiplier(); // 0 when CNA meltdowns are off: no fuel temperature trip
         in.averageRodHeat = fuelRods.isEmpty() ? 0 : sum / fuelRods.size();
         in.totalRodHeat = sum;
@@ -402,7 +447,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         }
         addHeatAndBurnFuel(rods, in.fuelledRods, p);
         if (type.coolantCooled()) coolWithCoolant(p);
-        if (type.coolant == Coolant.WATER) updateHydrogen(p, meltdown);
+        if (type.coolant.isWater()) updateHydrogen(p, meltdown);
         if (core.exploded() && !explosionHandled) {
             explode(p);
             return;
@@ -475,6 +520,14 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
             }
             if (ch.cnaadditions$hasAssembly() && failed(ch.cnaadditions$assembly(), p)) failedAssemblies++;
         }
+    }
+
+    /** Heavy water level of a channel's Calandria Tanks, 0 to 1; a tank that counts as full counts as 1. */
+    private static double moderatorLevel(List<CalandriaBlockEntity> tanks) {
+        if (tanks.isEmpty()) return 0;
+        double total = 0;
+        for (CalandriaBlockEntity t : tanks) total += t.isRemoved() ? 0 : t.full() ? 1 : t.level();
+        return total / tanks.size();
     }
 
     /** Fuel damage of an assembly, in hundredths of a tick at 150%. */
@@ -723,13 +776,16 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         readout.putString("Type", type.name());
         readout.putDouble("Moderation", moderation);
         readout.putDouble("ModerationNeeded", p.moderatedShare);
+        readout.putBoolean("HeavyWater", heavyWaterModerated);
+        readout.putInt("Vertical", verticalInCalandria);
+        readout.putDouble("Moderator", type == ReactorType.CANDU ? moderatorLevel : -1);
         readout.putString("Coolant", rememberedCoolant.name());
         readout.putInt("CoolantPorts", coolantPorts.size());
         boolean cooled = type.coolantCooled();
         readout.putDouble("Flow", cooled ? core.flowAverage() : -1);
         readout.putDouble("FlowNeeded", cooled ? core.requiredFlow(type, core.thermalPower(), p) : 0);
         readout.putDouble("Outlet", cooled ? core.coolant().outletTemp() : 0);
-        readout.putDouble("Quality", type == ReactorType.RBMK ? core.coolant().exitQuality() : -1);
+        readout.putDouble("Quality", type == ReactorType.RBMK || type == ReactorType.CANDU ? core.coolant().exitQuality() : -1);
         readout.putDouble("OutletRoom", cooled ? outletRoom() : 1);
         StringBuilder on = new StringBuilder();
         for (OverrideMode o : overrides) on.append(on.isEmpty() ? "" : ",").append(o.name());

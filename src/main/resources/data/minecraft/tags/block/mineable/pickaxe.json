@@ -17,6 +17,7 @@
     "cnaadditions:operator_override_panel",
     "cnaadditions:hydrogen_recombiner",
     "cnaadditions:radioactive_graphite_debris",
-    "cnaadditions:fuel_debris"
+    "cnaadditions:fuel_debris",
+    "cnaadditions:calandria_tank"
   ]
 }

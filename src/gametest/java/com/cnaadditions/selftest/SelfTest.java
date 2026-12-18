@@ -72,6 +72,7 @@ public final class SelfTest {
         if (origin != null) SpentFuelSelfTest.tick(level, tick, origin.offset(0, 0, 290), SelfTest::check);
         if (origin != null) RadiationSelfTest.tick(level, tick, origin.offset(0, 0, 420), SelfTest::check);
         if (origin != null) AccidentSelfTest.tick(level, tick, origin.offset(0, 0, 480), SelfTest::check);
+        if (origin != null) CanduSelfTest.tick(level, tick, origin.offset(0, 0, 540), SelfTest::check);
         if (tick == 600) finish(server);
     }
 

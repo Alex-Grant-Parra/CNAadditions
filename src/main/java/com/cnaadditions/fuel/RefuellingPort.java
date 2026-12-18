@@ -2,6 +2,7 @@ package com.cnaadditions.fuel;
 
 import com.cnaadditions.CnaConfig;
 import com.cnaadditions.Registration;
+import com.cnaadditions.coolant.CalandriaBlock;
 import com.cnaadditions.reactor.control.ControlledRod;
 import com.cnaadditions.reactor.control.ReactorControllerBlockEntity;
 import com.cnaadditions.reactor.physics.Params;
@@ -37,6 +38,9 @@ import org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntit
  * </ul>
  * Comparator: the most burnt channel (auto-swap; an empty channel counts as fully burnt) or the far-end channel
  * (push-through), 0 to 15.
+ * <p>
+ * A port whose channels are pressure tubes (they touch Calandria Tanks: a CANDU core) loads only CANDU bundles; any
+ * other port loads only assemblies and Nuclear Fuel. Its inputs refuse the other shape.
  */
 public final class RefuellingPort {
     public static final int INPUT_SLOTS = 4, OUTPUT_SLOTS = 2, SLOTS = INPUT_SLOTS + OUTPUT_SLOTS;
@@ -51,6 +55,32 @@ public final class RefuellingPort {
     /** What a port accepts as fuel: an assembly with life left, or CNA Nuclear Fuel to pack into one. */
     public static boolean isPortFuel(ItemStack stack) {
         return FuelAssemblyItem.isLoadable(stack) || stack.is(CNATags.Item.NUCLEAR_FUEL.tag);
+    }
+
+    /** True for the fuel channel of a heavy-water core: a pressure tube through a Calandria Tank. */
+    public static boolean pressureTube(ReactorRodBlockEntity rod) {
+        Level level = rod.getLevel();
+        if (level == null) return false;
+        for (Direction d : Direction.values())
+            if (level.getBlockState(rod.getBlockPos().relative(d)).getBlock() instanceof CalandriaBlock) return true;
+        return false;
+    }
+
+    /** True when the port feeds pressure tubes (any channel in line with it is one), so it takes CANDU bundles. */
+    public static boolean tubePort(ReactorFuelAcceptorBlockEntity port) {
+        for (List<ReactorRodBlockEntity> line : lines(port)) for (ReactorRodBlockEntity rod : line) if (pressureTube(rod)) return true;
+        return false;
+    }
+
+    /** True when the stack has the shape of the port's channels: a bundle for pressure tubes, an assembly or Nuclear Fuel otherwise. */
+    public static boolean fits(ItemStack stack, boolean tube) {
+        if (FuelAssemblyItem.isAssembly(stack)) return FuelAssemblyItem.kind(stack).bundle() == tube;
+        return !tube && stack.is(CNATags.Item.NUCLEAR_FUEL.tag);
+    }
+
+    /** Fuel this port can load: port fuel of the shape its channels take. */
+    public static boolean usable(ReactorFuelAcceptorBlockEntity port, ItemStack stack) {
+        return isPortFuel(stack) && fits(stack, tubePort(port));
     }
 
     public static PortMode mode(ReactorFuelAcceptorBlockEntity port) {
@@ -134,9 +164,10 @@ public final class RefuellingPort {
             return false;
         }
         // An empty channel takes fuel first; a blanket only when the port has nothing else.
+        boolean tube = tubePort(port);
         ReactorRodBlockEntity target = null;
-        boolean blanketReady = !peekFresh(port.container, true).isEmpty();
-        boolean blanket = blanketReady && peekFresh(port.container, false).isEmpty();
+        boolean blanketReady = !peekFresh(port.container, true, tube).isEmpty();
+        boolean blanket = blanketReady && peekFresh(port.container, false, tube).isEmpty();
         for (ReactorRodBlockEntity rod : all) if (!channel(rod).cnaadditions$hasAssembly()) { target = rod; break; }
         if (target == null) {
             // Spent, or nearly: the most burnt assembly past the discharge burnup. A finished blanket waits for a new
@@ -153,7 +184,7 @@ public final class RefuellingPort {
                 if (isBlanket(rod) || !fuelLimited(rod, p)) continue;
                 if (most == null || channel(rod).cnaadditions$burnup() > channel(most).cnaadditions$burnup()) most = rod;
             }
-            ItemStack fresh = peekFresh(port.container, false);
+            ItemStack fresh = peekFresh(port.container, false, tube);
             if (most != null && !fresh.isEmpty()
                     && channel(most).cnaadditions$burnup()
                     >= FuelAssemblyItem.burnup(fresh, FuelAssemblyItem.remaining(fresh)) + 0.05) target = most;
@@ -167,7 +198,7 @@ public final class RefuellingPort {
             st.status = "cnaadditions.port.status.output_full";
             return false;
         }
-        ItemStack fresh = takeFresh(port.container, blanket);
+        ItemStack fresh = takeFresh(port.container, blanket, tube);
         if (fresh.isEmpty()) {
             st.status = "cnaadditions.port.status.no_fuel";
             return false;
@@ -214,7 +245,8 @@ public final class RefuellingPort {
             st.status = "cnaadditions.port.status.no_channels";
             return false;
         }
-        if (peekFresh(port.container).isEmpty()) {
+        boolean tube = pressureTube(line.getFirst());
+        if (peekFresh(port.container, tube).isEmpty()) {
             st.status = "cnaadditions.port.status.no_fuel";
             return false;
         }
@@ -232,7 +264,7 @@ public final class RefuellingPort {
             ItemStack moving = channel(line.get(i - 1)).cnaadditions$unload();
             if (!moving.isEmpty()) channel(line.get(i)).cnaadditions$load(moving);
         }
-        channel(line.getFirst()).cnaadditions$load(takeFresh(port.container));
+        channel(line.getFirst()).cnaadditions$load(takeFresh(port.container, tube));
         port.setChanged();
         st.status = "cnaadditions.port.status.pushed";
         return true;
@@ -268,37 +300,37 @@ public final class RefuellingPort {
         return false;
     }
 
-    /** The assembly the port would load next, of either sort, without taking it. */
-    public static ItemStack peekFresh(SimpleContainer c) {
-        ItemStack fuel = peekFresh(c, false);
-        return fuel.isEmpty() ? peekFresh(c, true) : fuel;
+    /** The assembly (or, for pressure tubes, bundle) the port would load next, of either sort, without taking it. */
+    public static ItemStack peekFresh(SimpleContainer c, boolean tube) {
+        ItemStack fuel = peekFresh(c, false, tube);
+        return fuel.isEmpty() ? peekFresh(c, true, tube) : fuel;
     }
 
-    /** The next thorium blanket, or the next assembly that is not one, without taking it. */
-    public static ItemStack peekFresh(SimpleContainer c, boolean blanket) {
+    /** The next thorium blanket, or the next assembly that is not one, of the shape the channels take, without taking it. */
+    public static ItemStack peekFresh(SimpleContainer c, boolean blanket, boolean tube) {
         int fuel = 0;
         for (int i = 0; i < Math.min(INPUT_SLOTS, c.getContainerSize()); i++) {
             ItemStack s = c.getItem(i);
-            if (FuelAssemblyItem.isLoadable(s) && FuelAssemblyItem.isBlanket(s) == blanket) return s;
+            if (FuelAssemblyItem.isLoadable(s) && FuelAssemblyItem.isBlanket(s) == blanket && fits(s, tube)) return s;
             if (s.is(CNATags.Item.NUCLEAR_FUEL.tag)) fuel += s.getCount();
         }
-        return !blanket && fuel >= FUEL_PER_ASSEMBLY ? new ItemStack(Registration.LEGACY_FUEL_ASSEMBLY.get()) : ItemStack.EMPTY;
+        return !blanket && !tube && fuel >= FUEL_PER_ASSEMBLY ? new ItemStack(Registration.LEGACY_FUEL_ASSEMBLY.get()) : ItemStack.EMPTY;
     }
 
     /** Takes the next assembly, packing 12 Nuclear Fuel into a legacy assembly if no ready assembly is stored. */
-    public static ItemStack takeFresh(SimpleContainer c) {
-        return takeFresh(c, peekFresh(c, false).isEmpty());
+    public static ItemStack takeFresh(SimpleContainer c, boolean tube) {
+        return takeFresh(c, peekFresh(c, false, tube).isEmpty(), tube);
     }
 
-    private static ItemStack takeFresh(SimpleContainer c, boolean blanket) {
+    private static ItemStack takeFresh(SimpleContainer c, boolean blanket, boolean tube) {
         for (int i = 0; i < Math.min(INPUT_SLOTS, c.getContainerSize()); i++) {
             ItemStack s = c.getItem(i);
-            if (FuelAssemblyItem.isLoadable(s) && FuelAssemblyItem.isBlanket(s) == blanket) {
+            if (FuelAssemblyItem.isLoadable(s) && FuelAssemblyItem.isBlanket(s) == blanket && fits(s, tube)) {
                 c.setItem(i, ItemStack.EMPTY);
                 return s;
             }
         }
-        if (peekFresh(c, blanket).isEmpty()) return ItemStack.EMPTY;
+        if (peekFresh(c, blanket, tube).isEmpty()) return ItemStack.EMPTY;
         int need = FUEL_PER_ASSEMBLY;
         for (int i = 0; i < Math.min(INPUT_SLOTS, c.getContainerSize()) && need > 0; i++) {
             ItemStack s = c.getItem(i);
