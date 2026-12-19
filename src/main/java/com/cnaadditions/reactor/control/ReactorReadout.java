@@ -15,7 +15,8 @@ public final class ReactorReadout {
     public enum Stat {
         STATUS, POWER, THERMAL_POWER, TARGET_POWER, PERIOD, REACTIVITY, FUEL_TEMPERATURE, ROD_INSERTION, ORM,
         DECAY_HEAT, SHUTDOWN_MARGIN, FUELLED_RODS, REACTOR_TYPE, FUEL_BURNUP, REFUEL, COOLANT_LEVEL, STEAM_VOID, XENON, XENON_RESTART,
-        COOLANT_FLOW, COOLANT_OUTLET, OVERRIDES, CONTAINMENT, HYDROGEN, MODERATOR, MODERATOR_TEMPERATURE, TRITIUM;
+        COOLANT_FLOW, COOLANT_OUTLET, OVERRIDES, CONTAINMENT, HYDROGEN, MODERATOR, MODERATOR_TEMPERATURE, TRITIUM,
+        LOOP_PRESSURE, OUTAGE;
 
         public String key() {
             return "cnaadditions.display_source.reactor_control." + name().toLowerCase(Locale.ROOT);
@@ -126,6 +127,16 @@ public final class ReactorReadout {
                 double c = r.contains("Tritium") ? r.getDouble("Tritium") : -1;
                 yield Component.literal(c < 0 ? "-" : String.format(Locale.ROOT, "%.1f Ci/kg", c));
             }
+            case LOOP_PRESSURE -> {
+                double bar = r.contains("Pressure") ? r.getDouble("Pressure") : -1;
+                yield Component.literal(bar < 0 ? "-" : String.format(Locale.ROOT, "%.0f bar", bar));
+            }
+            case OUTAGE -> {
+                String phase = r.getString("Outage");
+                if (phase.isEmpty()) yield Component.literal("-");
+                if (r.getBoolean("Pressurising")) yield Component.translatable("cnaadditions.outage.pressurising");
+                yield Component.translatable("cnaadditions.outage." + phase.toLowerCase(Locale.ROOT));
+            }
             case STEAM_VOID -> Component.literal(r.getBoolean("Voids") ? String.format(Locale.ROOT, "%.0f%%", r.getDouble("Void") * 100) : "-");
             case XENON -> {
                 if (!r.getBoolean("XenonOn")) yield Component.literal("-");
@@ -183,6 +194,10 @@ public final class ReactorReadout {
                     || s == ReactorControllerBlockEntity.Status.WRONG_COOLANT)
                 lines.add(Component.translatable(r.getBoolean("HeavyWater") ? "cnaadditions.goggles.coolant_hint_heavy"
                         : "cnaadditions.goggles.coolant_hint").withStyle(ChatFormatting.GRAY));
+            if (s == ReactorControllerBlockEntity.Status.VESSEL_OPEN && !r.getString("Gap").isEmpty())
+                lines.add(Component.translatable("cnaadditions.goggles.vessel_gap", r.getString("Gap")).withStyle(ChatFormatting.GRAY));
+            if (s == ReactorControllerBlockEntity.Status.NO_PRESSURISER)
+                lines.add(Component.translatable("cnaadditions.goggles.pressuriser_hint").withStyle(ChatFormatting.GRAY));
             moderationHint(lines);
             lines.add(Component.translatable("cnaadditions.goggles.legacy_mode").withStyle(ChatFormatting.DARK_GRAY));
             return lines;
@@ -202,6 +217,7 @@ public final class ReactorReadout {
                 lines.add(Component.translatable("cnaadditions.goggles.hot_backup", Component.translatable(
                         "cnaadditions.goggles.hot_backup." + r.getString("Coolant").toLowerCase(java.util.Locale.ROOT))).withStyle(ChatFormatting.GOLD));
         }
+        if (type() == ReactorType.PWR) pressureLines(lines);
         if (type() == ReactorType.CANDU) {
             Component mod = line("moderator", value(Stat.MODERATOR));
             lines.add(r.getDouble("Moderator") < 0.999 ? mod.copy().withStyle(ChatFormatting.GOLD) : mod);
@@ -252,6 +268,22 @@ public final class ReactorReadout {
             lines.add(Component.translatable("cnaadditions.goggles.sneak_for_more").withStyle(ChatFormatting.DARK_GRAY));
         }
         return lines;
+    }
+
+    /** A PWR's pressure, its vessel and its refuelling outage. */
+    private void pressureLines(List<Component> lines) {
+        double bar = r.getDouble("Pressure");
+        var p = com.cnaadditions.CnaConfig.params();
+        if (r.getBoolean("Breached"))
+            lines.add(Component.translatable("cnaadditions.goggles.vessel_breached", r.getString("Gap")).withStyle(ChatFormatting.RED));
+        Component pressure = line("loop_pressure_short", value(Stat.LOOP_PRESSURE));
+        lines.add(bar >= p.reliefOpen ? pressure.copy().withStyle(ChatFormatting.RED) : pressure);
+        if (!r.getBoolean("Heated")) lines.add(Component.translatable("cnaadditions.goggles.pressuriser_cold").withStyle(ChatFormatting.GOLD));
+        if (r.getInt("ReliefValves") == 0) lines.add(Component.translatable("cnaadditions.goggles.no_relief_valve").withStyle(ChatFormatting.RED));
+        lines.add(line("outage", value(Stat.OUTAGE)));
+        if (r.getInt("Pending") > 0)
+            lines.add(Component.translatable("cnaadditions.goggles.outage_pending", r.getInt("Pending")).withStyle(ChatFormatting.GOLD));
+        if (!r.getBoolean("AutoRefuel")) lines.add(Component.translatable("cnaadditions.goggles.no_auto_refuel").withStyle(ChatFormatting.GOLD));
     }
 
     private static Component line(String key, Component value) {

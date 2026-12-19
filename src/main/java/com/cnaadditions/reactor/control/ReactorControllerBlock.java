@@ -54,6 +54,13 @@ public class ReactorControllerBlock extends ReactorPartBlock implements IBE<Reac
         return state.rotate(mirror.getRotation(state.getValue(FACING)));
     }
 
+    /** A controller is a fitting of a PWR's vessel: breaking it under pressure opens the vessel. */
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+        if (!state.is(newState.getBlock()) && !level.isClientSide && level.getBlockEntity(pos) instanceof ReactorControllerBlockEntity be) be.broken();
+        super.onRemove(state, level, pos, newState, movedByPiston);
+    }
+
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (level.isClientSide) return InteractionResult.SUCCESS;

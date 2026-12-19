@@ -3,6 +3,9 @@ package com.cnaadditions.enrichment;
 import com.cnaadditions.CnaConfig;
 import com.cnaadditions.reactor.physics.Params;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
+import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
+import com.simibubi.create.foundation.blockEntity.behaviour.CenteredSideValueBoxTransform;
+import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollValueBehaviour;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -23,8 +26,9 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandler;
  * <ul>
  *   <li>Natural UF6 piped into any block is fed in at that stage. More blocks above the feed raise the product assay;
  *   more below lower the tails assay, so less uranium is wasted.</li>
- *   <li>The top block gives LEU 2% UF6 to pipes; the bottom block gives depleted UF6. Product richer than 2% is
- *   down-blended with feed, so nothing is wasted.</li>
+ *   <li>The top block gives the product to pipes: LEU 2% UF6, or 4.5% when the column is set to it (on any block's side).
+ *   The bottom block gives depleted UF6. Product richer than the grade is down-blended with feed, so nothing is wasted.
+ *   After a change the column waits until its old product has been piped out.</li>
  *   <li>Separation needs speed: nothing below {@link Params#centrifugeMinRpm}, the full stage separation factor at
  *   {@link Params#centrifugeFullRpm}. Throughput per column is limited, so more output means more columns.</li>
  * </ul>
@@ -32,11 +36,11 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandler;
  */
 public class GasCentrifugeBlockEntity extends KineticBlockEntity {
     public static final int FEED_CAPACITY = 1000, PRODUCT_CAPACITY = 4000, TAILS_CAPACITY = 4000, MAX_HEIGHT = 32;
-    /** The grade every column makes (more grades come with the reactors that use them). */
-    public static final UraniumGrade PRODUCT = UraniumGrade.LEU_2;
+    /** Grades a column can be set to make, weakest first. A column makes the first until told otherwise. */
+    public static final List<UraniumGrade> PRODUCTS = List.of(UraniumGrade.LEU_2, UraniumGrade.LEU_45);
 
     public enum Status {
-        NO_SPEED, TOO_SLOW, NO_FEED, TOO_SHORT, FULL, RUNNING;
+        NO_SPEED, TOO_SLOW, NO_FEED, TOO_SHORT, FULL, CHANGING, RUNNING;
 
         public String key() {
             return "cnaadditions.centrifuge.status." + name().toLowerCase(Locale.ROOT);
@@ -45,6 +49,9 @@ public class GasCentrifugeBlockEntity extends KineticBlockEntity {
 
     /** Natural UF6 waiting to be fed in at this stage, mB. */
     private double feed;
+    private ScrollValueBehaviour gradeSetting;
+    /** Bottom block only: the grade of the product in the tank. */
+    private int storedGrade;
     // Bottom block only: the column's output and what it last did (synced for goggles).
     private double product, tails;
     private Status status = Status.NO_FEED;
@@ -61,6 +68,43 @@ public class GasCentrifugeBlockEntity extends KineticBlockEntity {
 
     public IFluidHandler fluidHandler() {
         return handler;
+    }
+
+    @Override
+    public void addBehaviours(List<BlockEntityBehaviour> behaviours) {
+        super.addBehaviours(behaviours);
+        gradeSetting = new ScrollValueBehaviour(Component.translatable("cnaadditions.centrifuge.grade"), this,
+                new CenteredSideValueBoxTransform((state, side) -> side.getAxis().isHorizontal()))
+                .between(0, PRODUCTS.size() - 1)
+                .withFormatter(v -> percent1(PRODUCTS.get(Math.clamp(v, 0, PRODUCTS.size() - 1)).assay))
+                .withCallback(v -> setGrade(PRODUCTS.get(Math.clamp(v, 0, PRODUCTS.size() - 1))));
+        behaviours.add(gradeSetting);
+    }
+
+    private static String percent1(double assay) {
+        return String.format(Locale.ROOT, assay * 100 % 1 == 0 ? "%.0f%%" : "%.1f%%", assay * 100);
+    }
+
+    /** Sets the grade the whole column makes. */
+    public void setGrade(UraniumGrade grade) {
+        if (level == null || level.isClientSide) return;
+        int v = PRODUCTS.indexOf(grade);
+        for (GasCentrifugeBlockEntity be : column()) {
+            if (be.gradeSetting.value == v) continue;
+            be.gradeSetting.value = v; // not setValue: that would come back here
+            be.changed();
+        }
+        bottom().changed();
+    }
+
+    /** The grade this block's column is set to make. */
+    public UraniumGrade grade() {
+        return PRODUCTS.get(Math.clamp(bottom().gradeSetting.getValue(), 0, PRODUCTS.size() - 1));
+    }
+
+    /** The grade of the product in this block's column: the old one until the tank has been emptied after a change. */
+    public UraniumGrade productGrade() {
+        return PRODUCTS.get(Math.clamp(bottom().storedGrade, 0, PRODUCTS.size() - 1));
     }
 
     // ------------------------------------------------------------------ column
@@ -124,6 +168,15 @@ public class GasCentrifugeBlockEntity extends KineticBlockEntity {
         else if (share <= 0) st = Status.TOO_SLOW;
         else st = Status.NO_FEED;
 
+        UraniumGrade grade = grade();
+        if (PRODUCTS.get(storedGrade) != grade && product < 1) {
+            storedGrade = PRODUCTS.indexOf(grade);
+            product = 0;
+            changed();
+        }
+        boolean waiting = PRODUCTS.get(storedGrade) != grade;
+        if (waiting && st == Status.NO_FEED) st = Status.CHANGING;
+
         int shownStage = -1, shortBy = 0;
         double shownProduct = Cascade.NATURAL, shownTails = Cascade.NATURAL, used = 0;
         for (int i = 0; i < n; i++) {
@@ -136,16 +189,16 @@ public class GasCentrifugeBlockEntity extends KineticBlockEntity {
                 shownProduct = xp;
                 shownTails = xw;
             }
-            if (share <= 0) continue;
-            if (xp < PRODUCT.assay - 1e-9) {
+            if (share <= 0 || waiting) continue;
+            if (xp < grade.assay - 1e-9) {
                 if (st == Status.NO_FEED) {
                     st = Status.TOO_SHORT;
-                    int need = Cascade.stagesAbove(Cascade.NATURAL, a, PRODUCT.assay);
+                    int need = Cascade.stagesAbove(Cascade.NATURAL, a, grade.assay);
                     shortBy = need < 0 ? 0 : need - (n - 1 - i);
                 }
                 continue;
             }
-            Cascade.Step step = Cascade.step(Math.min(stage.feed, budget - used), Cascade.NATURAL, xp, xw, PRODUCT.assay,
+            Cascade.Step step = Cascade.step(Math.min(stage.feed, budget - used), Cascade.NATURAL, xp, xw, grade.assay,
                     PRODUCT_CAPACITY - product, TAILS_CAPACITY - tails);
             if (step.feedUsed() <= 0) {
                 if (st == Status.NO_FEED || st == Status.TOO_SHORT) st = budget - used > 1e-9 ? Status.FULL : st;
@@ -225,7 +278,7 @@ public class GasCentrifugeBlockEntity extends KineticBlockEntity {
         @Nullable
         private UraniumGrade output() {
             if (level == null) return null;
-            if (isTop()) return PRODUCT;
+            if (isTop()) return productGrade();
             if (isBottom()) return UraniumGrade.DEPLETED;
             return null;
         }
@@ -309,6 +362,7 @@ public class GasCentrifugeBlockEntity extends KineticBlockEntity {
         tag.putDouble("TailsAssay", tailsAssay);
         tag.putDouble("FeedPerSecond", feedPerSecond);
         tag.putInt("Signal", signal);
+        tag.putInt("StoredGrade", storedGrade);
     }
 
     @Override
@@ -330,6 +384,7 @@ public class GasCentrifugeBlockEntity extends KineticBlockEntity {
         tailsAssay = tag.contains("TailsAssay") ? tag.getDouble("TailsAssay") : Cascade.NATURAL;
         feedPerSecond = tag.getDouble("FeedPerSecond");
         signal = tag.getInt("Signal");
+        storedGrade = Math.clamp(tag.getInt("StoredGrade"), 0, PRODUCTS.size() - 1);
     }
 
     public static String percent(double assay) {
@@ -344,7 +399,7 @@ public class GasCentrifugeBlockEntity extends KineticBlockEntity {
         tooltip.add(Component.literal("    ").append(Component.translatable("block.cnaadditions.gas_centrifuge")).withStyle(ChatFormatting.WHITE));
         tooltip.add(line(Component.translatable("cnaadditions.goggles.centrifuge.stage", stage + 1, b.height), ChatFormatting.GRAY));
         Component status = b.status == Status.TOO_SHORT
-                ? Component.translatable(b.status.key(), b.stagesShort)
+                ? Component.translatable(b.status.key(), b.stagesShort, percent1(grade().assay))
                 : Component.translatable(b.status.key(), (int) Math.round(CnaConfig.params().centrifugeMinRpm));
         tooltip.add(line(status, b.status == Status.RUNNING ? ChatFormatting.GREEN : ChatFormatting.GOLD));
         tooltip.add(line(Component.translatable("cnaadditions.goggles.centrifuge.separation", String.format(Locale.ROOT, "%.3f", b.alpha)), ChatFormatting.GRAY));
@@ -353,7 +408,7 @@ public class GasCentrifugeBlockEntity extends KineticBlockEntity {
         }
         tooltip.add(line(Component.translatable("cnaadditions.goggles.centrifuge.feed", (int) Math.floor(feed), FEED_CAPACITY,
                 String.format(Locale.ROOT, "%.1f", b.feedPerSecond)), ChatFormatting.GRAY));
-        tooltip.add(line(Component.translatable("cnaadditions.goggles.centrifuge.product", Component.translatable(PRODUCT.key()),
+        tooltip.add(line(Component.translatable("cnaadditions.goggles.centrifuge.product", Component.translatable(productGrade().key()),
                 (int) Math.floor(b.product), PRODUCT_CAPACITY), ChatFormatting.GRAY));
         tooltip.add(line(Component.translatable("cnaadditions.goggles.centrifuge.tails", (int) Math.floor(b.tails), TAILS_CAPACITY), ChatFormatting.GRAY));
         super.addToGoggleTooltip(tooltip, isPlayerSneaking);

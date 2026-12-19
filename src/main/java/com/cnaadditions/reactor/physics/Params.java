@@ -37,6 +37,14 @@ public final class Params {
     public int leu2LifeTicks = 518_400;
     /** LEU 2%'s multiplication factor relative to an RBMK core: with CO2 (Magnox), and with no moderator. */
     public double leu2MagnoxFactor = 1.035, leu2UnmoderatedFactor = 0.5;
+    /** LEU 2% in a PWR: light water alone moderates it poorly, so it only just runs. */
+    public double leu2PwrFactor = 0.96;
+    /** LEU 4.5% in a PWR core, fresh and at the end of its life. An outage swaps part of the core, so the average stays in between. */
+    public double leu45KFresh = 1.16, leu45KEnd = 0.96;
+    /** Life of an LEU 4.5% assembly in ticks at full power: 12 hours. */
+    public int leu45LifeTicks = 864_000;
+    /** LEU 4.5%'s multiplication factor relative to a PWR core: in graphite or heavy water, and with no moderator. */
+    public double leu45GraphiteFactor = 1.03, leu45UnmoderatedFactor = 0.6;
     /**
      * Thorium + U-233 in a graphite-CO2 core, fresh and at the end of its life: breeding replaces most of the U-233
      * burnt, so reactivity falls far less than uranium fuel's.
@@ -209,6 +217,47 @@ public final class Params {
         if (moderatorTemp >= setbackFull) return 0;
         return (setbackFull - moderatorTemp) / (setbackFull - setbackStart);
     }
+    // --- PWR-style (pressurised light water in a sealed vessel, as both moderator and coolant).
+    /** Heat per channel at 100% power, relative to CNA's rod heat, and fuel life relative to the assembly's. */
+    public double pwrHeat = 2.0, pwrLife = 1.0;
+    /** Reactivity of a fully voided PWR core, in dollars: strongly negative, as the lost water was the moderator. */
+    public double pwrVoidDollars = -8;
+    /** Coolant in and out at full power, flow and pressure, degrees C, and how far below boiling it comes in off pressure. */
+    public double pwrInlet = 290, pwrOutlet = 325, pwrSubcooling = 15;
+    /** Heat to boil the coolant, in degrees of its own temperature rise, and steam to water density. */
+    public double pwrLatent = 180, pwrSteamDensityRatio = 0.15;
+    /** Circulation one PWR channel needs at 100% power, mB/t, and the heat each mB of it carries. */
+    public double pwrCirculation = 8, pwrHeatPerMb = 7.5;
+    /** Loop pressure, bar: held by the Pressuriser, needed to start, and below which a core at power trips. */
+    public double nominalPressure = 155, startPressure = 145, tripLowPressure = 130;
+    /** Relief Valves open and close, and the vessel bursts, at these pressures, bar. */
+    public double reliefOpen = 170, reliefClose = 160, burstPressure = 190;
+    /** Bar per second: one heated Pressuriser (twice that superheated), leakage at nominal, the spray, one Relief Valve. */
+    public double pressuriserRate = 0.5, pressureLoss = 0.1, sprayRate = 2, reliefRate = 3;
+    /** Bar per second for heat stuck in the loop, per full power of it; and for letting the pressure off in an outage. */
+    public double pressureSurge = 8, depressuriseRate = 1;
+    /** Time constant of the pressure escaping through a hole, s. */
+    public double blowdownTau = 3;
+    /** Water one open Relief Valve lets out of the loop, mB/t. */
+    public double reliefWater = 10;
+    /** Decay heat, share of full power, an outage waits for before opening the vessel. */
+    public double outageDecayHeat = 0.03;
+    /** Seconds with no fuel moved after which an open core stops waiting for its empty channels. */
+    public double outageFillDelay = 60;
+    /** Damage per half second inside the vessel at nominal pressure (a player has 20 health). */
+    public double pressureDamage = 20;
+    /** Damage per half second in a steam plume. */
+    public double steamDamage = 5;
+    /** Blast radius of a burst vessel: 1 + this x the square root of its channels, at nominal pressure, and its cap. */
+    public double burstPerRootChannel = 0.9, burstMax = 8;
+    // --- Steam Generators (the clean secondary loop).
+    /** Pressurised water one Steam Generator cools, mB/t. */
+    public int steamGeneratorRate = 64;
+    /** Secondary side pressures, bar: steam tank just full, Relief Valves open and close, and burst; and the burst's radius. */
+    public double steamNominal = 60, steamReliefOpen = 70, steamReliefClose = 62, steamBurst = 90, steamBurstRadius = 3;
+    /** Steam one Relief Valve lets out of a Steam Generator, mB/t. */
+    public int steamReliefFlow = 40;
+
     /** High outlet trip for CANDU-style cores: steam quality at the channel exit (any real boiling). */
     public double tripCanduQuality = 0.1;
     /** Heavy water an Electrolysis Cell gets from each mB of water it splits (natural water holds about 1 in 6,400). */
@@ -370,6 +419,11 @@ public final class Params {
     /** Infinite multiplication factor of LEU 2% in a graphite-light water core with the given share of its life used. */
     public double leu2K(double burnup) {
         return leu2KFresh - (leu2KFresh - leu2KEnd) * Math.clamp(burnup, 0, 1);
+    }
+
+    /** Infinite multiplication factor of LEU 4.5% in a PWR core with the given share of its life used. */
+    public double leu45K(double burnup) {
+        return leu45KFresh - (leu45KFresh - leu45KEnd) * Math.clamp(burnup, 0, 1);
     }
 
     /** Infinite multiplication factor of thorium + U-233 fuel in a graphite-CO2 core with the given share of its life used. */

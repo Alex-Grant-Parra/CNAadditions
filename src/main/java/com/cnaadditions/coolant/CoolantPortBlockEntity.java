@@ -69,7 +69,7 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
     /** The coolant this port holds, in any tank; NONE when empty. */
     public Coolant coolant() {
         if (!cold.isEmpty()) return CoolantFluids.coldKind(cold.getFluid());
-        if (!hot.isEmpty()) return CoolantFluids.hotKind(hot.getFluid());
+        if (!hot.isEmpty()) return CoolantFluids.hotKind(hot.getFluid()).cold();
         return Coolant.NONE;
     }
 

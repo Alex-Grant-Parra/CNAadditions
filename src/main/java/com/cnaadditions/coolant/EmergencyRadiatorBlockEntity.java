@@ -67,7 +67,7 @@ public class EmergencyRadiatorBlockEntity extends SmartBlockEntity implements IH
     private boolean acceptsHot(FluidStack stack) {
         Coolant kind = CoolantFluids.hotKind(stack);
         if (kind == Coolant.NONE) return false;
-        if (!cold.isEmpty() && CoolantFluids.coldKind(cold.getFluid()) != kind) return false;
+        if (!cold.isEmpty() && CoolantFluids.coldKind(cold.getFluid()) != kind.cold()) return false;
         return hot.isEmpty() || hot.getFluid().getFluid().isSame(stack.getFluid());
     }
 

@@ -36,6 +36,8 @@ public final class CoolantFluids {
     public static final DeferredHolder<FluidType, FluidType> HOT_CO2_TYPE = TYPES.register("hot_carbon_dioxide", () -> new FluidType(gas("hot_carbon_dioxide", 273 + 400)));
     public static final DeferredHolder<FluidType, FluidType> HEAVY_WATER_TYPE = TYPES.register("heavy_water", () -> new FluidType(liquid("heavy_water", 300)));
     public static final DeferredHolder<FluidType, FluidType> HOT_HEAVY_WATER_TYPE = TYPES.register("hot_heavy_water", () -> new FluidType(liquid("hot_heavy_water", 273 + 310)));
+    /** A PWR's coolant on its way to the Steam Generators: water at 325 C, kept from boiling by the loop's pressure. */
+    public static final DeferredHolder<FluidType, FluidType> PRESSURISED_WATER_TYPE = TYPES.register("pressurised_water", () -> new FluidType(liquid("pressurised_water", 273 + 325)));
     public static final DeferredHolder<FluidType, FluidType> CONTAMINATED_STEAM_TYPE = TYPES.register("contaminated_steam", () -> new FluidType(gas("contaminated_steam", 373 + 200)));
 
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> STEAM = FLUIDS.register("steam", () -> new BaseFlowingFluid.Source(steamProps()));
@@ -46,6 +48,8 @@ public final class CoolantFluids {
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_HEAVY_WATER = FLUIDS.register("flowing_heavy_water", () -> new BaseFlowingFluid.Flowing(heavyWaterProps()));
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> HOT_HEAVY_WATER = FLUIDS.register("hot_heavy_water", () -> new BaseFlowingFluid.Source(hotHeavyWaterProps()));
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_HOT_HEAVY_WATER = FLUIDS.register("flowing_hot_heavy_water", () -> new BaseFlowingFluid.Flowing(hotHeavyWaterProps()));
+    public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> PRESSURISED_WATER = FLUIDS.register("pressurised_water", () -> new BaseFlowingFluid.Source(pressurisedWaterProps()));
+    public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_PRESSURISED_WATER = FLUIDS.register("flowing_pressurised_water", () -> new BaseFlowingFluid.Flowing(pressurisedWaterProps()));
     /** Steam from a core with a failed fuel assembly: it carries fission products, so steam lines and exchangers radiate. */
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> CONTAMINATED_STEAM = FLUIDS.register("contaminated_steam", () -> new BaseFlowingFluid.Source(contaminatedProps()));
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_CONTAMINATED_STEAM = FLUIDS.register("flowing_contaminated_steam", () -> new BaseFlowingFluid.Flowing(contaminatedProps()));
@@ -68,6 +72,10 @@ public final class CoolantFluids {
 
     private static BaseFlowingFluid.Properties hotHeavyWaterProps() {
         return new BaseFlowingFluid.Properties(HOT_HEAVY_WATER_TYPE, HOT_HEAVY_WATER, FLOWING_HOT_HEAVY_WATER);
+    }
+
+    private static BaseFlowingFluid.Properties pressurisedWaterProps() {
+        return new BaseFlowingFluid.Properties(PRESSURISED_WATER_TYPE, PRESSURISED_WATER, FLOWING_PRESSURISED_WATER);
     }
 
     /** True for heavy water (cold): the CANDU coolant and moderator. */
@@ -108,6 +116,7 @@ public final class CoolantFluids {
         if (stack.getFluid().isSame(CONTAMINATED_STEAM.get())) return Coolant.WATER;
         if (stack.getFluid().isSame(HOT_CO2.get())) return Coolant.CARBON_DIOXIDE;
         if (stack.getFluid().isSame(HOT_HEAVY_WATER.get())) return Coolant.HEAVY_WATER;
+        if (stack.getFluid().isSame(PRESSURISED_WATER.get())) return Coolant.PRESSURISED_WATER;
         return Coolant.NONE;
     }
 
@@ -117,6 +126,7 @@ public final class CoolantFluids {
             case WATER -> STEAM.get();
             case CARBON_DIOXIDE -> HOT_CO2.get();
             case HEAVY_WATER -> HOT_HEAVY_WATER.get();
+            case PRESSURISED_WATER -> PRESSURISED_WATER.get();
             case NONE -> Fluids.EMPTY;
         };
     }
@@ -125,7 +135,7 @@ public final class CoolantFluids {
     @Nullable
     public static Fluid cold(Coolant coolant) {
         return switch (coolant) {
-            case WATER -> Fluids.WATER;
+            case WATER, PRESSURISED_WATER -> Fluids.WATER;
             case HEAVY_WATER -> HEAVY_WATER.get();
             case CARBON_DIOXIDE -> {
                 Fluid first = null;

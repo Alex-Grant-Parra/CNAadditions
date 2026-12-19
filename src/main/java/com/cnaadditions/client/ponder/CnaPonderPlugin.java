@@ -55,6 +55,16 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .addStoryBoard("calandria", ReactorScenes::moderator, TAG);
         h.forComponents(Registration.ELECTROLYSIS_CELL.get(), Registration.CALANDRIA_TANK.get())
                 .addStoryBoard("electrolysis_cell", ReactorScenes::heavyWater, TAG);
+        h.forComponents(Registration.PRESSURE_VESSEL.get(), Registration.PRESSURISER.get(), Registration.LEU45_FUEL_ASSEMBLY.get())
+                .addStoryBoard("pwr", PwrScenes::building, TAG);
+        h.forComponents(Registration.PRESSURISER.get(), Registration.RELIEF_VALVE.get(), Registration.PRESSURE_VESSEL.get())
+                .addStoryBoard("pwr", PwrScenes::pressure, TAG);
+        h.forComponents(Registration.PRESSURE_VESSEL.get(), Registration.LEU45_FUEL_ASSEMBLY.get())
+                .addStoryBoard("pwr", PwrScenes::outage, TAG);
+        h.forComponents(Registration.STEAM_GENERATOR.get(), Registration.RELIEF_VALVE.get())
+                .addStoryBoard("steam_generator", PwrScenes::steamGenerator, TAG);
+        h.forComponents(Registration.SIREN.get())
+                .addStoryBoard("siren", PwrScenes::siren, TAG);
         fuelCycle(h);
         helper.forComponents(THORIUM).addStoryBoard("uranium_ore", FuelCycleScenes::uraniumOre, FUEL_CYCLE);
     }
@@ -65,7 +75,7 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .addStoryBoard("uranium_ore", FuelCycleScenes::uraniumOre, FUEL_CYCLE);
         h.forComponents(Registration.URANIUM_TETRAFLUORIDE.get())
                 .addStoryBoard("electrolysis_cell", ReactorScenes::electrolysisCell, TAG);
-        h.forComponents(Registration.URANIUM_TETRAFLUORIDE.get(), Registration.LEU2_URANIUM_DIOXIDE.get())
+        h.forComponents(Registration.URANIUM_TETRAFLUORIDE.get(), Registration.LEU2_URANIUM_DIOXIDE.get(), Registration.LEU45_URANIUM_DIOXIDE.get())
                 .addStoryBoard("gas_centrifuge", ReactorScenes::gasCentrifuge, TAG);
         h.forComponents(Registration.THORIUM_BLANKET_ASSEMBLY.get(), Registration.THORIUM_BLANKET_ROD.get())
                 .addStoryBoard("thorium_blanket", FuelCycleScenes::thoriumBlanket, FUEL_CYCLE);
@@ -76,7 +86,7 @@ public final class CnaPonderPlugin implements PonderPlugin {
                         Registration.THORIUM_BLANKET_ASSEMBLY.get())
                 .addStoryBoard("refuelling", ReactorScenes::refuelling, TAG);
         h.forComponents(Registration.COOLED_LEGACY_FUEL_ASSEMBLY.get(), Registration.COOLED_NATURAL_URANIUM_FUEL_ASSEMBLY.get(),
-                        Registration.COOLED_LEU2_FUEL_ASSEMBLY.get(), Registration.COOLED_THORIUM_FUEL_ASSEMBLY.get(), Registration.COOLED_THORIUM_BLANKET_ASSEMBLY.get(),
+                        Registration.COOLED_LEU2_FUEL_ASSEMBLY.get(), Registration.COOLED_LEU45_FUEL_ASSEMBLY.get(), Registration.CHOPPED_LEU45_FUEL.get(), Registration.COOLED_THORIUM_FUEL_ASSEMBLY.get(), Registration.COOLED_THORIUM_BLANKET_ASSEMBLY.get(),
                         Registration.CHOPPED_NATURAL_URANIUM_FUEL.get(), Registration.CHOPPED_LEU2_FUEL.get(), Registration.CHOPPED_THORIUM_FUEL.get(),
                         Registration.CHOPPED_IRRADIATED_THORIUM.get(), Registration.CLADDING_HULL.get(), Registration.URANIUM_233_OXIDE.get(),
                         Registration.SPENT_FUEL_RACK.get())
@@ -85,6 +95,8 @@ public final class CnaPonderPlugin implements PonderPlugin {
                         Registration.CLADDING_SCRAP_BLOCK.get(), Registration.DEPLETED_URANIUM_OXIDE.get(), Registration.DEPLETED_URANIUM_BLOCK.get())
                 .addStoryBoard("waste", FuelCycleScenes::waste, FUEL_CYCLE);
         h.forComponents(Registration.GREEN_FUEL_PELLET.get(), Registration.URANIUM_FUEL_PELLET.get(), Registration.CLADDING_TUBE.get(), Registration.URANIUM_FUEL_ROD.get(),
+                        Registration.LEU45_GREEN_FUEL_PELLET.get(), Registration.LEU45_FUEL_PELLET.get(), Registration.LEU45_FUEL_ROD.get(),
+                        Registration.LEU45_URANIUM_DIOXIDE.get(), Registration.LEU45_FUEL_ASSEMBLY.get(),
                         Registration.LEU2_GREEN_FUEL_PELLET.get(), Registration.LEU2_FUEL_PELLET.get(), Registration.LEU2_FUEL_ROD.get(),
                         Registration.THORIUM_FUEL_POWDER.get(), Registration.THORIUM_GREEN_FUEL_PELLET.get(), Registration.THORIUM_FUEL_PELLET.get(),
                         Registration.THORIUM_FUEL_ROD.get(), Registration.THORIUM_BLANKET_ROD.get(), Registration.URANIUM_DIOXIDE.get(),
@@ -116,7 +128,12 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .add(Registration.GAS_CENTRIFUGE.get())
                 .add(Registration.SPENT_FUEL_RACK.get())
                 .add(Registration.CALANDRIA_TANK.get())
-                .add(Registration.TRITIUM_REMOVAL_UNIT.get());
+                .add(Registration.TRITIUM_REMOVAL_UNIT.get())
+                .add(Registration.PRESSURE_VESSEL.get())
+                .add(Registration.PRESSURISER.get())
+                .add(Registration.RELIEF_VALVE.get())
+                .add(Registration.STEAM_GENERATOR.get())
+                .add(Registration.SIREN.get());
         helper.addToTag(TAG).add(FUEL_ACCEPTOR);
         helper.registerTag(FUEL_CYCLE)
                 .addToIndex()
@@ -130,6 +147,7 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .add(Registration.LEGACY_FUEL_ASSEMBLY.get())
                 .add(Registration.NATURAL_URANIUM_FUEL_ASSEMBLY.get())
                 .add(Registration.LEU2_FUEL_ASSEMBLY.get())
+                .add(Registration.LEU45_FUEL_ASSEMBLY.get())
                 .add(Registration.THORIUM_FUEL_ASSEMBLY.get())
                 .add(Registration.THORIUM_BLANKET_ASSEMBLY.get())
                 .add(Registration.NATURAL_URANIUM_FUEL_BUNDLE.get())

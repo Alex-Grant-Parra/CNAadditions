@@ -56,7 +56,7 @@ final class CentrifugeCategory implements IRecipeCategory<CentrifugeRecipe> {
     public void setRecipe(IRecipeLayoutBuilder builder, CentrifugeRecipe recipe, IFocusGroup focuses) {
         JeiSlots.fluid(builder, RecipeIngredientRole.INPUT, 6, 6, ProcessFluids.UF6.get(), recipe.feed(),
                 "cnaadditions.jei.centrifuge.feed");
-        JeiSlots.fluid(builder, RecipeIngredientRole.OUTPUT, 64, 6, ProcessFluids.LEU2_UF6.get(), recipe.product(),
+        JeiSlots.fluid(builder, RecipeIngredientRole.OUTPUT, 64, 6, recipe.made().hexafluoride(), recipe.product(),
                 "cnaadditions.jei.centrifuge.product");
         JeiSlots.fluid(builder, RecipeIngredientRole.OUTPUT, 86, 6, ProcessFluids.DEPLETED_UF6.get(), recipe.tails(),
                 "cnaadditions.jei.centrifuge.tails");
@@ -69,7 +69,7 @@ final class CentrifugeCategory implements IRecipeCategory<CentrifugeRecipe> {
                 Component.translatable("cnaadditions.jei.centrifuge.column", recipe.blocks(), recipe.rpm(), recipe.below() + 1),
                 Component.translatable("cnaadditions.jei.centrifuge.minimum", recipe.above()),
                 Component.translatable("cnaadditions.jei.centrifuge.assays", GasCentrifugeBlockEntity.percent(recipe.productAssay()),
-                        GasCentrifugeBlockEntity.percent(recipe.tailsAssay())),
+                        GasCentrifugeBlockEntity.percent(recipe.tailsAssay()), JeiSlots.number(recipe.made().assay * 100)),
                 Component.translatable("cnaadditions.jei.centrifuge.stress", JeiSlots.number(recipe.stress()),
                         JeiSlots.number(recipe.feedPerSecond())));
         builder.addText(lines, WIDTH - 4, HEIGHT - 30).setPosition(2, 30).setColor(0xFF555555);

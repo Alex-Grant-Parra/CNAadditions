@@ -6,6 +6,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -46,6 +48,7 @@ public final class SelfTest {
     private static final List<String> lines = new ArrayList<>();
     private static int failures;
     private static int tick;
+    private static CompletableFuture<List<Map.Entry<String, Boolean>>> physics;
     private static Block pipe;
     private static Block pump;
     private static List<Block> inWater; // rows 0..6: each placed into a water source
@@ -73,6 +76,7 @@ public final class SelfTest {
         if (origin != null) RadiationSelfTest.tick(level, tick, origin.offset(0, 0, 420), SelfTest::check);
         if (origin != null) AccidentSelfTest.tick(level, tick, origin.offset(0, 0, 480), SelfTest::check);
         if (origin != null) CanduSelfTest.tick(level, tick, origin.offset(0, 0, 540), SelfTest::check);
+        if (origin != null) PwrSelfTest.tick(level, tick, origin.offset(0, 0, 620), SelfTest::check);
         if (tick == 600) finish(server);
     }
 
@@ -121,7 +125,12 @@ public final class SelfTest {
             heat(level, row(r, 0)).setHeat(START_HEAT);
         }
         // Reactor physics scenarios (pure model, hours of reactor time in a moment).
-        PhysicsSelfTest.run(SelfTest::check);
+        // They need no world, so they run beside the in-world checks; finish() adds their results.
+        physics = CompletableFuture.supplyAsync(() -> {
+            List<Map.Entry<String, Boolean>> results = new ArrayList<>();
+            PhysicsSelfTest.run((what, ok) -> results.add(Map.entry(what, ok)));
+            return results;
+        });
         // Reactor display sources, on a small reactor built clear of the channels.
         ReactorSelfTest.run(level, origin.offset(0, 0, 40), SelfTest::check);
         lines.add("setup done at " + origin);
@@ -209,6 +218,11 @@ public final class SelfTest {
     }
 
     private static void finish(MinecraftServer server) {
+        try {
+            physics.join().forEach(r -> check(r.getKey(), r.getValue()));
+        } catch (RuntimeException e) {
+            check("the physics scenarios ran to the end: " + e.getCause(), false);
+        }
         lines.add(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         Path out = server.getServerDirectory().resolve("cnaadditions-selftest.txt");
         try {

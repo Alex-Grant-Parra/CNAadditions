@@ -35,6 +35,9 @@ public final class CnaConfig {
             CANDU_FLOW, HEAVY_WATER_HEAT, TRIP_CANDU_QUALITY, CANDU_DRAINED, CALANDRIA_FULL, HEAVY_WATER_YIELD, TRIP_MODERATOR;
     private static final DoubleValue MOD_HEAT_SHARE, MOD_COLD, MOD_HOT, SETBACK_START, SETBACK_FULL, MOD_BOIL, MOD_CAPACITY, MOD_LOSS, MOD_LATENT,
             TRITIUM_PER_HEAT, TRITIUM_HALF_LIFE, TRU_THROUGHPUT, TRU_EFFICIENCY, TRU_RPM, TRU_STRESS, TRITIUM_CI_PER_MB, TRITIUM_FALLOUT;
+    private static final DoubleValue PWR_HEAT, PWR_LIFE, LEU45_K_FRESH, LEU45_K_END, PWR_VOID, PWR_FLOW, PWR_WATER_HEAT, PRESSURISER_RATE, PRESSURE_LOSS,
+            TRIP_PRESSURE, RELIEF_OPEN, BURST_PRESSURE, BURST_MAX, SG_BURST_RADIUS, PRESSURE_DAMAGE, STEAM_DAMAGE, OUTAGE_DECAY;
+    private static final IntValue LEU45_LIFE, SG_RATE;
     private static final IntValue CANDU_NAT_LIFE, CANDU_TH_LIFE, CANDU_BLANKET_LIFE;
     private static final BooleanValue RAD_ENABLED, RAD_MOBS;
     private static final ModConfigSpec.EnumValue<RadiationParams.Units> RAD_UNITS;
@@ -187,6 +190,47 @@ public final class CnaConfig {
         TRU_STRESS = b.comment("Stress impact of a Tritium Removal Unit, per RPM.").defineInRange("removalStress", d.tritiumRemovalStress, 0.0, 1024.0);
         TRITIUM_CI_PER_MB = b.comment("Curies of tritium in 1 mB of tritium gas.").defineInRange("curiesPerMb", d.tritiumCiPerMb, 0.001, 1.0e6);
         TRITIUM_FALLOUT = b.comment("Fallout when tritium escapes, peak mSv/s per curie.").defineInRange("falloutPerCurie", d.tritiumFalloutPerCi, 0.0, 1.0);
+        b.pop();
+
+        b.comment("PWR-style cores: a sealed Pressure Vessel around the fuel channels, a heated Pressuriser and water in the Coolant Ports.").push("pwr");
+        PWR_HEAT = b.comment("Heat per fuel channel at 100% power in a PWR-style core, relative to Create: New Age's rod heat.")
+                .defineInRange("pwrHeat", d.pwrHeat, 0.01, 100.0);
+        PWR_LIFE = b.comment("Fuel life in a PWR-style core, relative to the assembly's rated life.")
+                .defineInRange("pwrFuelLife", d.pwrLife, 0.01, 100.0);
+        LEU45_K_FRESH = b.comment("Infinite multiplication factor of a fresh LEU 4.5% assembly in a PWR-style core.")
+                .defineInRange("leu45KFresh", d.leu45KFresh, 0.5, 2.0);
+        LEU45_K_END = b.comment("... and at the end of its life.")
+                .defineInRange("leu45KEnd", d.leu45KEnd, 0.5, 2.0);
+        PWR_VOID = b.comment("Reactivity of a fully voided PWR-style core, in dollars. Negative: boiling shuts it down.")
+                .defineInRange("pwrVoidDollars", d.pwrVoidDollars, -100.0, 100.0);
+        PWR_FLOW = b.comment("Water circulation one PWR-style channel needs at 100% power, mB per tick.")
+                .defineInRange("pwrCirculation", d.pwrCirculation, 0.1, 1000.0);
+        PWR_WATER_HEAT = b.comment("Heat carried by 1 mB of pressurised water.")
+                .defineInRange("pressurisedWaterHeatPerMb", d.pwrHeatPerMb, 0.1, 100000.0);
+        PRESSURISER_RATE = b.comment("Pressure one heated Pressuriser adds to a loop of up to 16 channels, bar per second. Superheated: twice this.")
+                .defineInRange("pressuriserRate", d.pressuriserRate, 0.01, 100.0);
+        PRESSURE_LOSS = b.comment("Pressure a loop at nominal loses by itself, bar per second.")
+                .defineInRange("pressureLoss", d.pressureLoss, 0.0, 100.0);
+        TRIP_PRESSURE = b.comment("Trip a PWR-style core at power when its loop falls below this pressure, bar (nominal is 155).")
+                .defineInRange("tripLowPressure", d.tripLowPressure, 1.0, 150.0);
+        RELIEF_OPEN = b.comment("Pressure at which a vessel's Relief Valves open, bar.")
+                .defineInRange("reliefValveOpens", d.reliefOpen, 156.0, 1000.0);
+        BURST_PRESSURE = b.comment("Pressure at which the vessel bursts, bar.")
+                .defineInRange("vesselBurstPressure", d.burstPressure, 160.0, 10000.0);
+        BURST_MAX = b.comment("Largest blast radius of a burst vessel. Block damage follows the explosion setting in the accidents section.")
+                .defineInRange("vesselBurstMaxRadius", d.burstMax, 0.0, 32.0);
+        SG_BURST_RADIUS = b.comment("Blast radius of a burst Steam Generator.")
+                .defineInRange("steamGeneratorBurstRadius", d.steamBurstRadius, 0.0, 32.0);
+        PRESSURE_DAMAGE = b.comment("Damage every half second to anything alive inside a vessel at nominal pressure. A player has 20 health.")
+                .defineInRange("pressureDamage", d.pressureDamage, 0.0, 1000.0);
+        STEAM_DAMAGE = b.comment("Damage every half second in the steam from a Relief Valve or a leak.")
+                .defineInRange("steamDamage", d.steamDamage, 0.0, 1000.0);
+        OUTAGE_DECAY = b.comment("Decay heat, as a share of full power, a refuelling outage waits for before it opens the vessel.")
+                .defineInRange("outageDecayHeat", d.outageDecayHeat, 0.001, 0.065);
+        LEU45_LIFE = b.comment("Life of an LEU 4.5% assembly in ticks at 100% power.")
+                .defineInRange("leu45LifeTicks", d.leu45LifeTicks, 20, Integer.MAX_VALUE);
+        SG_RATE = b.comment("Pressurised water one Steam Generator cools, mB per tick (64 is eight channels at full power).")
+                .defineInRange("steamGeneratorRate", d.steamGeneratorRate, 1, 8000);
         b.pop();
 
         b.comment("Control rods. Worth is reactivity of a fully inserted rod with four or more neighbouring fuel rods.").push("controlRods");
@@ -368,6 +412,28 @@ public final class CnaConfig {
         p.co2HeatPerMb = CO2_HEAT.get();
         p.rbmkVoidDollars = VOID_DOLLARS.get();
         p.rbmkNominalVoid = NOMINAL_VOID.get();
+        p.pwrHeat = PWR_HEAT.get();
+        p.pwrLife = PWR_LIFE.get();
+        p.leu45KFresh = LEU45_K_FRESH.get();
+        p.leu45KEnd = LEU45_K_END.get();
+        p.pwrVoidDollars = PWR_VOID.get();
+        p.pwrCirculation = PWR_FLOW.get();
+        p.pwrHeatPerMb = PWR_WATER_HEAT.get();
+        p.pressuriserRate = PRESSURISER_RATE.get();
+        p.pressureLoss = PRESSURE_LOSS.get();
+        p.tripLowPressure = TRIP_PRESSURE.get();
+        p.reliefOpen = RELIEF_OPEN.get();
+        p.burstPressure = BURST_PRESSURE.get();
+        p.burstMax = BURST_MAX.get();
+        p.steamBurstRadius = SG_BURST_RADIUS.get();
+        p.pressureDamage = PRESSURE_DAMAGE.get();
+        p.steamDamage = STEAM_DAMAGE.get();
+        p.outageDecayHeat = OUTAGE_DECAY.get();
+        p.leu45LifeTicks = LEU45_LIFE.get();
+        p.steamGeneratorRate = SG_RATE.get();
+        p.leu45KEnd = Math.min(p.leu45KEnd, p.leu45KFresh);
+        p.burstPressure = Math.max(p.burstPressure, p.reliefOpen + 1);
+        p.reliefClose = Math.min(p.reliefClose, p.reliefOpen - 1);
         p.canduHeat = CANDU_HEAT.get();
         p.canduLife = CANDU_LIFE.get();
         p.canduNaturalKFresh = CANDU_NAT_K_FRESH.get();

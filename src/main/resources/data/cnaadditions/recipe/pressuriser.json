@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    " C ",
+    "PTP",
+    " V "
+  ],
+  "key": {
+    "C": {
+      "item": "minecraft:comparator"
+    },
+    "P": {
+      "item": "create:copper_sheet"
+    },
+    "T": {
+      "item": "create:fluid_tank"
+    },
+    "V": {
+      "item": "cnaadditions:pressure_vessel"
+    }
+  },
+  "result": {
+    "id": "cnaadditions:pressuriser",
+    "count": 1
+  }
+}

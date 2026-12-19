@@ -12,7 +12,9 @@ public enum TripReason {
     /** A prompt-critical excursion blew the core apart. */
     EXCURSION,
     /** A heavy-water core's calandria lost moderator: the rods go in, so refilling it cannot restart the core at once. */
-    LOW_MODERATOR;
+    LOW_MODERATOR,
+    /** A PWR-style core's loop lost the pressure that keeps its water from boiling. */
+    LOW_PRESSURE;
 
     public String key() {
         return "cnaadditions.trip." + name().toLowerCase(Locale.ROOT);

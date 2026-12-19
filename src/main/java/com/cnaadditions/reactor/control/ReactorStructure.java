@@ -8,6 +8,10 @@ import java.util.Set;
 import javax.annotation.Nullable;
 import com.cnaadditions.coolant.CalandriaBlock;
 import com.cnaadditions.coolant.CoolantPortBlock;
+import com.cnaadditions.pressure.PressureVessel;
+import com.cnaadditions.pressure.PressureVesselBlock;
+import com.cnaadditions.pressure.PressuriserBlock;
+import com.cnaadditions.pressure.ReliefValveBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.ChunkPos;
@@ -15,6 +19,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.antarcticgardens.cna.content.nuclear.reactor.ReactorBlock;
+import org.antarcticgardens.cna.content.nuclear.reactor.fuelacceptor.ReactorFuelAcceptorBlock;
 import org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntity;
 
 /**
@@ -30,6 +35,12 @@ public final class ReactorStructure {
     public final List<BlockPos> coolantPorts = new ArrayList<>();
     public final Set<BlockPos> graphite = new HashSet<>();
     public final Set<BlockPos> calandria = new HashSet<>();
+    public final List<BlockPos> pressurisers = new ArrayList<>();
+    public final List<BlockPos> reliefValves = new ArrayList<>();
+    public final List<BlockPos> refuellingPorts = new ArrayList<>();
+    /** Every block that can hold pressure, and whether any of them is a Pressure Vessel block. */
+    public final Set<BlockPos> shell = new HashSet<>();
+    public boolean hasVessel;
     private final Set<BlockPos> fuelRodSet = new HashSet<>();
     /** Chunks the reactor occupies; the reactor runs only while all of them tick. */
     public final Set<Long> chunks = new HashSet<>();
@@ -40,7 +51,8 @@ public final class ReactorStructure {
     public static boolean isPart(Block block) {
         return block instanceof ReactorBlock || block instanceof ControlRodBlock || block instanceof ReactorControllerBlock
                 || block instanceof NeutronDetectorBlock || block instanceof GraphiteBlock || block instanceof CoolantPortBlock
-                || block instanceof CalandriaBlock;
+                || block instanceof CalandriaBlock || block instanceof PressureVesselBlock || block instanceof PressuriserBlock
+                || block instanceof ReliefValveBlock;
     }
 
     public static ReactorStructure scan(Level level, BlockPos start) {
@@ -64,6 +76,11 @@ public final class ReactorStructure {
             else if (block instanceof CoolantPortBlock) s.coolantPorts.add(pos);
             else if (block instanceof GraphiteBlock) s.graphite.add(pos);
             else if (block instanceof CalandriaBlock) s.calandria.add(pos);
+            else if (block instanceof PressureVesselBlock) s.hasVessel = true;
+            else if (block instanceof PressuriserBlock) s.pressurisers.add(pos);
+            else if (block instanceof ReliefValveBlock) s.reliefValves.add(pos);
+            else if (block instanceof ReactorFuelAcceptorBlock) s.refuellingPorts.add(pos);
+            if (PressureVessel.isShell(level.getBlockState(pos))) s.shell.add(pos);
             for (Direction d : Direction.values()) {
                 BlockPos next = pos.relative(d);
                 if (seen.contains(next)) continue;

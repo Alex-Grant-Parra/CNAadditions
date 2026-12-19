@@ -13,7 +13,9 @@ public enum UraniumGrade {
     DEPLETED(0.003),
     NATURAL(Cascade.NATURAL),
     /** Low-enriched uranium for RBMK-style cores. */
-    LEU_2(0.02);
+    LEU_2(0.02),
+    /** Low-enriched uranium for PWR-style cores. */
+    LEU_45(0.045);
 
     /** U-235 fraction (for depleted, a typical tails assay). */
     public final double assay;
@@ -27,6 +29,7 @@ public enum UraniumGrade {
             case DEPLETED -> ProcessFluids.DEPLETED_UF6.get();
             case NATURAL -> ProcessFluids.UF6.get();
             case LEU_2 -> ProcessFluids.LEU2_UF6.get();
+            case LEU_45 -> ProcessFluids.LEU45_UF6.get();
         };
     }
 

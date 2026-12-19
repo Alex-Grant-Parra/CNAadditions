@@ -2,7 +2,9 @@ package com.cnaadditions.selftest;
 
 import com.cnaadditions.reactor.physics.ControlRod;
 import com.cnaadditions.reactor.physics.CoolantLoop;
+import com.cnaadditions.reactor.physics.Outage;
 import com.cnaadditions.reactor.physics.OverrideMode;
+import com.cnaadditions.reactor.physics.PrimaryLoop;
 import com.cnaadditions.reactor.physics.FluxSplit;
 import com.cnaadditions.reactor.physics.FuelKind;
 import com.cnaadditions.reactor.physics.Moderator;
@@ -170,6 +172,7 @@ final class PhysicsSelfTest {
         rackHeat(check);
         reactorTypes(check);
         candu(check);
+        pwr(check);
         xenon(check);
         accidents(check);
         overrides(check);
@@ -520,6 +523,220 @@ final class PhysicsSelfTest {
         p.canduThoriumLifeTicks = d.canduThoriumLifeTicks;
         p.blanketLifeTicks = d.blanketLifeTicks;
         type = ReactorType.UNCLASSIFIED;
+    }
+
+    /**
+     * PWR: pressurised light water in a sealed vessel. The pressure is kept by heated Pressurisers, relieved by valves, and
+     * bursts the vessel when neither heat removal nor valves hold it. Boiling shuts the core down. It refuels itself in
+     * outages, forever.
+     */
+    private void pwr(BiConsumer<String, Boolean> check) {
+        check.accept(String.format("water boils at %.0f C at 1 bar, %.0f C at 70 bar and %.0f C at 155 bar (steam tables: 100, 286, 345)",
+                PrimaryLoop.saturation(1), PrimaryLoop.saturation(70), PrimaryLoop.saturation(155)),
+                Math.abs(PrimaryLoop.saturation(1) - 100) < 5 && Math.abs(PrimaryLoop.saturation(70) - 286) < 3 && Math.abs(PrimaryLoop.saturation(155) - 345) < 3);
+        loopPressure(check);
+
+        buildTyped(ReactorType.PWR, RodType.BORON_CARBIDE, 3);
+        int reached = runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        check.accept(String.format("PWR: start-up from cold reaches 100%% in %d s, shortest period %.1f s, no trip", reached, minPeriod),
+                reached >= 0 && !core.tripped() && minPeriod > p.tripPeriod);
+        runFor(120);
+        double[] range = holdRange(3600, false);
+        check.accept(String.format("PWR: holds 100%% (+-0.5%%) for an hour: %.2f%%..%.2f%%", range[0] * 100, range[1] * 100),
+                range[0] > 0.995 && range[1] < 1.005 && !core.tripped());
+        double share = rodHeat / p.rodMeltdownHeat;
+        check.accept(String.format("PWR: rods settle at %.0f%% of meltdown heat; water leaves at %.0f C with no boiling (void %.2f%%)", share * 100,
+                core.coolant().outletTemp(), core.voidFraction() * 100), Math.abs(share - p.coolantRatedHeat) < 0.02
+                && Math.abs(core.coolant().outletTemp() - p.pwrOutlet) < 5 && core.voidFraction() < 0.005);
+
+        inflow = 0;
+        maxHeatShare = 0;
+        double peak = peakDuring(120);
+        check.accept(String.format("PWR: coolant pump failure trips (%s), peak power %.1f%%, hottest fuel %.0f%% of meltdown", core.tripReason(), peak * 100,
+                maxHeatShare * 100), core.tripped() && peak < 1.1 && maxHeatShare < p.tripFuelTemp && !core.exploded());
+
+        buildTyped(ReactorType.PWR, RodType.BORON_CARBIDE, 3);
+        runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        runFor(300);
+        in.pressure = p.tripLowPressure - 1;
+        runFor(1);
+        check.accept("PWR: losing pressure at power trips the core: " + core.tripReason(), core.tripReason() == TripReason.LOW_PRESSURE);
+        runFor(60);
+        check.accept("... it cannot be reset until the pressure is back: " + core.resetBlocker(in, p), core.resetBlocker(in, p) == TripReason.LOW_PRESSURE);
+        in.pressure = p.nominalPressure;
+        check.accept("... then it can: " + core.resetBlocker(in, p), core.reset(in, p) == null && !core.tripped());
+
+        // Protection off and the rods held: the other water-cooled types surge, this one shuts itself down.
+        double[] saved = {p.tripPower, p.tripPeriod, p.tripFuelTemp, p.tripCooling, p.tripLowFlow, p.tripMagnoxOutlet, p.tripSteamQuality};
+        double savedQuality = p.tripCanduQuality, savedPressure = p.tripLowPressure;
+        protectionOff();
+        p.tripCanduQuality = 2;
+        p.tripLowPressure = 0;
+        for (boolean pressureLost : new boolean[] {false, true}) {
+            buildTyped(ReactorType.PWR, RodType.BORON_CARBIDE, 3);
+            runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+            runFor(300);
+            for (ControlRod r : rods) r.manualTarget = r.insertion;
+            if (pressureLost) in.pressure = 60;
+            else inflow = 0;
+            peak = peakDuring(60);
+            check.accept(String.format("PWR, protection off, %s lost: power never surges (peak %.1f%%) and falls by itself to %.1f%%",
+                    pressureLost ? "pressure" : "coolant", peak * 100, core.power() * 100), peak < 1.03 && core.power() < 0.6 && !core.exploded());
+        }
+        protectionOn(saved);
+        p.tripCanduQuality = savedQuality;
+        p.tripLowPressure = savedPressure;
+
+        double leu45 = ReactorCore.fuelReactivity(16, 16 * FuelKind.LEU_45.k(p, ReactorType.PWR, 0), p);
+        double natural = ReactorCore.fuelReactivity(1000, 1000 * FuelKind.NATURAL_URANIUM.k(p, ReactorType.PWR, 0), p);
+        double bare = ReactorCore.fuelReactivity(1000, 1000 * FuelKind.LEU_45.k(p, ReactorType.UNCLASSIFIED, 0), p);
+        check.accept(String.format("LEU 4.5%%: critical in a PWR (%.3f), not unmoderated (%.3f); natural uranium never in a PWR (%.3f)", leu45, bare, natural),
+                leu45 > 0 && bare < 0 && natural < 0);
+        check.accept("outage batch: a third of 16 is " + Outage.batch(16, 0.33) + ", 10% of 4 is " + Outage.batch(4, 0.1) + ", all of 16 is " + Outage.batch(16, 1),
+                Outage.batch(16, 0.33) == 6 && Outage.batch(4, 0.1) == 1 && Outage.batch(16, 1) == 16 && Outage.batch(0, 0.5) == 0);
+        outages(check, 0.33, 3);
+        outages(check, 1.0, 3);
+        fuelKind = FuelKind.LEGACY;
+        fuelCore = ReactorType.UNCLASSIFIED;
+        channels = null;
+        type = ReactorType.UNCLASSIFIED;
+    }
+
+    private static PrimaryLoop.Inputs loopInputs(int heated, int superheated, double flow, double stuck, int valves) {
+        PrimaryLoop.Inputs l = new PrimaryLoop.Inputs();
+        l.channels = 16;
+        l.heated = heated;
+        l.superheated = superheated;
+        l.flowShare = flow;
+        l.stuckHeat = stuck;
+        l.valves = valves;
+        return l;
+    }
+
+    /** Runs a loop; returns {seconds run, lowest, highest, 1 if it burst}. Stops at a burst or past the target pressure. */
+    private double[] runLoop(PrimaryLoop loop, PrimaryLoop.Inputs l, int seconds, double until) {
+        double min = loop.pressure(), max = min;
+        boolean up = until > loop.pressure();
+        for (int t = 1; t <= seconds * TICKS_PER_SECOND; t++) {
+            loop.step(l, p);
+            min = Math.min(min, loop.pressure());
+            max = Math.max(max, loop.pressure());
+            if (loop.burst()) return new double[] {t / 20.0, min, max, 1};
+            if (!Double.isNaN(until) && (up ? loop.pressure() >= until : loop.pressure() <= until)) return new double[] {t / 20.0, min, max, 0};
+        }
+        return new double[] {seconds, min, max, 0};
+    }
+
+    private void loopPressure(BiConsumer<String, Boolean> check) {
+        PrimaryLoop loop = new PrimaryLoop();
+        double heated = runLoop(loop, loopInputs(1, 0, 1, 0, 1), 3600, p.startPressure)[0];
+        double[] hold = runLoop(loop, loopInputs(1, 0, 1, 0, 1), 3600, Double.NaN);
+        PrimaryLoop fast = new PrimaryLoop();
+        double superheated = runLoop(fast, loopInputs(0, 1, 1, 0, 1), 3600, p.startPressure)[0];
+        double[] fastHold = runLoop(fast, loopInputs(0, 1, 1, 0, 1), 3600, Double.NaN);
+        check.accept(String.format("a heated Pressuriser brings the loop to pressure in %.0f s, superheated in %.0f s; both then hold it (%.1f, %.1f bar)",
+                heated, superheated, loop.pressure(), fast.pressure()), heated > 120 && heated < 600 && superheated < heated * 0.6
+                && Math.abs(loop.pressure() - p.nominalPressure) < 0.5 && hold[2] < p.nominalPressure + 1 && fastHold[2] < p.nominalPressure + 1);
+        double lost = runLoop(loop, loopInputs(0, 0, 1, 0, 1), 3600, p.tripLowPressure)[0];
+        check.accept(String.format("heat lost: the loop stays above the trip for %.0f s", lost), lost > 120 && lost < 900);
+
+        loop.set(p.nominalPressure);
+        double[] gentle = runLoop(loop, loopInputs(1, 0, 0, 0, 0), 1800, Double.NaN);
+        check.accept(String.format("coolant stopped with the Pressuriser only heated: the pressure never climbs (%.1f bar)", gentle[2]), gentle[2] < p.nominalPressure + 1);
+        loop.set(p.nominalPressure);
+        double[] over = runLoop(loop, loopInputs(0, 1, 0, 0, 0), 1800, Double.NaN);
+        check.accept(String.format("coolant stopped with it superheated and no Relief Valve: the vessel bursts after %.0f s", over[0]), over[3] == 1 && over[0] > 15);
+        loop.set(p.nominalPressure);
+        over = runLoop(loop, loopInputs(0, 1, 0, 0, 1), 1800, Double.NaN);
+        check.accept(String.format("... one Relief Valve holds it below %.1f bar for as long as it lasts", over[2]), over[3] == 0 && over[2] < p.reliefOpen + 2);
+        // Decay heat with nowhere to go: 5% of full power, as just after a trip.
+        loop.set(p.nominalPressure);
+        over = runLoop(loop, loopInputs(1, 0, 1, 0.05, 0), 1800, Double.NaN);
+        loop.set(p.nominalPressure);
+        double[] valve = runLoop(loop, loopInputs(1, 0, 1, 0.05, 1), 1800, Double.NaN);
+        check.accept(String.format("heat removal lost after a trip: bursts after %.0f s with no Relief Valve, held to %.1f bar with one", over[0], valve[2]),
+                over[3] == 1 && over[0] > 30 && valve[3] == 0 && valve[2] < p.reliefOpen + 2);
+        PrimaryLoop.Inputs hole = loopInputs(1, 0, 1, 0, 1);
+        hole.breached = true;
+        loop.set(p.nominalPressure);
+        check.accept("a hole in the vessel empties it of pressure within 20 s", runLoop(loop, hole, 60, PrimaryLoop.SAFE)[0] < 20);
+    }
+
+    /**
+     * A PWR left alone for six hours with its fuel life cut to one, so it goes through many outages: the controller's own
+     * outage and pressure logic, with a refuelling port swapping one chosen assembly every ten seconds.
+     */
+    private void outages(BiConsumer<String, Boolean> check, double share, int atLeast) {
+        int life = 72_000, n = 16;
+        p.leu45LifeTicks = life;
+        fuelKind = FuelKind.LEU_45;
+        fuelCore = ReactorType.PWR;
+        type = ReactorType.PWR;
+        rodHeat = 0;
+        inflow = nominalFlow();
+        build(n, RodType.BORON_CARBIDE, 4);
+        double[] fuel = new double[n];
+        java.util.Arrays.fill(fuel, life);
+        PrimaryLoop loop = new PrimaryLoop();
+        Outage outage = new Outage();
+        List<Integer> chosen = new ArrayList<>();
+        int done = 0, wait = 0, ticks = 6 * 3600 * TICKS_PER_SECOND;
+        double energy = 0, discharged = 0, maxPressure = 0, longest = 0, down = 0;
+        int out = 0;
+        boolean movedClosed = false;
+        minPeriod = Double.POSITIVE_INFINITY;
+        for (int t = 0; t < ticks; t++) {
+            in.fuelledRods = 0;
+            in.fuelKSum = 0;
+            double most = 0;
+            for (double left : fuel) {
+                most = Math.max(most, 1 - left / life);
+                if (left <= 0) continue;
+                in.fuelledRods++;
+                in.fuelKSum += fuelKind.k(p, fuelCore, 1 - left / life);
+            }
+            Outage.Inputs o = new Outage.Inputs();
+            o.fuelled = in.fuelledRods;
+            o.pending = chosen.size();
+            o.needsFuel = core.fuelLimited(p) || most >= p.dischargeBurnup;
+            o.power = core.power();
+            o.decayHeat = core.decayHeat();
+            o.pressure = loop.pressure();
+            if (outage.step(o, p)) {
+                done++;
+                List<Integer> order = new ArrayList<>();
+                for (int i = 0; i < n; i++) order.add(i);
+                order.sort(java.util.Comparator.comparingDouble(i -> fuel[i]));
+                chosen.addAll(order.subList(0, Outage.batch(n, share)));
+            }
+            in.pressure = loop.pressure();
+            boolean cold = core.power() < 1e-3 && loop.pressure() < p.startPressure;
+            in.targetPower = outage.phase() != Outage.Phase.NONE || cold ? 0 : 1;
+            tick();
+            PrimaryLoop.Inputs l = loopInputs(1, 0, core.coreFlow() / nominalFlow(), 0, 1);
+            l.depressurise = outage.depressurising();
+            loop.step(l, p);
+            maxPressure = Math.max(maxPressure, loop.pressure());
+            if (outage.phase() == Outage.Phase.REFUEL && loop.pressure() < PrimaryLoop.SAFE && !chosen.isEmpty() && --wait <= 0) {
+                int i = chosen.removeFirst();
+                discharged += 1 - fuel[i] / life;
+                fuel[i] = life;
+                out++;
+                wait = (int) (p.portSwapInterval * TICKS_PER_SECOND);
+                movedClosed |= core.power() > 1e-3;
+            }
+            for (int i = 0; i < n; i++) fuel[i] = Math.max(0, fuel[i] - core.power());
+            energy += core.power();
+            down = core.power() < 0.5 ? down + ReactorCore.DT : 0;
+            if (t > 1200 * TICKS_PER_SECOND) longest = Math.max(longest, down);
+        }
+        double mean = out == 0 ? 0 : discharged / out, perCycle = done == 0 ? 0 : energy / done / TICKS_PER_SECOND / 3600;
+        check.accept(String.format("PWR, %.0f%% of the fuel an outage: 6 h alone with 1 h fuel: %d outages, %d assemblies changed at %.0f%% burnup, longest %.1f min, "
+                        + "highest pressure %.0f bar, shortest period %.0f s, trips: %s", share * 100, done, out, mean * 100, longest / 60, maxPressure, minPeriod, core.tripReason()),
+                done >= atLeast && out >= (done - 1) * Outage.batch(n, share) && !core.tripped() && !movedClosed && longest < 30 * 60 && maxPressure < p.reliefOpen
+                        && minPeriod > p.tripPeriod && mean > 0.4);
+        check.accept(String.format("... each batch lasts %.2f h at full power, so %.1f h with real 12 h fuel", perCycle, perCycle * 12), perCycle > 0.2);
+        p.leu45LifeTicks = Params.defaults().leu45LifeTicks;
     }
 
     private void protectionOff() {
@@ -953,6 +1170,7 @@ final class PhysicsSelfTest {
         rods = new ArrayList<>();
         for (int i = 0; i < controlRods; i++) rods.add(new ControlRod(type, p.worth(type), 1));
         in.rods = rods;
+        in.pressure = p.nominalPressure;
         channels = null;
         fuel(fuelRods);
         in.targetPower = 1;

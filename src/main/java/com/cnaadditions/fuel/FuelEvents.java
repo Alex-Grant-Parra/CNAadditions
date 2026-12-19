@@ -23,6 +23,16 @@ public final class FuelEvents {
         Player player = event.getEntity();
         ItemStack held = event.getItemStack();
         BlockState state = level.getBlockState(event.getPos());
+        boolean moving = FuelAssemblyItem.isAssembly(held) || (held.isEmpty() && player.isShiftKeyDown() && ch.cnaadditions$hasAssembly());
+        if (moving && !level.isClientSide && level.getBlockEntity(event.getPos()) instanceof org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntity channel) {
+            var vessel = RefuellingPort.vessel(channel);
+            if (vessel != null && !vessel.openForFuel()) {
+                player.displayClientMessage(Component.translatable("cnaadditions.channel.vessel_closed"), true);
+                event.setCanceled(true);
+                event.setCancellationResult(InteractionResult.FAIL);
+                return;
+            }
+        }
         if (FuelAssemblyItem.isAssembly(held) && !ch.cnaadditions$hasAssembly()) {
             boolean tube = level.getBlockEntity(event.getPos()) instanceof org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntity rod
                     && RefuellingPort.pressureTube(rod);

@@ -47,7 +47,7 @@ public class GasCentrifugeBlock extends KineticBlock implements IBE<GasCentrifug
 
     @Override
     public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < 5; i++)
             tooltip.add(Component.translatable("cnaadditions.tooltip.gas_centrifuge" + (i == 0 ? "" : "." + i))
                     .withStyle(i == 0 ? ChatFormatting.GRAY : ChatFormatting.DARK_GRAY));
     }

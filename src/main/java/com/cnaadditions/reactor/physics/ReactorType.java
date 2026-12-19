@@ -18,11 +18,23 @@ public enum ReactorType {
      * Heavy water moderated (in Calandria Tanks around horizontal channels), pressurised heavy water cooled: the best
      * neutron economy, so it burns natural uranium and thorium + U-233 bundles. Slightly positive void coefficient.
      */
-    CANDU(Coolant.HEAVY_WATER);
+    CANDU(Coolant.HEAVY_WATER),
+    /**
+     * Light water under pressure, as moderator and coolant, in a sealed Pressure Vessel: the most heat per channel and the
+     * most stable core (losing water loses moderator too), refuelled only when shut down and unpressurised.
+     */
+    PWR(Coolant.PRESSURISED_WATER);
 
     /** What a type's Coolant Ports carry. Cold coolant goes in; hot coolant (steam, hot CO2, hot heavy water) comes out. */
     public enum Coolant {
-        NONE, WATER, CARBON_DIOXIDE, HEAVY_WATER;
+        NONE, WATER, CARBON_DIOXIDE, HEAVY_WATER,
+        /** Water heated under pressure without boiling. It goes in as ordinary water: see {@link #cold}. */
+        PRESSURISED_WATER;
+
+        /** The coolant this is when cold: pressurised water goes into the core as plain water. */
+        public Coolant cold() {
+            return this == PRESSURISED_WATER ? WATER : this;
+        }
 
         public String key() {
             return "cnaadditions.coolant." + name().toLowerCase(Locale.ROOT);
@@ -34,13 +46,14 @@ public enum ReactorType {
                 case WATER -> p.waterHeatPerMb;
                 case CARBON_DIOXIDE -> p.co2HeatPerMb;
                 case HEAVY_WATER -> p.heavyWaterHeatPerMb;
+                case PRESSURISED_WATER -> p.pwrHeatPerMb;
                 case NONE -> 0;
             };
         }
 
         /** Water of either kind: it can flash to steam (explosions) and reacts with hot zirconium (hydrogen). */
         public boolean isWater() {
-            return this == WATER || this == HEAVY_WATER;
+            return this == WATER || this == HEAVY_WATER || this == PRESSURISED_WATER;
         }
     }
 
@@ -55,7 +68,7 @@ public enum ReactorType {
         return switch (coolant) {
             case WATER -> RBMK;
             case CARBON_DIOXIDE -> MAGNOX;
-            case HEAVY_WATER, NONE -> UNCLASSIFIED;
+            case HEAVY_WATER, PRESSURISED_WATER, NONE -> UNCLASSIFIED;
         };
     }
 
@@ -70,6 +83,7 @@ public enum ReactorType {
             case RBMK -> p.rbmkHeat;
             case MAGNOX -> p.magnoxHeat;
             case CANDU -> p.canduHeat;
+            case PWR -> p.pwrHeat;
             case UNCLASSIFIED -> 1;
         };
     }
@@ -80,6 +94,7 @@ public enum ReactorType {
             case RBMK -> p.rbmkLife;
             case MAGNOX -> p.magnoxLife;
             case CANDU -> p.canduLife;
+            case PWR -> p.pwrLife;
             case UNCLASSIFIED -> 1;
         };
     }
@@ -89,6 +104,7 @@ public enum ReactorType {
         return switch (this) {
             case RBMK -> p.rbmkVoidDollars;
             case CANDU -> p.canduVoidDollars;
+            case PWR -> p.pwrVoidDollars;
             default -> 0;
         };
     }

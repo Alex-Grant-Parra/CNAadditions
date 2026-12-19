@@ -98,7 +98,8 @@ public class HeatExchangerBlockEntity extends SmartBlockEntity implements HeatBl
 
     private boolean acceptsHot(FluidStack stack) {
         Coolant kind = CoolantFluids.hotKind(stack);
-        if (kind == Coolant.NONE) return false;
+        // A PWR's loop water stays in its loop: a Steam Generator passes its heat on.
+        if (kind == Coolant.NONE || kind == Coolant.PRESSURISED_WATER) return false;
         if (!cold.isEmpty() && CoolantFluids.coldKind(cold.getFluid()) != kind) return false;
         return hot.isEmpty() || hot.getFluid().getFluid().isSame(stack.getFluid());
     }

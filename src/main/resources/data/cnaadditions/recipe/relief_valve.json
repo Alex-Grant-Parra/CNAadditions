@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    " B ",
+    "SFS",
+    " V "
+  ],
+  "key": {
+    "B": {
+      "item": "minecraft:iron_bars"
+    },
+    "S": {
+      "item": "create:copper_sheet"
+    },
+    "F": {
+      "item": "create:fluid_valve"
+    },
+    "V": {
+      "item": "cnaadditions:pressure_vessel"
+    }
+  },
+  "result": {
+    "id": "cnaadditions:relief_valve",
+    "count": 1
+  }
+}

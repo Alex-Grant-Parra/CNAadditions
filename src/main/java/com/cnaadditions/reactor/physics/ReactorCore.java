@@ -59,6 +59,8 @@ public final class ReactorCore {
          * follows the moderator at once, without the fuel loading rate, and is not a fuel shortage: it never asks for fuel.
          */
         public double moderatorRho;
+        /** Primary loop pressure, bar. Only read for PWR-style cores. */
+        public double pressure;
     }
 
     // State, all saved.
@@ -196,7 +198,7 @@ public final class ReactorCore {
         flowAverage += (flow - flowAverage) * Math.min(1, DT / p.flowAverageSeconds);
         coreFlow += (flow - coreFlow) * Math.min(1, DT / p.flowCoastdown);
         double nominal = cooledChannels * CoolantLoop.nominalFlow(in.type, p);
-        loop = CoolantLoop.evaluate(in.type, thermalPower(), nominal > 0 ? coreFlow / nominal : 0, p);
+        loop = CoolantLoop.evaluate(in.type, thermalPower(), nominal > 0 ? coreFlow / nominal : 0, in.pressure, p);
     }
 
     /** Flow the core needs at a thermal power, mB/t. */
@@ -629,6 +631,8 @@ public final class ReactorCore {
         if (!o.contains(OverrideMode.FAST_START) && power > 1e-4 && omega > 1 / p.tripPeriod) return TripReason.SHORT_PERIOD;
         if (in.hottestFraction > p.tripFuelTemp) return TripReason.HIGH_FUEL_TEMP;
         if (in.moderatorRho < -p.tripModeratorDollars * p.beta) return TripReason.LOW_MODERATOR;
+        // At power only: an outage takes the pressure off a shut-down core on purpose.
+        if (in.type == ReactorType.PWR && power > 1e-3 && in.pressure < p.tripLowPressure) return TripReason.LOW_PRESSURE;
         // The cooling check is for vent-cooled cores; coolant-cooled ones are guarded by their flow.
         if (!in.type.coolantCooled() && failedWindows >= p.coolingWindowsToTrip) return TripReason.LOW_COOLING;
         if (in.type.coolantCooled()) {
@@ -648,7 +652,7 @@ public final class ReactorCore {
         return switch (type) {
             case MAGNOX -> loop.outletTemp() > p.tripMagnoxOutlet;
             case RBMK -> loop.exitQuality() > p.tripSteamQuality;
-            case CANDU -> loop.exitQuality() > p.tripCanduQuality;
+            case CANDU, PWR -> loop.exitQuality() > p.tripCanduQuality;
             case UNCLASSIFIED -> false;
         };
     }
@@ -669,6 +673,7 @@ public final class ReactorCore {
         if (!in.type.coolantCooled() && failedWindows > 0) return TripReason.LOW_COOLING;
         // Half the trip level, so a reset waits until the calandria is all but full again.
         if (in.moderatorRho < -0.5 * p.tripModeratorDollars * p.beta) return TripReason.LOW_MODERATOR;
+        if (in.type == ReactorType.PWR && in.pressure < p.startPressure) return TripReason.LOW_PRESSURE;
         if (in.type.coolantCooled()) {
             if (!in.overrides.contains(OverrideMode.LOW_FLOW)) {
                 // Enough flow for the target power, with a margin, so a restart does not trip again on low flow.

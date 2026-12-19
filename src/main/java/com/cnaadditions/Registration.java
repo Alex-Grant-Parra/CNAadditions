@@ -20,6 +20,13 @@ import com.cnaadditions.fuel.HintItem;
 import com.cnaadditions.fuel.SpentFuelRackBlock;
 import com.cnaadditions.fuel.SpentFuelRackBlockEntity;
 import com.cnaadditions.fuel.ProcessFluids;
+import com.cnaadditions.pressure.PressureVesselBlock;
+import com.cnaadditions.pressure.PressuriserBlock;
+import com.cnaadditions.pressure.PressuriserBlockEntity;
+import com.cnaadditions.pressure.ReliefValveBlock;
+import com.cnaadditions.pressure.ReliefValveBlockEntity;
+import com.cnaadditions.pressure.SteamGeneratorBlock;
+import com.cnaadditions.pressure.SteamGeneratorBlockEntity;
 import com.cnaadditions.reactor.physics.FuelKind;
 import com.simibubi.create.content.processing.sequenced.SequencedAssemblyItem;
 import com.cnaadditions.reactor.control.ControlRodBlock;
@@ -32,6 +39,8 @@ import com.cnaadditions.reactor.control.OverridePanelBlockEntity;
 import com.cnaadditions.reactor.control.ReactorControllerBlock;
 import com.cnaadditions.reactor.control.ReactorControllerBlockEntity;
 import com.cnaadditions.reactor.physics.RodType;
+import com.cnaadditions.siren.SirenBlock;
+import com.cnaadditions.siren.SirenBlockEntity;
 import com.cnaadditions.tritium.TritiumRemovalUnitBlock;
 import com.cnaadditions.tritium.TritiumRemovalUnitBlockEntity;
 import com.mojang.serialization.Codec;
@@ -40,6 +49,8 @@ import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -60,6 +71,7 @@ public final class Registration {
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(CnaAdditions.MOD_ID);
     private static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, CnaAdditions.MOD_ID);
     private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, CnaAdditions.MOD_ID);
+    private static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(Registries.SOUND_EVENT, CnaAdditions.MOD_ID);
     private static final DeferredRegister.DataComponents COMPONENTS = DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, CnaAdditions.MOD_ID);
 
     /** Ticks of full-power life left in a fuel assembly. Absent means fresh. */
@@ -107,6 +119,18 @@ public final class Registration {
     public static final DeferredBlock<Block> TRITIUM_LAMP = block("tritium_lamp", Block::new,
             BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_LIGHT_GREEN).strength(0.3f).sound(SoundType.GLASS).lightLevel(s -> 10).noOcclusion());
 
+    // PWR: the sealed vessel and what keeps, relieves and uses its pressure.
+    public static final DeferredBlock<PressureVesselBlock> PRESSURE_VESSEL = block("pressure_vessel", PressureVesselBlock::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).strength(8f, 12f).requiresCorrectToolForDrops().sound(SoundType.NETHERITE_BLOCK));
+    public static final DeferredBlock<PressuriserBlock> PRESSURISER = block("pressuriser", PressuriserBlock::new);
+    public static final DeferredBlock<ReliefValveBlock> RELIEF_VALVE = block("relief_valve", ReliefValveBlock::new);
+    public static final DeferredBlock<SteamGeneratorBlock> STEAM_GENERATOR = block("steam_generator", SteamGeneratorBlock::new);
+
+    public static final DeferredBlock<SirenBlock> SIREN = block("siren", SirenBlock::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_RED).strength(2f, 6f).sound(SoundType.METAL));
+    public static final DeferredHolder<SoundEvent, SoundEvent> SIREN_SOUND = SOUNDS.register("block.siren",
+            () -> SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(CnaAdditions.MOD_ID, "block.siren")));
+
     public static final DeferredBlock<ElectrolysisCellBlock> ELECTROLYSIS_CELL = block("electrolysis_cell", ElectrolysisCellBlock::new);
     public static final DeferredBlock<GasCentrifugeBlock> GAS_CENTRIFUGE = block("gas_centrifuge", GasCentrifugeBlock::new,
             metal().noOcclusion());
@@ -149,6 +173,15 @@ public final class Registration {
     public static final DeferredHolder<Item, FuelAssemblyItem> LEU2_FUEL_ASSEMBLY =
             ITEMS.register("leu2_fuel_assembly", () -> new FuelAssemblyItem(FuelKind.LEU_2, new Item.Properties()));
 
+    public static final DeferredHolder<Item, Item> LEU45_URANIUM_DIOXIDE = item("leu45_uranium_dioxide");
+    public static final DeferredHolder<Item, Item> LEU45_GREEN_FUEL_PELLET = item("leu45_green_fuel_pellet");
+    public static final DeferredHolder<Item, Item> LEU45_FUEL_PELLET = item("leu45_fuel_pellet");
+    public static final DeferredHolder<Item, SequencedAssemblyItem> INCOMPLETE_LEU45_FUEL_ROD =
+            ITEMS.register("incomplete_leu45_fuel_rod", () -> new SequencedAssemblyItem(new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, Item> LEU45_FUEL_ROD = item("leu45_fuel_rod");
+    public static final DeferredHolder<Item, FuelAssemblyItem> LEU45_FUEL_ASSEMBLY =
+            ITEMS.register("leu45_fuel_assembly", () -> new FuelAssemblyItem(FuelKind.LEU_45, new Item.Properties()));
+
     // Thorium cycle: Radioactive Thorium -> blanket -> U-233 -> thorium fuel -> U-233 again.
     public static final DeferredHolder<Item, SequencedAssemblyItem> INCOMPLETE_THORIUM_BLANKET_ROD =
             ITEMS.register("incomplete_thorium_blanket_rod", () -> new SequencedAssemblyItem(new Item.Properties().stacksTo(1)));
@@ -177,6 +210,7 @@ public final class Registration {
     public static final DeferredHolder<Item, Item> COOLED_LEGACY_FUEL_ASSEMBLY = cooled("cooled_legacy_fuel_assembly");
     public static final DeferredHolder<Item, Item> COOLED_NATURAL_URANIUM_FUEL_ASSEMBLY = cooled("cooled_natural_uranium_fuel_assembly");
     public static final DeferredHolder<Item, Item> COOLED_LEU2_FUEL_ASSEMBLY = cooled("cooled_leu2_fuel_assembly");
+    public static final DeferredHolder<Item, Item> COOLED_LEU45_FUEL_ASSEMBLY = cooled("cooled_leu45_fuel_assembly");
     public static final DeferredHolder<Item, Item> COOLED_THORIUM_FUEL_ASSEMBLY = cooled("cooled_thorium_fuel_assembly");
     public static final DeferredHolder<Item, Item> COOLED_THORIUM_BLANKET_ASSEMBLY = cooled("cooled_thorium_blanket_assembly");
     public static final DeferredHolder<Item, Item> COOLED_NATURAL_URANIUM_FUEL_BUNDLE = cooled("cooled_natural_uranium_fuel_bundle");
@@ -184,6 +218,7 @@ public final class Registration {
     public static final DeferredHolder<Item, Item> COOLED_THORIUM_BLANKET_BUNDLE = cooled("cooled_thorium_blanket_bundle");
     public static final DeferredHolder<Item, Item> CHOPPED_NATURAL_URANIUM_FUEL = item("chopped_natural_uranium_fuel");
     public static final DeferredHolder<Item, Item> CHOPPED_LEU2_FUEL = item("chopped_leu2_fuel");
+    public static final DeferredHolder<Item, Item> CHOPPED_LEU45_FUEL = item("chopped_leu45_fuel");
     public static final DeferredHolder<Item, Item> CHOPPED_THORIUM_FUEL = item("chopped_thorium_fuel");
     public static final DeferredHolder<Item, Item> CHOPPED_IRRADIATED_THORIUM = item("chopped_irradiated_thorium");
     public static final DeferredHolder<Item, Item> CLADDING_HULL = item("cladding_hull");
@@ -224,6 +259,20 @@ public final class Registration {
             BLOCK_ENTITIES.register("tritium_removal_unit", () -> BlockEntityType.Builder
                     .of((pos, state) -> new TritiumRemovalUnitBlockEntity(Registration.TRITIUM_REMOVAL_UNIT_BE.get(), pos, state), TRITIUM_REMOVAL_UNIT.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PressuriserBlockEntity>> PRESSURISER_BE =
+            BLOCK_ENTITIES.register("pressuriser", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new PressuriserBlockEntity(Registration.PRESSURISER_BE.get(), pos, state), PRESSURISER.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ReliefValveBlockEntity>> RELIEF_VALVE_BE =
+            BLOCK_ENTITIES.register("relief_valve", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new ReliefValveBlockEntity(Registration.RELIEF_VALVE_BE.get(), pos, state), RELIEF_VALVE.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SteamGeneratorBlockEntity>> STEAM_GENERATOR_BE =
+            BLOCK_ENTITIES.register("steam_generator", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new SteamGeneratorBlockEntity(Registration.STEAM_GENERATOR_BE.get(), pos, state), STEAM_GENERATOR.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SirenBlockEntity>> SIREN_BE =
+            BLOCK_ENTITIES.register("siren", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new SirenBlockEntity(Registration.SIREN_BE.get(), pos, state), SIREN.get()).build(null));
+
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ElectrolysisCellBlockEntity>> ELECTROLYSIS_CELL_BE =
             BLOCK_ENTITIES.register("electrolysis_cell", () -> BlockEntityType.Builder
                     .of((pos, state) -> new ElectrolysisCellBlockEntity(Registration.ELECTROLYSIS_CELL_BE.get(), pos, state), ELECTROLYSIS_CELL.get()).build(null));
@@ -240,6 +289,7 @@ public final class Registration {
                 output.accept(BORON_CARBIDE_CONTROL_ROD.get());
                 output.accept(NEUTRON_DETECTOR.get());
                 output.accept(OPERATOR_OVERRIDE_PANEL.get());
+                output.accept(SIREN.get());
                 output.accept(HYDROGEN_RECOMBINER.get());
                 output.accept(GRAPHITE_BLOCK.get());
                 output.accept(COOLANT_PORT.get());
@@ -247,6 +297,10 @@ public final class Registration {
                 output.accept(HEAT_EXCHANGER.get());
                 output.accept(EMERGENCY_RADIATOR.get());
                 output.accept(TRITIUM_REMOVAL_UNIT.get());
+                output.accept(PRESSURE_VESSEL.get());
+                output.accept(PRESSURISER.get());
+                output.accept(RELIEF_VALVE.get());
+                output.accept(STEAM_GENERATOR.get());
                 output.accept(TRITIUM_LAMP.get());
                 output.accept(GRAPHITE.get());
                 output.accept(LEGACY_FUEL_ASSEMBLY.get());
@@ -267,6 +321,11 @@ public final class Registration {
                 output.accept(LEU2_FUEL_PELLET.get());
                 output.accept(LEU2_FUEL_ROD.get());
                 output.accept(LEU2_FUEL_ASSEMBLY.get());
+                output.accept(LEU45_URANIUM_DIOXIDE.get());
+                output.accept(LEU45_GREEN_FUEL_PELLET.get());
+                output.accept(LEU45_FUEL_PELLET.get());
+                output.accept(LEU45_FUEL_ROD.get());
+                output.accept(LEU45_FUEL_ASSEMBLY.get());
                 output.accept(DEPLETED_URANIUM_OXIDE.get());
                 output.accept(DEPLETED_URANIUM_BLOCK.get());
                 output.accept(THORIUM_BLANKET_ROD.get());
@@ -284,6 +343,7 @@ public final class Registration {
                 output.accept(COOLED_LEGACY_FUEL_ASSEMBLY.get());
                 output.accept(COOLED_NATURAL_URANIUM_FUEL_ASSEMBLY.get());
                 output.accept(COOLED_LEU2_FUEL_ASSEMBLY.get());
+                output.accept(COOLED_LEU45_FUEL_ASSEMBLY.get());
                 output.accept(COOLED_THORIUM_FUEL_ASSEMBLY.get());
                 output.accept(COOLED_THORIUM_BLANKET_ASSEMBLY.get());
                 output.accept(COOLED_NATURAL_URANIUM_FUEL_BUNDLE.get());
@@ -291,6 +351,7 @@ public final class Registration {
                 output.accept(COOLED_THORIUM_BLANKET_BUNDLE.get());
                 output.accept(CHOPPED_NATURAL_URANIUM_FUEL.get());
                 output.accept(CHOPPED_LEU2_FUEL.get());
+                output.accept(CHOPPED_LEU45_FUEL.get());
                 output.accept(CHOPPED_THORIUM_FUEL.get());
                 output.accept(CHOPPED_IRRADIATED_THORIUM.get());
                 output.accept(CLADDING_HULL.get());
@@ -334,6 +395,7 @@ public final class Registration {
         BLOCK_ENTITIES.register(modBus);
         TABS.register(modBus);
         COMPONENTS.register(modBus);
+        SOUNDS.register(modBus);
         CoolantFluids.register(modBus);
         ProcessFluids.register(modBus);
         modBus.addListener(Registration::registerCapabilities);
@@ -349,6 +411,7 @@ public final class Registration {
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, CALANDRIA_TANK_BE.get(), (be, side) -> be.fluidHandler());
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, EMERGENCY_RADIATOR_BE.get(), (be, side) -> be.fluidHandler());
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, ELECTROLYSIS_CELL_BE.get(), (be, side) -> be.fluidHandler(side));
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, STEAM_GENERATOR_BE.get(), (be, side) -> be.fluidHandler(side));
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, ELECTROLYSIS_CELL_BE.get(), (be, side) -> be.energy());
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, SPENT_FUEL_RACK_BE.get(), (be, side) -> be.itemHandler());
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, GAS_CENTRIFUGE_BE.get(), (be, side) -> be.fluidHandler());

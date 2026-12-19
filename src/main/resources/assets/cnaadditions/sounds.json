@@ -1,0 +1,11 @@
+{
+  "block.siren": {
+    "subtitle": "subtitles.cnaadditions.block.siren",
+    "sounds": [
+      {
+        "name": "cnaadditions:block/siren",
+        "attenuation_distance": 16
+      }
+    ]
+  }
+}

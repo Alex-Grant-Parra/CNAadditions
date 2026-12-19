@@ -16,6 +16,8 @@ package com.cnaadditions.reactor.physics;
  *       hotter ({@link Params#canduInlet} to {@link Params#canduOutlet}). With too little flow for the power it reaches
  *       its boiling point inside the channel and starts to boil: the void that follows is what raises a CANDU's power
  *       when it loses coolant.</li>
+ *   <li><b>PWR-style (pressurised light water).</b> The same, but its boiling point follows the loop's pressure
+ *       ({@link PrimaryLoop}): losing pressure alone is enough to make it boil.</li>
  * </ul>
  * Fuel heat is driven toward the coolant's temperature plus a film rise that grows with the channel's power, both as
  * shares of the rods' meltdown heat.
@@ -46,6 +48,7 @@ public final class CoolantLoop {
             case RBMK -> p.rbmkCirculation;
             case MAGNOX -> p.magnoxCirculation;
             case CANDU -> p.canduCirculation;
+            case PWR -> p.pwrCirculation;
             case UNCLASSIFIED -> 0;
         };
     }
@@ -57,39 +60,53 @@ public final class CoolantLoop {
 
     /** Fuel heat of a rod at 100% power with full flow, share of the meltdown heat: {@link Params#coolantRatedHeat}. */
     public static State evaluate(ReactorType type, double power, double flow, Params p) {
+        return evaluate(type, power, flow, p.nominalPressure, p);
+    }
+
+    /** As above, with the loop's pressure in bar (PWR only). */
+    public static State evaluate(ReactorType type, double power, double flow, double pressure, Params p) {
         power = Math.max(0, power);
         flow = Math.max(0, flow);
         return switch (type) {
             case RBMK -> boiling(power, flow, p);
             case MAGNOX -> gas(power, flow, p);
-            case CANDU -> pressurised(power, flow, p);
+            case CANDU -> pressurised(power, flow, new Channel(p.canduInlet, p.canduOutlet, p.canduSaturation, p.canduLatent, p.canduSteamDensityRatio), p);
+            case PWR -> {
+                // Off pressure, the loop runs cooler: its water always comes in below boiling.
+                double boils = PrimaryLoop.saturation(pressure);
+                double inlet = Math.min(p.pwrInlet, boils - p.pwrSubcooling);
+                yield pressurised(power, flow, new Channel(inlet, inlet + p.pwrOutlet - p.pwrInlet, boils, p.pwrLatent, p.pwrSteamDensityRatio), p);
+            }
             case UNCLASSIFIED -> new State(0, 0, 0, 0, 0, 0);
         };
     }
 
-    private static State pressurised(double power, double flow, Params p) {
-        double base0 = p.canduOutlet / p.meltingTemp;
+    /** A channel of pressurised coolant: temperatures in and out at full power and flow, boiling point, and heat to boil. */
+    private record Channel(double inlet, double outlet, double saturation, double latent, double densityRatio) {
+        double rise() {
+            return Math.max(1e-6, outlet - inlet);
+        }
+    }
+
+    private static State pressurised(double power, double flow, Channel c, Params p) {
+        double base0 = c.outlet() / p.meltingTemp;
         double film = Math.max(0.01, p.coolantRatedHeat - base0);
-        double quality = pressurisedQuality(power, flow, 1, p);
-        double outlet = Math.min(p.canduInlet + designRise(p) * power / Math.max(flow, 1e-3), p.canduSaturation);
+        double quality = pressurisedQuality(power, flow, 1, c);
+        double outlet = Math.min(c.inlet() + c.rise() * power / Math.max(flow, 1e-3), c.saturation());
         double sum = 0;
         for (int i = 0; i < AXIAL_STEPS; i++) {
-            double x = pressurisedQuality(power, flow, (i + 0.5) / AXIAL_STEPS, p);
-            sum += x <= 0 ? 0 : x / (x + (1 - x) * p.canduSteamDensityRatio);
+            double x = pressurisedQuality(power, flow, (i + 0.5) / AXIAL_STEPS, c);
+            sum += x <= 0 ? 0 : x / (x + (1 - x) * c.densityRatio());
         }
         double dry = Math.max(0, quality - p.dryoutQuality) / Math.max(1e-6, 1 - p.dryoutQuality);
-        return new State(sum / AXIAL_STEPS, quality, outlet, outlet / p.meltingTemp, film * (1 + p.dryoutFilmGain * dry), p.canduInlet / p.meltingTemp);
+        return new State(sum / AXIAL_STEPS, quality, outlet, outlet / p.meltingTemp, film * (1 + p.dryoutFilmGain * dry), c.inlet() / p.meltingTemp);
     }
 
-    private static double designRise(Params p) {
-        return Math.max(1e-6, p.canduOutlet - p.canduInlet);
-    }
-
-    /** Steam quality at height z of a CANDU channel: the heat past what brings the coolant to its boiling point. */
-    private static double pressurisedQuality(double power, double flow, double z, Params p) {
+    /** Steam quality at height z of a pressurised channel: the heat past what brings the coolant to its boiling point. */
+    private static double pressurisedQuality(double power, double flow, double z, Channel c) {
         if (flow < 1e-6) return power > 1e-6 ? 1 : 0;
-        double reached = p.canduInlet + designRise(p) * power * z / flow;
-        return Math.clamp((reached - p.canduSaturation) / Math.max(1e-6, p.canduLatent), 0, 1);
+        double reached = c.inlet() + c.rise() * power * z / flow;
+        return Math.clamp((reached - c.saturation()) / Math.max(1e-6, c.latent()), 0, 1);
     }
 
     private static State boiling(double power, double flow, Params p) {
@@ -143,6 +160,7 @@ public final class CoolantLoop {
             case RBMK -> 1;
             case MAGNOX -> p.magnoxCirculation;
             case CANDU -> p.canduCirculation;
+            case PWR -> p.pwrCirculation;
             case UNCLASSIFIED -> 0;
         };
         return Math.clamp(heatUnits * perUnit, 0, Math.max(0, flowMb));
@@ -177,7 +195,8 @@ public final class CoolantLoop {
         return switch (type) {
             case RBMK -> flowMb * (1 + p.inletSubcooling);
             case MAGNOX -> 3 * flowMb / p.magnoxCirculation;
-            case CANDU -> flowMb / p.canduCirculation * (p.canduSaturation - p.canduInlet + p.canduLatent) / designRise(p);
+            case CANDU -> flowMb / p.canduCirculation * (p.canduSaturation - p.canduInlet + p.canduLatent) / Math.max(1e-6, p.canduOutlet - p.canduInlet);
+            case PWR -> flowMb / p.pwrCirculation * (PrimaryLoop.saturation(p.nominalPressure) - p.pwrInlet + p.pwrLatent) / Math.max(1e-6, p.pwrOutlet - p.pwrInlet);
             case UNCLASSIFIED -> 0;
         };
     }

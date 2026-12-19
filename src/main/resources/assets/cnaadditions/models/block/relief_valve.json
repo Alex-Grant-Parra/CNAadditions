@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "cnaadditions:block/relief_valve_front",
+    "bottom": "cnaadditions:block/pressure_vessel",
+    "side": "cnaadditions:block/relief_valve_side"
+  }
+}

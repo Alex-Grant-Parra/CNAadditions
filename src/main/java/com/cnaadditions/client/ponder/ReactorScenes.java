@@ -927,6 +927,12 @@ final class ReactorScenes {
                 .pointAt(util.vector().blockSurface(bottom, Direction.WEST))
                 .placeNearTarget();
         scene.idle(100);
+        scene.overlay().showText(110)
+                .text("For PWR-style cores, set the product on the side of any block to 4.5 percent. That takes about 7 blocks above the feed at full speed")
+                .pointAt(util.vector().blockSurface(feed.above(2), Direction.WEST))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(120);
         scene.overlay().showText(80)
                 .text("One column only handles so much. For more fuel, build more columns side by side")
                 .pointAt(util.vector().blockSurface(feed, Direction.WEST))

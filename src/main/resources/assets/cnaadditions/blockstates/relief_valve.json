@@ -1,0 +1,56 @@
+{
+  "variants": {
+    "facing=up,open=false": {
+      "model": "cnaadditions:block/relief_valve"
+    },
+    "facing=up,open=true": {
+      "model": "cnaadditions:block/relief_valve_open"
+    },
+    "facing=down,open=false": {
+      "model": "cnaadditions:block/relief_valve",
+      "x": 180
+    },
+    "facing=down,open=true": {
+      "model": "cnaadditions:block/relief_valve_open",
+      "x": 180
+    },
+    "facing=north,open=false": {
+      "model": "cnaadditions:block/relief_valve",
+      "x": 90
+    },
+    "facing=north,open=true": {
+      "model": "cnaadditions:block/relief_valve_open",
+      "x": 90
+    },
+    "facing=south,open=false": {
+      "model": "cnaadditions:block/relief_valve",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,open=true": {
+      "model": "cnaadditions:block/relief_valve_open",
+      "x": 90,
+      "y": 180
+    },
+    "facing=west,open=false": {
+      "model": "cnaadditions:block/relief_valve",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,open=true": {
+      "model": "cnaadditions:block/relief_valve_open",
+      "x": 90,
+      "y": 270
+    },
+    "facing=east,open=false": {
+      "model": "cnaadditions:block/relief_valve",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,open=true": {
+      "model": "cnaadditions:block/relief_valve_open",
+      "x": 90,
+      "y": 90
+    }
+  }
+}

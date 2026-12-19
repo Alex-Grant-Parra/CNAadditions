@@ -22,6 +22,11 @@ public enum FuelKind {
      */
     LEU_2,
     /**
+     * Low-enriched uranium, 4.5% U-235: the PWR's fuel. Light water is a poor moderator for anything weaker, and the extra
+     * U-235 makes it last far longer. It runs in graphite cores too, at a price in control rods.
+     */
+    LEU_45,
+    /**
      * Thorium driven by recovered U-233. Th-232 becomes U-233 about as fast as U-233 is burnt, so its reactivity hardly
      * falls over a long life. Graphite loses few neutrons, so it runs in both graphite cores, best with CO2.
      */
@@ -48,6 +53,7 @@ public enum FuelKind {
             case LEGACY -> p.legacyLifeTicks;
             case NATURAL_URANIUM -> p.naturalLifeTicks;
             case LEU_2 -> p.leu2LifeTicks;
+            case LEU_45 -> p.leu45LifeTicks;
             case THORIUM_U233 -> p.thoriumLifeTicks;
             case THORIUM_BLANKET -> p.blanketLifeTicks;
             case CANDU_NATURAL -> p.canduNaturalLifeTicks;
@@ -62,17 +68,23 @@ public enum FuelKind {
             case LEGACY -> p.legacyK(burnup);
             case NATURAL_URANIUM -> p.naturalK(burnup) * switch (type) {
                 case MAGNOX, CANDU -> 1.0;
-                case RBMK -> p.naturalLightWaterFactor;
+                case RBMK, PWR -> p.naturalLightWaterFactor;
                 case UNCLASSIFIED -> p.naturalUnmoderatedFactor;
             };
             case LEU_2 -> p.leu2K(burnup) * switch (type) {
                 case RBMK -> 1.0;
                 case MAGNOX, CANDU -> p.leu2MagnoxFactor;
+                case PWR -> p.leu2PwrFactor;
                 case UNCLASSIFIED -> p.leu2UnmoderatedFactor;
+            };
+            case LEU_45 -> p.leu45K(burnup) * switch (type) {
+                case PWR -> 1.0;
+                case RBMK, MAGNOX, CANDU -> p.leu45GraphiteFactor;
+                case UNCLASSIFIED -> p.leu45UnmoderatedFactor;
             };
             case THORIUM_U233 -> p.thoriumK(burnup) * switch (type) {
                 case MAGNOX, CANDU -> 1.0;
-                case RBMK -> p.thoriumLightWaterFactor;
+                case RBMK, PWR -> p.thoriumLightWaterFactor;
                 case UNCLASSIFIED -> p.thoriumUnmoderatedFactor;
             };
             case THORIUM_BLANKET, CANDU_BLANKET -> p.blanketK(burnup);

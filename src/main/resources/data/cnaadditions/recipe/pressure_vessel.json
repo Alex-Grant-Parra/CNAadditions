@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "ISI",
+    "SCS",
+    "ISI"
+  ],
+  "key": {
+    "I": {
+      "item": "create:iron_sheet"
+    },
+    "S": {
+      "item": "create:sturdy_sheet"
+    },
+    "C": {
+      "item": "create_new_age:reactor_casing"
+    }
+  },
+  "result": {
+    "id": "cnaadditions:pressure_vessel",
+    "count": 4
+  }
+}

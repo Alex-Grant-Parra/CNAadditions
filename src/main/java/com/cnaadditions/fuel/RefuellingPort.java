@@ -6,9 +6,11 @@ import com.cnaadditions.coolant.CalandriaBlock;
 import com.cnaadditions.reactor.control.ControlledRod;
 import com.cnaadditions.reactor.control.ReactorControllerBlockEntity;
 import com.cnaadditions.reactor.physics.Params;
+import com.cnaadditions.reactor.physics.ReactorType;
 import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollValueBehaviour;
 import java.util.ArrayList;
 import java.util.List;
+import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.SimpleContainer;
@@ -41,6 +43,9 @@ import org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntit
  * <p>
  * A port whose channels are pressure tubes (they touch Calandria Tanks: a CANDU core) loads only CANDU bundles; any
  * other port loads only assemblies and Nuclear Fuel. Its inputs refuse the other shape.
+ * <p>
+ * A PWR-style core's ports work only while its vessel is open, and replace the assemblies its controller chose for the
+ * outage.
  */
 public final class RefuellingPort {
     public static final int INPUT_SLOTS = 4, OUTPUT_SLOTS = 2, SLOTS = INPUT_SLOTS + OUTPUT_SLOTS;
@@ -163,6 +168,11 @@ public final class RefuellingPort {
             st.status = "cnaadditions.port.status.no_channels";
             return false;
         }
+        ReactorControllerBlockEntity vessel = vessel(all.getFirst());
+        if (vessel != null && !vessel.openForFuel()) {
+            st.status = "cnaadditions.port.status.vessel_closed";
+            return false;
+        }
         // An empty channel takes fuel first; a blanket only when the port has nothing else.
         boolean tube = tubePort(port);
         ReactorRodBlockEntity target = null;
@@ -181,7 +191,8 @@ public final class RefuellingPort {
             // fresh one would actually be better.
             ReactorRodBlockEntity most = null;
             for (ReactorRodBlockEntity rod : all) {
-                if (isBlanket(rod) || !fuelLimited(rod, p)) continue;
+                // A PWR's controller has chosen what its outage replaces.
+                if (isBlanket(rod) || !(vessel != null ? vessel.chosenForOutage(rod.getBlockPos()) : fuelLimited(rod, p))) continue;
                 if (most == null || channel(rod).cnaadditions$burnup() > channel(most).cnaadditions$burnup()) most = rod;
             }
             ItemStack fresh = peekFresh(port.container, false, tube);
@@ -226,6 +237,16 @@ public final class RefuellingPort {
         return most;
     }
 
+    /** The controller of the PWR-style core a channel belongs to, whose vessel must be open to move its fuel; else null. */
+    @Nullable
+    public static ReactorControllerBlockEntity vessel(ReactorRodBlockEntity rod) {
+        BlockPos owner = ((ControlledRod) rod).cnaadditions$getController();
+        Level level = rod.getLevel();
+        if (owner == null || level == null || !level.isLoaded(owner)) return null;
+        return level.getBlockEntity(owner) instanceof ReactorControllerBlockEntity c && c.reactorType() == ReactorType.PWR
+                && (level.isClientSide || c.controls(rod.getBlockPos())) ? c : null;
+    }
+
     private static boolean fuelLimited(ReactorRodBlockEntity rod, Params p) {
         BlockPos owner = ((ControlledRod) rod).cnaadditions$getController();
         Level level = rod.getLevel();
@@ -243,6 +264,11 @@ public final class RefuellingPort {
         port.findRods(line, dir);
         if (line.isEmpty()) {
             st.status = "cnaadditions.port.status.no_channels";
+            return false;
+        }
+        ReactorControllerBlockEntity vessel = vessel(line.getFirst());
+        if (vessel != null && !vessel.openForFuel()) {
+            st.status = "cnaadditions.port.status.vessel_closed";
             return false;
         }
         boolean tube = pressureTube(line.getFirst());

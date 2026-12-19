@@ -46,6 +46,9 @@ public final class PonderLayouts {
         PLATES.put("reprocessing", 9);
         PLATES.put("waste", 7);
         PLATES.put("calandria", 9);
+        PLATES.put("pwr", 9);
+        PLATES.put("steam_generator", 9);
+        PLATES.put("siren", 5);
     }
 
     /** Height of a scene's schematic (plate plus room above it): 4 unless a scene needs more. */
@@ -54,7 +57,8 @@ public final class PonderLayouts {
             case "electrolysis_cell" -> 5;
             case "gas_centrifuge" -> 11;
             case "uranium_ore", "fuel_making", "reprocessing", "waste" -> 6;
-            case "calandria" -> 5;
+            case "calandria", "steam_generator" -> 5;
+            case "pwr" -> 8;
             default -> 4;
         };
     }
@@ -133,6 +137,32 @@ public final class PonderLayouts {
     public static final int CANDU_X0 = 2, CANDU_X1 = 5;
     public static final BlockPos CANDU_CONTROLLER = new BlockPos(1, 2, 4), CANDU_COOLANT = new BlockPos(6, 2, 4);
     public static final BlockPos[] CANDU_PUSH = {new BlockPos(1, 2, 3), new BlockPos(1, 2, 5)}, CANDU_CATCH = {new BlockPos(6, 2, 3), new BlockPos(6, 2, 5)};
+
+    /*
+     * pwr: a 5x5x5 Pressure Vessel (x, z 2..6, y 1..5) around fuel columns on the four sides of a column of control rods
+     * (4, 4). The controller is in the west wall and the Coolant Port in the north wall, with its pipe; refuelling ports
+     * stand in the roof over the fuel, one with a hopper. The Pressuriser is against the west wall on its burner, the
+     * Relief Valve on the roof's corner.
+     */
+    public static final BlockPos PWR_CONTROLLER = new BlockPos(2, 3, 4), PWR_COOLANT = new BlockPos(4, 3, 2), PWR_GAP = new BlockPos(3, 3, 2);
+    public static final BlockPos PWR_PRESSURISER = new BlockPos(1, 2, 3), PWR_VALVE = new BlockPos(2, 6, 2), PWR_HOPPER = new BlockPos(4, 6, 3);
+    public static final BlockPos[] PWR_REFUEL = {new BlockPos(4, 5, 3), new BlockPos(3, 5, 4), new BlockPos(5, 5, 4), new BlockPos(4, 5, 5)};
+
+    /*
+     * steam_generator: a piece of vessel wall with the Coolant Port (x 8). Hot water goes west through a pump into the
+     * Steam Generator's east face and returns from its south face along z 6 to the port's south face. Steam goes up and
+     * west over to the Heat Exchanger; its water comes back underneath into the generator's bottom. No two lines touch.
+     */
+    public static final BlockPos SG = new BlockPos(4, 2, 4), SG_PORT = new BlockPos(8, 2, 4), SG_EXCHANGER = new BlockPos(2, 2, 4), SG_VALVE = new BlockPos(4, 2, 3);
+    public static final BlockPos SG_RETURN_PUMP = new BlockPos(6, 2, 6), SG_STEAM_PUMP = new BlockPos(3, 4, 4), SG_FEED_PUMP = new BlockPos(3, 1, 4);
+    public static final BlockPos[] SG_HOT = {new BlockPos(7, 2, 4), new BlockPos(6, 2, 4), new BlockPos(5, 2, 4)};
+    public static final BlockPos[] SG_RETURN = {new BlockPos(4, 2, 5), new BlockPos(4, 2, 6), new BlockPos(5, 2, 6), SG_RETURN_PUMP, new BlockPos(7, 2, 6), new BlockPos(8, 2, 6), new BlockPos(8, 2, 5)};
+    public static final BlockPos[] SG_STEAM = {new BlockPos(4, 3, 4), new BlockPos(4, 4, 4), SG_STEAM_PUMP, new BlockPos(2, 4, 4), new BlockPos(2, 3, 4)};
+    public static final BlockPos[] SG_FEED = {new BlockPos(2, 1, 4), SG_FEED_PUMP, new BlockPos(4, 1, 4)};
+
+    // siren: the Siren on the west face of a block with a lever on top; a comparator behind the block reads a Relief Valve on a Steam Generator.
+    public static final BlockPos SIREN_WALL = new BlockPos(2, 1, 2), SIREN = new BlockPos(1, 1, 2), SIREN_LEVER = new BlockPos(2, 2, 2);
+    public static final BlockPos SIREN_COMPARATOR = new BlockPos(3, 1, 2), SIREN_VALVE = new BlockPos(4, 1, 2), SIREN_GENERATOR = new BlockPos(4, 1, 3);
 
     private PonderLayouts() {}
 
@@ -315,8 +345,60 @@ public final class PonderLayouts {
                 set.accept(CANDU_COOLANT, Registration.COOLANT_PORT.get().defaultBlockState());
                 pipes(set, CANDU_COOLANT.above(), CANDU_COOLANT.above(2), CANDU_COOLANT.east(), CANDU_COOLANT.east(2));
             }
+            case "pwr" -> {
+                for (int x = 2; x <= 6; x++) for (int y = 1; y <= 5; y++) for (int z = 2; z <= 6; z++)
+                    if (x == 2 || x == 6 || y == 1 || y == 5 || z == 2 || z == 6)
+                        set.accept(new BlockPos(x, y, z), Registration.PRESSURE_VESSEL.get().defaultBlockState());
+                for (int y = 2; y <= 4; y++) {
+                    for (BlockPos p : PWR_REFUEL) set.accept(p.atY(y), rod(Direction.Axis.Y));
+                    set.accept(new BlockPos(4, y, 4), Registration.BORON_CARBIDE_CONTROL_ROD.get().defaultBlockState());
+                }
+                for (BlockPos p : PWR_REFUEL) set.accept(p, cna("reactor_fuel_acceptor").setValue(BlockStateProperties.FACING, Direction.UP));
+                set.accept(PWR_HOPPER, Blocks.HOPPER.defaultBlockState().setValue(BlockStateProperties.FACING_HOPPER, Direction.DOWN));
+                set.accept(PWR_CONTROLLER, controller(Direction.WEST));
+                set.accept(PWR_COOLANT, Registration.COOLANT_PORT.get().defaultBlockState());
+                pipes(set, PWR_COOLANT.north(), PWR_COOLANT.north(2));
+                set.accept(PWR_PRESSURISER.below(), block("create", "blaze_burner").setValue(BlazeBurnerBlock.HEAT_LEVEL, BlazeBurnerBlock.HeatLevel.KINDLED));
+                set.accept(PWR_PRESSURISER, Registration.PRESSURISER.get().defaultBlockState());
+                set.accept(PWR_VALVE, valve(Direction.UP));
+            }
+            case "steam_generator" -> {
+                for (int y = 1; y <= 3; y++) for (int z = 3; z <= 4; z++) set.accept(new BlockPos(8, y, z), Registration.PRESSURE_VESSEL.get().defaultBlockState());
+                for (int y : new int[] {1, 3}) set.accept(new BlockPos(8, y, 5), Registration.PRESSURE_VESSEL.get().defaultBlockState());
+                set.accept(SG_PORT, Registration.COOLANT_PORT.get().defaultBlockState());
+                set.accept(SG, Registration.STEAM_GENERATOR.get().defaultBlockState());
+                set.accept(SG_EXCHANGER, Registration.HEAT_EXCHANGER.get().defaultBlockState());
+                pipes(set, SG_HOT);
+                pipes(set, SG_RETURN);
+                pipes(set, SG_STEAM);
+                pipes(set, SG_FEED);
+                set.accept(SG_HOT[1], pumpTo(Direction.WEST));
+                set.accept(SG_RETURN_PUMP, pumpTo(Direction.EAST));
+                set.accept(SG_STEAM_PUMP, pumpTo(Direction.WEST));
+                set.accept(SG_FEED_PUMP, pumpTo(Direction.EAST));
+                set.accept(SG_VALVE, valve(Direction.NORTH));
+                set.accept(new BlockPos(1, 2, 4), cna("heat_pipe"));
+                set.accept(new BlockPos(0, 2, 4), cna("heat_pipe"));
+            }
+            case "siren" -> {
+                set.accept(SIREN_WALL, Blocks.POLISHED_ANDESITE.defaultBlockState());
+                set.accept(SIREN, Registration.SIREN.get().defaultBlockState().setValue(com.cnaadditions.siren.SirenBlock.FACING, Direction.WEST));
+                set.accept(SIREN_LEVER, Blocks.LEVER.defaultBlockState().setValue(BlockStateProperties.ATTACH_FACE,
+                        net.minecraft.world.level.block.state.properties.AttachFace.FLOOR));
+                set.accept(SIREN_GENERATOR, Registration.STEAM_GENERATOR.get().defaultBlockState());
+                set.accept(SIREN_VALVE, valve(Direction.NORTH));
+                set.accept(SIREN_COMPARATOR, Blocks.COMPARATOR.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST));
+            }
             default -> throw new IllegalArgumentException(scene);
         }
+    }
+
+    private static BlockState valve(Direction outlet) {
+        return Registration.RELIEF_VALVE.get().defaultBlockState().setValue(com.cnaadditions.pressure.ReliefValveBlock.FACING, outlet);
+    }
+
+    private static BlockState pumpTo(Direction direction) {
+        return block("create", "mechanical_pump").setValue(BlockStateProperties.FACING, direction);
     }
 
     /** A checker of fuel rods and graphite; in the row at z 4, control rods take the graphite's place. */

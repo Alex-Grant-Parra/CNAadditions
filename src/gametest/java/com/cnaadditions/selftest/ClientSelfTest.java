@@ -38,7 +38,9 @@ public final class ClientSelfTest {
     private static final List<String> IDS = List.of("heat_pipe", "heat_pump", "reactor_casing", "reactor_rod", "reactor_fuel_acceptor", "reactor_heat_vent",
             "create:display_link", "cnaadditions:reactor_controller", "cnaadditions:graphite_tipped_control_rod",
             "cnaadditions:boron_carbide_control_rod", "cnaadditions:neutron_detector", "cnaadditions:graphite_block",
-            "cnaadditions:coolant_port", "cnaadditions:heat_exchanger", "cnaadditions:emergency_radiator");
+            "cnaadditions:coolant_port", "cnaadditions:heat_exchanger", "cnaadditions:emergency_radiator",
+            "cnaadditions:pressure_vessel", "cnaadditions:pressuriser", "cnaadditions:relief_valve", "cnaadditions:steam_generator",
+            "cnaadditions:siren");
     private static boolean done;
 
     private static boolean hasMissingTexture(BakedModel model, BlockState state) {
@@ -81,6 +83,20 @@ public final class ClientSelfTest {
             failures += bad;
             lines.add((bad == 0 ? "PASS  " : "FAIL  ") + id + ": " + (states.size() - bad) + "/" + states.size() + " states have a real model");
         }
+        // The Siren's sound: its file is there, and its range follows the signal.
+        StringBuilder ranges = new StringBuilder();
+        boolean rangesOk = true;
+        for (int power : new int[] {1, 8, 15}) {
+            var siren = new com.cnaadditions.siren.SirenBlockEntity(Registration.SIREN_BE.get(), net.minecraft.core.BlockPos.ZERO,
+                    Registration.SIREN.get().defaultBlockState().setValue(com.cnaadditions.siren.SirenBlock.POWER, power));
+            var sound = com.cnaadditions.client.SirenSounds.create(siren);
+            boolean found = sound.resolve(mc.getSoundManager()) != null && sound.getSound() != net.minecraft.client.sounds.SoundManager.EMPTY_SOUND;
+            int range = found ? sound.getSound().getAttenuationDistance() : -1;
+            ranges.append(power).append(": ").append(range).append(" blocks at volume ").append(sound.getVolume()).append("; ");
+            rangesOk &= range == (power == 1 ? 16 : power == 8 ? 136 : 256) && sound.getVolume() == 1;
+        }
+        if (!rangesOk) failures++;
+        lines.add((rangesOk ? "PASS  " : "FAIL  ") + "siren sound range by signal strength: " + ranges);
         // Items: a real model with no missing texture, and English names (fresh and spent).
         ItemStack assembly = new ItemStack(Registration.LEGACY_FUEL_ASSEMBLY.get());
         BakedModel itemModel = mc.getItemRenderer().getModel(assembly, null, null, 0);

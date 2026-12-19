@@ -47,6 +47,9 @@ public final class PonderShots {
         if (only != null && !only.isBlank()) {
             for (String id : only.split(",")) ONLY.add(id.trim());
             SUBJECTS.add(Registration.CALANDRIA_TANK.get());
+            SUBJECTS.add(Registration.PRESSURE_VESSEL.get());
+            SUBJECTS.add(Registration.STEAM_GENERATOR.get());
+            SUBJECTS.add(Registration.SIREN.get());
             running = true;
             subject = -1;
             next();

@@ -19,6 +19,11 @@
     "cnaadditions:radioactive_graphite_debris",
     "cnaadditions:fuel_debris",
     "cnaadditions:calandria_tank",
+    "cnaadditions:siren",
+    "cnaadditions:pressure_vessel",
+    "cnaadditions:pressuriser",
+    "cnaadditions:relief_valve",
+    "cnaadditions:steam_generator",
     "cnaadditions:tritium_removal_unit",
     "cnaadditions:tritium_lamp"
   ]

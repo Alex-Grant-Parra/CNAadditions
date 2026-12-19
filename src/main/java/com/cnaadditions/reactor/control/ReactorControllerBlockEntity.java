@@ -5,11 +5,21 @@ import com.cnaadditions.coolant.CalandriaBlockEntity;
 import com.cnaadditions.coolant.CoolantPortBlockEntity;
 import com.cnaadditions.fuel.FuelAssemblyItem;
 import com.cnaadditions.fuel.FuelChannel;
+import com.cnaadditions.fuel.PortMode;
+import com.cnaadditions.fuel.RefuellingPort;
+import com.cnaadditions.pressure.PressureVessel;
+import com.cnaadditions.pressure.PressureVesselBlock;
+import com.cnaadditions.pressure.PressuriserBlockEntity;
+import com.cnaadditions.pressure.ReliefValveBlockEntity;
+import com.cnaadditions.pressure.SteamGeneratorBlockEntity;
+import com.cnaadditions.pressure.SteamJet;
 import com.cnaadditions.Registration;
 import com.cnaadditions.reactor.physics.ControlRod;
 import com.cnaadditions.reactor.physics.CoolantLoop;
 import com.cnaadditions.reactor.physics.FluxSplit;
+import com.cnaadditions.reactor.physics.Outage;
 import com.cnaadditions.reactor.physics.OverrideMode;
+import com.cnaadditions.reactor.physics.PrimaryLoop;
 import java.util.EnumSet;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
@@ -27,9 +37,12 @@ import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollVa
 import java.util.ArrayList;
 import javax.annotation.Nullable;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -38,10 +51,12 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import org.antarcticgardens.cna.config.CNAConfig;
+import org.antarcticgardens.cna.content.nuclear.reactor.fuelacceptor.ReactorFuelAcceptorBlockEntity;
 import org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntity;
 
 /**
@@ -54,6 +69,7 @@ import org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntit
 public class ReactorControllerBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {
     public enum Status {
         NO_REACTOR(false), NO_CONTROL_RODS(false), LOW_SHUTDOWN_MARGIN(false), SECONDARY(false), NO_COOLANT(false), MIXED_COOLANT(false), WRONG_COOLANT(false),
+        VESSEL_OPEN(false), NO_PRESSURISER(false),
         SHUT_DOWN(true), STARTING(true), RUNNING(true), TRIPPED(true);
 
         public final boolean operating;
@@ -68,6 +84,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
     }
 
     private ScrollValueBehaviour targetSetting;
+    private OutageShareBehaviour outageShare;
     private final ReactorCore core = new ReactorCore();
     private boolean autoRestart;
     private Status status = Status.NO_REACTOR;
@@ -97,6 +114,21 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
     /** CANDU: the hottest Calandria Tank's temperature, the setback it causes (1 = none), and mean tritium, Ci/kg. */
     private double moderatorTemp = Double.NaN, setback = 1, tritium;
     private final List<CoolantPortBlockEntity> coolantPorts = new ArrayList<>();
+    // PWR: the sealed vessel, the loop's pressure and the refuelling outage.
+    private PressureVessel vessel = PressureVessel.NONE;
+    private final PrimaryLoop loop = new PrimaryLoop();
+    private Outage outage = new Outage();
+    private final List<PressuriserBlockEntity> pressurisers = new ArrayList<>();
+    private final List<ReliefValveBlockEntity> reliefValves = new ArrayList<>();
+    /** Channels the automatic refuelling ports reach. */
+    private final List<ReactorRodBlockEntity> refuellable = new ArrayList<>();
+    /** Assemblies the outage under way replaces: channel and burnup when chosen. */
+    private final Map<BlockPos, Double> chosen = new HashMap<>();
+    /** Where a running PWR's vessel came open, or where an unfinished one is open. */
+    @Nullable
+    private BlockPos breach, gap;
+    /** Share of full power the loop made as heat last tick but could not pass on. */
+    private double stuckHeat;
     private double coolantCarry;
     // Coolant flow this tick, mB: what the cold tanks hold, up to the most the core takes.
     private int flowMb;
@@ -130,6 +162,9 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
                 .withFormatter(v -> v + "%");
         targetSetting.setValue(100);
         behaviours.add(targetSetting);
+        outageShare = new OutageShareBehaviour(this);
+        outageShare.onlyActiveWhen(() -> type == ReactorType.PWR);
+        behaviours.add(outageShare);
     }
 
     // ------------------------------------------------------------------ queries used by rods, detectors, displays
@@ -225,7 +260,9 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         for (ReactorRodBlockEntity r : fuelRods) if (r.isRemoved()) return true;
         for (ControlRodBlockEntity r : controlRods) if (r.isRemoved()) return true;
         for (CoolantPortBlockEntity r : coolantPorts) if (r.isRemoved()) return true;
-        return false;
+        for (PressuriserBlockEntity r : pressurisers) if (r.isRemoved()) return true;
+        for (ReliefValveBlockEntity r : reliefValves) if (r.isRemoved()) return true;
+        return type == ReactorType.PWR && breach == null && level.getGameTime() % 4 == 0 && vessel.firstGap(level) != null;
     }
 
     private boolean chunksTicking() {
@@ -361,6 +398,19 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
                 if (newType == ReactorType.UNCLASSIFIED) problem = Status.WRONG_COOLANT;
             }
         }
+        gap = null;
+        pressurisers.clear();
+        reliefValves.clear();
+        refuellable.clear();
+        if (problem == null && newType == ReactorType.UNCLASSIFIED && (s.hasVessel || !s.pressurisers.isEmpty() || type == ReactorType.PWR)) {
+            problem = classifyVessel(s, mixed, p);
+            if (problem == null) newType = ReactorType.PWR;
+        }
+        if (newType == ReactorType.PWR && type != ReactorType.PWR) {
+            loop.set(PrimaryLoop.ATMOSPHERIC);
+            outage = new Outage();
+            chosen.clear();
+        }
         List<List<CalandriaBlockEntity>> tanks = new ArrayList<>();
         if (newType == ReactorType.CANDU) {
             for (ReactorRodBlockEntity r : fuelRods) {
@@ -378,6 +428,201 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
             setChanged();
         }
         return problem;
+    }
+
+    // ------------------------------------------------------------------ PWR: vessel, pressure and outages
+
+    /**
+     * Recognises a PWR-style core: a vessel sealed around the fuel channels, a Pressuriser, and water in the Coolant Ports. A
+     * core that was running stays a PWR when its vessel comes open, until it has cooled: its decay heat does not go away
+     * with its water. Returns what is missing, or null.
+     */
+    @Nullable
+    private Status classifyVessel(ReactorStructure s, boolean mixed, Params p) {
+        for (BlockPos pos : s.pressurisers) if (level.getBlockEntity(pos) instanceof PressuriserBlockEntity be) pressurisers.add(be);
+        for (BlockPos pos : s.reliefValves) if (level.getBlockEntity(pos) instanceof ReliefValveBlockEntity be
+                && !(level.getBlockEntity(be.guarded()) instanceof SteamGeneratorBlockEntity)) reliefValves.add(be);
+        Set<ReactorRodBlockEntity> reached = new LinkedHashSet<>();
+        for (BlockPos pos : s.refuellingPorts)
+            if (level.getBlockEntity(pos) instanceof ReactorFuelAcceptorBlockEntity port && RefuellingPort.mode(port) == PortMode.AUTO_SWAP)
+                for (List<ReactorRodBlockEntity> line : RefuellingPort.lines(port)) reached.addAll(line);
+        refuellable.addAll(reached);
+
+        PressureVessel scanned = PressureVessel.scan(level, s);
+        boolean hot = type == ReactorType.PWR && (core.thermalPower() > 0.005 || loop.pressure() > PrimaryLoop.SAFE);
+        if (!scanned.sealed || pressurisers.isEmpty()) {
+            gap = scanned.leak;
+            if (hot) {
+                if (breach == null) open(gap != null ? gap : worldPosition, p);
+                return null;
+            }
+            vessel = PressureVessel.NONE;
+            breach = null;
+            return scanned.sealed ? Status.NO_PRESSURISER : Status.VESSEL_OPEN;
+        }
+        vessel = scanned;
+        breach = null;
+        if (hot) return null;
+        if (mixed) return Status.MIXED_COOLANT;
+        if (coolantPorts.isEmpty() || rememberedCoolant == Coolant.NONE) return Status.NO_COOLANT;
+        return rememberedCoolant == Coolant.WATER ? null : Status.WRONG_COOLANT;
+    }
+
+    /** The vessel has come open: its water flashes to steam and blows out of the hole, and the core trips. */
+    private void open(BlockPos hole, Params p) {
+        breach = hole.immutable();
+        double bar = loop.pressure();
+        if (bar <= PrimaryLoop.SAFE || !(level instanceof ServerLevel server)) return;
+        SteamJet.blowdown(server, hole, vessel.outward(hole), bar / p.nominalPressure, p.steamDamage);
+        for (CoolantPortBlockEntity port : coolantPorts) port.takeCold(CoolantPortBlockEntity.CAPACITY);
+        if (failedAssemblies > 0 && p.explosionFallout) ReactorAccident.release(server, hole, 10, p);
+        core.forceTrip(TripReason.LOW_PRESSURE);
+    }
+
+    /** The controller itself was broken. */
+    void broken() {
+        if (type == ReactorType.PWR && breach == null) open(worldPosition, CnaConfig.params());
+    }
+
+    /** True when breaking the block at pos would open this reactor's vessel under pressure. */
+    public boolean holdsPressure(BlockPos pos) {
+        if (type != ReactorType.PWR || breach != null || loop.pressure() <= PrimaryLoop.SAFE) return false;
+        return pos.equals(worldPosition) || vessel.shell.contains(pos) || pressurisers.stream().anyMatch(b -> b.getBlockPos().equals(pos));
+    }
+
+    /** Pressure of a PWR's loop, bar. */
+    public double pressure() {
+        return loop.pressure();
+    }
+
+    public PrimaryLoop loop() {
+        return loop;
+    }
+
+    public Outage outage() {
+        return outage;
+    }
+
+    public PressureVessel vessel() {
+        return vessel;
+    }
+
+    /** Where a running PWR's vessel is open, or null. */
+    @Nullable
+    public BlockPos breach() {
+        return breach;
+    }
+
+    /** True when fuel may be moved: always, except in a PWR whose vessel is closed. */
+    public boolean openForFuel() {
+        return type != ReactorType.PWR || (outage.phase() == Outage.Phase.REFUEL && loop.pressure() < PrimaryLoop.SAFE);
+    }
+
+    /** True for an assembly the outage under way is to replace. */
+    public boolean chosenForOutage(BlockPos channel) {
+        return chosen.containsKey(channel);
+    }
+
+    /** Sets how much of the fuel each outage replaces, in percent. */
+    public void setOutageShare(int percent) {
+        outageShare.setValue(percent);
+    }
+
+    /** Before the physics step: runs the outage, and holds the power at zero unless the loop is closed and at pressure. */
+    private void preparePwr(ReactorCore.Inputs in, Params p) {
+        in.pressure = loop.pressure();
+        chosen.entrySet().removeIf(e -> !(level.getBlockEntity(e.getKey()) instanceof ReactorRodBlockEntity rod)
+                || (((FuelChannel) rod).cnaadditions$hasAssembly() && ((FuelChannel) rod).cnaadditions$burnup() < e.getValue() - 0.01));
+        Outage.Inputs o = new Outage.Inputs();
+        o.stopped = in.targetPower <= 0;
+        o.fuelled = in.fuelledRods;
+        for (ReactorRodBlockEntity rod : fuelRods) if (!((FuelChannel) rod).cnaadditions$hasAssembly()) o.empty++;
+        o.pending = chosen.size();
+        o.power = core.power();
+        o.decayHeat = core.decayHeat();
+        o.pressure = loop.pressure();
+        double most = 0;
+        List<ReactorRodBlockEntity> worn = replaceable();
+        for (ReactorRodBlockEntity rod : worn) most = Math.max(most, ((FuelChannel) rod).cnaadditions$burnup());
+        o.needsFuel = breach == null && !worn.isEmpty() && (core.fuelLimited(p) || most >= p.dischargeBurnup);
+        if (outage.step(o, p)) {
+            chosen.clear();
+            worn.sort(Comparator.comparingDouble((ReactorRodBlockEntity rod) -> ((FuelChannel) rod).cnaadditions$burnup()).reversed());
+            int n = Outage.batch(in.fuelledRods, outageShare.getValue() / 100.0);
+            for (ReactorRodBlockEntity rod : worn.subList(0, Math.min(n, worn.size())))
+                chosen.put(rod.getBlockPos(), ((FuelChannel) rod).cnaadditions$burnup());
+        }
+        boolean cold = core.power() < 1e-3 && loop.pressure() < p.startPressure;
+        if (outage.phase() != Outage.Phase.NONE || cold || breach != null) in.targetPower = 0;
+    }
+
+    /** Assemblies an outage could usefully replace: fuel (not blankets) in reach of a port, at least 5% burnt. */
+    private List<ReactorRodBlockEntity> replaceable() {
+        List<ReactorRodBlockEntity> list = new ArrayList<>();
+        for (ReactorRodBlockEntity rod : refuellable) {
+            if (rod.isRemoved()) continue;
+            FuelChannel ch = (FuelChannel) rod;
+            if (ch.cnaadditions$hasAssembly() && !FuelAssemblyItem.isBlanket(ch.cnaadditions$assembly()) && ch.cnaadditions$burnup() >= 0.05) list.add(rod);
+        }
+        return list;
+    }
+
+    /** After the coolant has moved: the loop's pressure, the Relief Valves, a burst, and whoever is inside the vessel. */
+    private void runLoop(Params p) {
+        PrimaryLoop.Inputs l = new PrimaryLoop.Inputs();
+        for (PressuriserBlockEntity be : pressurisers) {
+            int heat = be.heatLevel();
+            if (heat >= 2) l.superheated++;
+            else if (heat == 1) l.heated++;
+        }
+        List<ReliefValveBlockEntity> working = new ArrayList<>();
+        for (ReliefValveBlockEntity valve : reliefValves) if (!valve.blocked()) working.add(valve);
+        l.channels = fuelRods.size();
+        l.flowShare = core.coreFlow() / Math.max(1e-6, fuelRods.size() * p.pwrCirculation);
+        l.stuckHeat = stuckHeat;
+        l.valves = working.size();
+        l.depressurise = outage.depressurising();
+        l.breached = breach != null;
+        loop.step(l, p);
+        if (loop.relieving()) for (ReliefValveBlockEntity valve : working) {
+            valve.vent();
+            loseWater((int) Math.round(p.reliefWater));
+        }
+        if (loop.pressure() > PrimaryLoop.SAFE && vessel.bounds != null && level.getGameTime() % 10 == 0) {
+            float damage = (float) (p.pressureDamage * loop.pressure() / p.nominalPressure);
+            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, vessel.bounds))
+                if (vessel.interior.contains(e.blockPosition()) || vessel.interior.contains(BlockPos.containing(e.getEyePosition())))
+                    e.hurt(SteamJet.source((ServerLevel) level, SteamJet.PRESSURE), damage);
+        }
+        if (loop.burst()) burst(p);
+    }
+
+    private void loseWater(int mb) {
+        for (CoolantPortBlockEntity port : coolantPorts) if (mb > 0) mb -= port.takeCold(mb).getAmount();
+    }
+
+    /** Too much pressure: the vessel wall gives way somewhere. The channels, rods and controller stand, but the water is gone. */
+    private void burst(Params p) {
+        double bar = loop.pressure();
+        loop.set(PrimaryLoop.ATMOSPHERIC);
+        for (CoolantPortBlockEntity port : coolantPorts) port.takeCold(CoolantPortBlockEntity.CAPACITY);
+        core.forceTrip(TripReason.LOW_PRESSURE);
+        List<BlockPos> wall = new ArrayList<>();
+        for (BlockPos pos : vessel.shell) if (level.getBlockState(pos).getBlock() instanceof PressureVesselBlock) wall.add(pos);
+        if (wall.isEmpty()) return;
+        BlockPos at = wall.get(level.random.nextInt(wall.size()));
+        double radius = Math.min(p.burstMax, (1 + p.burstPerRootChannel * Math.sqrt(fuelRods.size())) * Math.sqrt(bar / p.nominalPressure));
+        double limit = meltdownHeat(p) * p.claddingLimit;
+        boolean contaminated = failedAssemblies > 0 || fuelRods.stream().anyMatch(r -> r.heat > limit);
+        if (p.explosionDamage) {
+            wall.sort(Comparator.comparingDouble(pos -> pos.distSqr(at)));
+            for (BlockPos pos : wall.subList(0, Math.min(wall.size(), 1 + fuelRods.size() / 8))) level.removeBlock(pos, false);
+        }
+        Set<BlockPos> keep = new HashSet<>(owned);
+        for (ControlRodBlockEntity rod : controlRods) keep.add(rod.getBlockPos());
+        keep.add(worldPosition);
+        ReactorAccident.pressureBurst((ServerLevel) level, Vec3.atCenterOf(at), keep, containment, radius, contaminated, p);
+        structure = null; // rescan what is left next tick
     }
 
     private void run(Params p) {
@@ -434,6 +679,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         }
         in.autoRestart = autoRestart;
         in.type = type;
+        if (type == ReactorType.PWR) preparePwr(in, p);
         if (type.coolantCooled()) {
             in.cooledChannels = fuelRods.size();
             in.portFlow = drawCoolant(p);
@@ -453,6 +699,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         addHeatAndBurnFuel(rods, in.fuelledRods, p);
         if (type.coolantCooled()) coolWithCoolant(p);
         if (candu) heatModerator(p);
+        if (type == ReactorType.PWR) runLoop(p);
         if (type.coolant.isWater()) updateHydrogen(p, meltdown);
         if (core.exploded() && !explosionHandled) {
             explode(p);
@@ -630,7 +877,15 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         // The heated part leaves the cold tanks as hot coolant, as far as the hot tanks have room; the rest stays.
         int room = 0;
         for (CoolantPortBlockEntity port : coolantPorts) room += port.hotRoom();
+        // A hole in a PWR's vessel: the hot water boils away through it, and has to be made up.
+        if (breach != null) {
+            loseWater(hotMb);
+            stuckHeat = 0;
+            flowMb = 0;
+            return;
+        }
         int left = Math.min(hotMb, room);
+        stuckHeat = type == ReactorType.PWR ? (hotMb - left) / (p.pwrCirculation * channels) : 0;
         boolean contaminated = failedAssemblies > 0;
         List<CoolantPortBlockEntity> order = new ArrayList<>(coolantPorts);
         order.sort(Comparator.comparingInt(CoolantPortBlockEntity::coldAmount).reversed());
@@ -757,6 +1012,21 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         tag.putDouble("CoolantCarry", coolantCarry);
         tag.putDouble("Hydrogen", hydrogen);
         tag.putBoolean("ExplosionHandled", explosionHandled);
+        if (type == ReactorType.PWR) {
+            CompoundTag l = new CompoundTag();
+            loop.save(l);
+            outage.save(l);
+            net.minecraft.nbt.ListTag list = new net.minecraft.nbt.ListTag();
+            for (Map.Entry<BlockPos, Double> e : chosen.entrySet()) {
+                CompoundTag t = new CompoundTag();
+                t.putLong("Pos", e.getKey().asLong());
+                t.putDouble("Burnup", e.getValue());
+                list.add(t);
+            }
+            l.put("Chosen", list);
+            if (breach != null) l.putLong("Breach", breach.asLong());
+            tag.put("Pwr", l);
+        }
         if (clientPacket) tag.put("Readout", readout.copy());
     }
 
@@ -775,6 +1045,15 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         coolantCarry = tag.getDouble("CoolantCarry");
         hydrogen = tag.getDouble("Hydrogen");
         explosionHandled = tag.getBoolean("ExplosionHandled");
+        if (tag.contains("Pwr")) {
+            CompoundTag l = tag.getCompound("Pwr");
+            loop.load(l);
+            outage.load(l);
+            chosen.clear();
+            for (net.minecraft.nbt.Tag t : l.getList("Chosen", net.minecraft.nbt.Tag.TAG_COMPOUND))
+                chosen.put(BlockPos.of(((CompoundTag) t).getLong("Pos")), ((CompoundTag) t).getDouble("Burnup"));
+            breach = l.contains("Breach") ? BlockPos.of(l.getLong("Breach")) : null;
+        }
         if (clientPacket && tag.contains("Readout")) {
             CompoundTag r = tag.getCompound("Readout");
             for (String key : r.getAllKeys()) readout.put(key, r.get(key).copy());
@@ -822,13 +1101,25 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         readout.putDouble("ModTemp", canduNow ? moderatorTemp : -1);
         readout.putDouble("Setback", canduNow ? setback : 1);
         readout.putDouble("Tritium", canduNow ? tritium : -1);
-        readout.putString("Coolant", rememberedCoolant.name());
+        readout.putString("Coolant", type == ReactorType.PWR ? type.coolant.name() : rememberedCoolant.name());
+        boolean pwr = type == ReactorType.PWR;
+        readout.putDouble("Pressure", pwr ? loop.pressure() : -1);
+        readout.putString("Outage", pwr ? outage.phase().name() : "");
+        readout.putInt("Pending", chosen.size());
+        readout.putBoolean("Pressurising", pwr && breach == null && outage.phase() == Outage.Phase.NONE && loop.pressure() < p.startPressure);
+        readout.putBoolean("Heated", pressurisers.stream().anyMatch(b -> !b.isRemoved() && b.heatLevel() > 0));
+        readout.putInt("ReliefValves", (int) reliefValves.stream().filter(v -> !v.isRemoved() && !v.blocked()).count());
+        readout.putBoolean("AutoRefuel", !refuellable.isEmpty());
+        BlockPos hole = breach != null ? breach : gap;
+        readout.putString("Gap", hole == null ? "" : hole.toShortString());
+        readout.putBoolean("Breached", breach != null);
+        if (pwr) for (PressuriserBlockEntity be : pressurisers) if (!be.isRemoved()) be.show(loop.pressure());
         readout.putInt("CoolantPorts", coolantPorts.size());
         boolean cooled = type.coolantCooled();
         readout.putDouble("Flow", cooled ? core.flowAverage() : -1);
         readout.putDouble("FlowNeeded", cooled ? core.requiredFlow(type, core.thermalPower(), p) : 0);
         readout.putDouble("Outlet", cooled ? core.coolant().outletTemp() : 0);
-        readout.putDouble("Quality", type == ReactorType.RBMK || type == ReactorType.CANDU ? core.coolant().exitQuality() : -1);
+        readout.putDouble("Quality", type == ReactorType.RBMK || type == ReactorType.CANDU || pwr ? core.coolant().exitQuality() : -1);
         readout.putDouble("OutletRoom", cooled ? outletRoom() : 1);
         StringBuilder on = new StringBuilder();
         for (OverrideMode o : overrides) on.append(on.isEmpty() ? "" : ",").append(o.name());
@@ -842,7 +1133,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         readout.putInt("FailedFuel", failedAssemblies);
         readout.putBoolean("Exploded", core.exploded());
         readout.putDouble("Void", core.voidFraction());
-        readout.putBoolean("Voids", type.voidDollars(p) > 0);
+        readout.putBoolean("Voids", type.voidDollars(p) != 0);
         readout.putDouble("Restart", autoRestart && core.tripped() && core.xenonWait() == 0 ? Math.max(0, p.restartDelay - core.restartTimer()) : -1);
         readout.putDouble("Xenon", core.xenon() * p.xenonDollars);
         readout.putBoolean("XenonOn", p.xenonDollars > 0);

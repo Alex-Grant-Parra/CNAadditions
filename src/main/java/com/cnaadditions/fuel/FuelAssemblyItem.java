@@ -103,6 +103,7 @@ public class FuelAssemblyItem extends Item {
             case LEGACY -> Registration.COOLED_LEGACY_FUEL_ASSEMBLY.get();
             case NATURAL_URANIUM -> Registration.COOLED_NATURAL_URANIUM_FUEL_ASSEMBLY.get();
             case LEU_2 -> Registration.COOLED_LEU2_FUEL_ASSEMBLY.get();
+            case LEU_45 -> Registration.COOLED_LEU45_FUEL_ASSEMBLY.get();
             case THORIUM_U233 -> Registration.COOLED_THORIUM_FUEL_ASSEMBLY.get();
             case THORIUM_BLANKET -> Registration.COOLED_THORIUM_BLANKET_ASSEMBLY.get();
             case CANDU_NATURAL -> Registration.COOLED_NATURAL_URANIUM_FUEL_BUNDLE.get();
@@ -171,7 +172,7 @@ public class FuelAssemblyItem extends Item {
         }
         String info = "cnaadditions.tooltip." + BuiltInRegistries.ITEM.getKey(this).getPath();
         tooltip.add(Component.translatable(info).withStyle(ChatFormatting.DARK_GRAY));
-        if (kind != FuelKind.LEGACY && kind != FuelKind.LEU_2) tooltip.add(Component.translatable(info + ".1").withStyle(ChatFormatting.DARK_GRAY));
+        if (kind != FuelKind.LEGACY && kind != FuelKind.LEU_2 && kind != FuelKind.LEU_45) tooltip.add(Component.translatable(info + ".1").withStyle(ChatFormatting.DARK_GRAY));
     }
 
     public static String formatTicks(int ticks) {

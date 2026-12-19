@@ -1,6 +1,8 @@
 {
   "replace": false,
   "values": [
-    "cnaadditions:radiation"
+    "cnaadditions:radiation",
+    "cnaadditions:crushing_pressure",
+    "cnaadditions:scalding_steam"
   ]
 }

@@ -18,6 +18,7 @@ public final class CoolantFluidClient {
         event.registerFluidType(tinted(0xFFC8E6A0), CoolantFluids.CONTAMINATED_STEAM_TYPE.get());
         event.registerFluidType(tinted(0xFF5C7FD6), CoolantFluids.HEAVY_WATER_TYPE.get());
         event.registerFluidType(tinted(0xFFB4BEE8), CoolantFluids.HOT_HEAVY_WATER_TYPE.get());
+        event.registerFluidType(tinted(0xFF8FC4E8), CoolantFluids.PRESSURISED_WATER_TYPE.get());
         for (com.cnaadditions.fuel.ProcessFluids.Entry e : com.cnaadditions.fuel.ProcessFluids.ALL)
             event.registerFluidType(tinted(e.tint), e.type.get());
     }

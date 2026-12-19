@@ -2,8 +2,11 @@ package com.cnaadditions.selftest;
 
 import com.cnaadditions.client.ponder.PonderLayouts;
 import com.cnaadditions.coolant.CoolantPortBlockEntity;
+import com.cnaadditions.Registration;
+import com.cnaadditions.pressure.SteamGeneratorBlockEntity;
 import com.cnaadditions.reactor.control.ReactorControllerBlockEntity;
 import com.cnaadditions.reactor.physics.ReactorType;
+import com.cnaadditions.siren.SirenBlock;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -52,13 +55,19 @@ final class PonderSchematics {
         if (tick > 60 && tick <= 240) {
             boil(level);
             drainExchanger(level);
+            steamLoop(level);
         }
         if (tick >= FuelLineSelfTest.START) FuelLineSelfTest.tick(level, tick, origins, check);
         switch (tick) {
             case 30 -> build(level, origin, check);
             case 60 -> fullPower(level, check);
+            case 150 -> sirenOn(level, check);
+            case 160 -> sirenOff(level, check);
             case 200 -> verify(level, check);
-            case 240 -> verifyLoop(level, check);
+            case 240 -> {
+                verifyLoop(level, check);
+                verifySteamLoop(level, check);
+            }
             default -> {}
         }
     }
@@ -114,6 +123,89 @@ final class PonderSchematics {
                         ex.mbPerSecond(), ex.heatPerSecond(), comparator),
                 ex.mbPerSecond() > 0 && Math.abs(ex.heatPerSecond() - ex.mbPerSecond() * perMb) <= perMb
                         && comparator == HeatExchangerBlockEntity.comparatorLevel(ex.heatPerSecond()) && comparator > 0);
+    }
+
+    private static double steamLoopHeat;
+
+    /** A core's worth of pressurised water (24 mB a tick) from the steam generator scene's port, and something using the heat. */
+    private static void steamLoop(ServerLevel level) {
+        BlockPos o = origins.get("steam_generator");
+        if (o == null) return;
+        if (level.getBlockEntity(o.offset(PonderLayouts.SG_PORT)) instanceof CoolantPortBlockEntity port)
+            port.putHot(ReactorType.Coolant.PRESSURISED_WATER, port.takeCold(Math.min(24, port.hotRoom())).getAmount());
+        if (level.getBlockEntity(o.offset(PonderLayouts.SG_EXCHANGER)) instanceof HeatExchangerBlockEntity ex) {
+            steamLoopHeat += ex.getHeat();
+            ex.setHeat(0);
+        }
+    }
+
+    /** Both loops close through real pumps and pipes: heat arrives at the exchanger and neither loop loses its water. */
+    private static void verifySteamLoop(ServerLevel level, BiConsumer<String, Boolean> check) {
+        BlockPos o = origins.get("steam_generator");
+        CoolantPortBlockEntity port = (CoolantPortBlockEntity) level.getBlockEntity(o.offset(PonderLayouts.SG_PORT));
+        SteamGeneratorBlockEntity g = (SteamGeneratorBlockEntity) level.getBlockEntity(o.offset(PonderLayouts.SG));
+        double made = 180 * 24 * com.cnaadditions.CnaConfig.params().pwrHeatPerMb;
+        int feed = g.fluidHandler(Direction.DOWN).getFluidInTank(0).getAmount();
+        check.accept(String.format("ponder steam generator layout: both loops run through real pumps; %.0f of %.0f heat reached the exchanger, port %d mB water, generator %d mB water and %.0f bar",
+                steamLoopHeat, made, port.coldAmount(), feed, g.pressure()), steamLoopHeat > made * 0.5 && port.coldAmount() > LOOP_WATER / 2 && feed > 1000
+                && g.pressure() < com.cnaadditions.CnaConfig.params().steamNominal);
+        if (level.getBlockEntity(origins.get("pwr").offset(PonderLayouts.PWR_CONTROLLER)) instanceof ReactorControllerBlockEntity c)
+            check.accept(String.format("ponder PWR layout is a sealed PWR-style core with its pressure rising (%s, %s, %.1f bar, %d working Relief Valves)",
+                    c.reactorType(), c.status(), c.pressure(), c.readout().getInt("ReliefValves")), c.reactorType() == ReactorType.PWR && c.status().operating
+                    && c.pressure() > 4 && c.readout().getInt("ReliefValves") == 1 && c.readout().getBoolean("AutoRefuel"));
+        else check.accept("ponder PWR layout has its controller", false);
+    }
+
+    private static int siren(ServerLevel level) {
+        BlockState s = level.getBlockState(origins.get("siren").offset(PonderLayouts.SIREN));
+        return s.hasProperty(SirenBlock.POWER) ? s.getValue(SirenBlock.POWER) : -1;
+    }
+
+    private static void lever(ServerLevel level, boolean on) {
+        BlockPos pos = origins.get("siren").offset(PonderLayouts.SIREN_LEVER);
+        BlockState s = level.getBlockState(pos);
+        if (s.getValue(BlockStateProperties.POWERED) != on) ((net.minecraft.world.level.block.LeverBlock) s.getBlock()).pull(s, level, pos, null);
+    }
+
+    private static void sirenOn(ServerLevel level, BiConsumer<String, Boolean> check) {
+        int before = siren(level);
+        // Power beside it, but not behind it.
+        BlockPos side = origins.get("siren").offset(PonderLayouts.SIREN).north();
+        level.setBlock(side, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        int beside = siren(level);
+        level.setBlock(side, Blocks.AIR.defaultBlockState(), 3);
+        check.accept("a Siren is silent with no signal behind it (" + before + ") and ignores one at its side (" + beside + ")", before == 0 && beside == 0);
+        lever(level, true);
+        check.accept("... a lever on the block behind it sets it off at strength " + siren(level), siren(level) == 15);
+        lever(level, false);
+        // The scene's alarm: the comparator reads the Relief Valve, which is open while its Steam Generator is over pressure.
+        BlockPos pos = origins.get("siren").offset(PonderLayouts.SIREN_GENERATOR);
+        check.accept("... and stops when it is off: " + siren(level), siren(level) == 0);
+        if (level.getBlockEntity(pos) instanceof SteamGeneratorBlockEntity g) {
+            CompoundTag tag = g.saveWithoutMetadata(level.registryAccess());
+            tag.putInt("Steam", 11_000);
+            g.loadWithComponents(tag, level.registryAccess());
+        }
+        // A weaker signal, and one block losing its support.
+        BlockPos o = origins.get("siren").offset(0, 1, 4);
+        level.setBlock(o, Blocks.COMPOSTER.defaultBlockState().setValue(BlockStateProperties.LEVEL_COMPOSTER, 5), 3);
+        level.setBlock(o.east().below(), Blocks.STONE.defaultBlockState(), 3);
+        level.setBlock(o.east(), Blocks.COMPARATOR.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.WEST), 3);
+        level.setBlock(o.east(2), Blocks.STONE.defaultBlockState(), 3);
+        level.setBlock(o.east(2).above(), Registration.SIREN.get().defaultBlockState(), 3);
+        level.getBlockState(o.east()).tick(level, o.east(), level.random);
+    }
+
+    private static void sirenOff(ServerLevel level, BiConsumer<String, Boolean> check) {
+        check.accept("ponder siren layout: the Relief Valve opening sets the Siren off through the comparator: " + siren(level), siren(level) == 15);
+        BlockPos top = origins.get("siren").offset(2, 2, 4);
+        BlockState s = level.getBlockState(top);
+        int weak = s.hasProperty(SirenBlock.POWER) ? s.getValue(SirenBlock.POWER) : -1;
+        check.accept("a Siren takes the strength of the signal behind it (5): " + weak, weak == 5);
+        level.setBlock(top.below(), Blocks.AIR.defaultBlockState(), 3);
+        check.accept("... and drops off when its block goes: " + level.getBlockState(top), level.getBlockState(top).isAir());
+        for (int x = 0; x <= 2; x++) level.setBlock(origins.get("siren").offset(x, 1, 4), Blocks.AIR.defaultBlockState(), 3);
+        check.accept("recipe cnaadditions:siren is loaded", level.getRecipeManager().byKey(ResourceLocation.fromNamespaceAndPath("cnaadditions", "siren")).isPresent());
     }
 
     private static void build(ServerLevel level, BlockPos origin, BiConsumer<String, Boolean> check) {
@@ -199,6 +291,24 @@ final class PonderSchematics {
         }
         if (level.getBlockEntity(candu.offset(PonderLayouts.CANDU_COOLANT)) instanceof CoolantPortBlockEntity port)
             port.fluidHandler().fill(new FluidStack(com.cnaadditions.coolant.CoolantFluids.HEAVY_WATER.get(), 8000), FluidAction.EXECUTE);
+        // The PWR: LEU 4.5% in its channels, water in its port, and a burner with fuel.
+        BlockPos pwr = origins.get("pwr");
+        for (BlockPos p : BlockPos.betweenClosed(pwr, pwr.offset(8, 7, 8)))
+            if (level.getBlockEntity(p) instanceof com.cnaadditions.fuel.FuelChannel rod)
+                rod.cnaadditions$load(new net.minecraft.world.item.ItemStack(com.cnaadditions.Registration.LEU45_FUEL_ASSEMBLY.get()));
+        if (level.getBlockEntity(pwr.offset(PonderLayouts.PWR_COOLANT)) instanceof CoolantPortBlockEntity port)
+            port.fluidHandler().fill(new FluidStack(Fluids.WATER, 8000), FluidAction.EXECUTE);
+        PwrSelfTest.fuelBurner(level, pwr.offset(PonderLayouts.PWR_PRESSURISER).below());
+        // Its steam loop: water in the port and the generator, and every pump turning.
+        BlockPos sg = origins.get("steam_generator");
+        if (level.getBlockEntity(sg.offset(PonderLayouts.SG_PORT)) instanceof CoolantPortBlockEntity port)
+            port.fluidHandler().fill(new FluidStack(Fluids.WATER, LOOP_WATER), FluidAction.EXECUTE);
+        if (level.getBlockEntity(sg.offset(PonderLayouts.SG)) instanceof SteamGeneratorBlockEntity g)
+            g.fluidHandler(Direction.DOWN).fill(new FluidStack(Fluids.WATER, 2000), FluidAction.EXECUTE);
+        power(level, sg.offset(PonderLayouts.SG_HOT[1]), Direction.Axis.X, Direction.EAST);
+        power(level, sg.offset(PonderLayouts.SG_RETURN_PUMP), Direction.Axis.X, Direction.EAST);
+        power(level, sg.offset(PonderLayouts.SG_STEAM_PUMP), Direction.Axis.X, Direction.EAST);
+        power(level, sg.offset(PonderLayouts.SG_FEED_PUMP), Direction.Axis.X, Direction.EAST, Direction.SOUTH);
         // The centrifuge column: full speed, natural UF6 into the feed stage the scene points at.
         BlockPos col = origins.get("gas_centrifuge");
         if (level.getBlockEntity(col.offset(PonderLayouts.CENTRIFUGE_MOTOR)) instanceof com.simibubi.create.foundation.blockEntity.SmartBlockEntity motor) {
@@ -212,7 +322,12 @@ final class PonderSchematics {
 
     /** A cogwheel on top of the pump, turned by a creative motor beside it on the pump's axis. */
     private static void power(ServerLevel level, BlockPos pump, Direction.Axis axis, Direction motorFacing) {
-        BlockPos cog = pump.above();
+        power(level, pump, axis, motorFacing, Direction.UP);
+    }
+
+    /** As above, with the cogwheel on the given side of the pump. */
+    private static void power(ServerLevel level, BlockPos pump, Direction.Axis axis, Direction motorFacing, Direction side) {
+        BlockPos cog = pump.relative(side);
         level.setBlock(cog, BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("create", "cogwheel")).defaultBlockState()
                 .setValue(BlockStateProperties.AXIS, axis), 3);
         level.setBlock(cog.relative(motorFacing.getOpposite()), BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("create", "creative_motor"))

@@ -3,6 +3,7 @@ package com.cnaadditions.reactor.control;
 import com.cnaadditions.Registration;
 import com.cnaadditions.radiation.Fallout;
 import com.cnaadditions.reactor.physics.Params;
+import java.util.Collection;
 import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
@@ -59,6 +60,25 @@ public final class ReactorAccident {
         int queued = Blast.detonate(level, Vec3.atCenterOf(at), (float) radius, breaks(p), null);
         if (p.explosionFallout) falloutAround(level, at, energy / 4, p);
         return new Outcome(c.contained ? "breached" : "open", radius, queued);
+    }
+
+    /**
+     * Something under pressure bursts: a physical blast of steam, with no fuel in it. Blocks in {@code keep} (the fuel channels
+     * and what controls them) stand. Fallout only when the water was contaminated by failed fuel.
+     */
+    public static Outcome pressureBurst(ServerLevel level, Vec3 at, Collection<BlockPos> keep, Containment c, double radius, boolean contaminated, Params p) {
+        // The energy a steam explosion of the same radius has, to compare with a containment's rating.
+        double energy = Math.pow(radius / Math.max(1e-6, p.blastPerRootEnergy), 2);
+        boolean held = c.contained && energy <= c.rating;
+        Predicate<BlockPos> breaks = pos -> !keep.contains(pos) && (!held || c.interior.contains(pos));
+        int queued = Blast.detonate(level, at, (float) radius, p.explosionDamage ? breaks : null, null);
+        if (contaminated && !held && p.explosionFallout) release(level, BlockPos.containing(at), energy / 4, p);
+        return new Outcome(held ? "held" : c.contained ? "breached" : "open", radius, queued);
+    }
+
+    /** Contamination let out around a place, as fallout of an explosion of the given energy. */
+    public static void release(ServerLevel level, BlockPos at, double energy, Params p) {
+        falloutAround(level, at, energy, p);
     }
 
     /**

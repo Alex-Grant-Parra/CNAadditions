@@ -6,6 +6,7 @@ import com.cnaadditions.Registration;
 import com.cnaadditions.enrichment.Cascade;
 import com.cnaadditions.enrichment.ElectrolysisCellBlockEntity;
 import com.cnaadditions.enrichment.GasCentrifugeBlockEntity;
+import com.cnaadditions.enrichment.UraniumGrade;
 import com.cnaadditions.reactor.physics.Params;
 import java.util.List;
 import mezz.jei.api.IModPlugin;
@@ -45,7 +46,7 @@ public final class CnaJeiPlugin implements IModPlugin {
     @Override
     public void registerRecipes(IRecipeRegistration registration) {
         registration.addRecipes(ElectrolysisCategory.TYPE, List.of(ElectrolysisRecipe.of(200), ElectrolysisRecipe.water(10_000)));
-        registration.addRecipes(CentrifugeCategory.TYPE, List.of(CentrifugeRecipe.reference(CnaConfig.params(), 1000)));
+        registration.addRecipes(CentrifugeCategory.TYPE, GasCentrifugeBlockEntity.PRODUCTS.stream().map(g -> CentrifugeRecipe.reference(CnaConfig.params(), 1000, g)).toList());
         registration.addRecipes(SpentCoolingCategory.TYPE, SpentCoolingCategory.recipes());
     }
 
@@ -93,18 +94,18 @@ public final class CnaJeiPlugin implements IModPlugin {
      * What the shortest column that makes the product grade at full speed does with {@code feed} mB of natural UF6,
      * fed at its lowest stage that still has enough stages above it, plus three stripping stages below.
      */
-    public record CentrifugeRecipe(int feed, int product, int tails, double productAssay, double tailsAssay,
+    public record CentrifugeRecipe(UraniumGrade made, int feed, int product, int tails, double productAssay, double tailsAssay,
                                    int above, int below, int rpm, double stress, double feedPerSecond) {
         static final int BELOW = 3;
 
-        static CentrifugeRecipe reference(Params p, int feed) {
-            double grade = GasCentrifugeBlockEntity.PRODUCT.assay;
+        static CentrifugeRecipe reference(Params p, int feed, UraniumGrade made) {
+            double grade = made.assay;
             int above = Math.max(0, Cascade.stagesAbove(Cascade.NATURAL, p.centrifugeAlpha, grade));
             double xp = Cascade.productAssay(Cascade.NATURAL, p.centrifugeAlpha, above, p.maxAssay);
             double xw = Cascade.tailsAssay(Cascade.NATURAL, p.centrifugeAlpha, BELOW);
             Cascade.Step step = Cascade.step(feed, Cascade.NATURAL, xp, xw, grade, Double.MAX_VALUE, Double.MAX_VALUE);
             int product = (int) Math.round(step.product() * feed / step.feedUsed());
-            return new CentrifugeRecipe(feed, product, feed - product, xp, xw, above, BELOW,
+            return new CentrifugeRecipe(made, feed, product, feed - product, xp, xw, above, BELOW,
                     (int) Math.round(p.centrifugeFullRpm), p.centrifugeStress, p.centrifugeFeedRate * 20);
         }
 
