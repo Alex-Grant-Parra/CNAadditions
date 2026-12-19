@@ -1,8 +1,10 @@
 package com.cnaadditions.client;
 
 import com.cnaadditions.coolant.CoolantFluids;
+import com.cnaadditions.fuel.FluidContainers;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
+import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 
 /** Client looks of the mod's fluids (hot coolants, process liquids): the water texture, tinted (they only show inside pipes and tanks). */
@@ -21,6 +23,13 @@ public final class CoolantFluidClient {
         event.registerFluidType(tinted(0xFF8FC4E8), CoolantFluids.PRESSURISED_WATER_TYPE.get());
         for (com.cnaadditions.fuel.ProcessFluids.Entry e : com.cnaadditions.fuel.ProcessFluids.ALL)
             event.registerFluidType(tinted(e.tint), e.type.get());
+    }
+
+    /** Buckets and gas tanks show their fluid's colour on the second layer of their model. */
+    public static void registerItemColors(RegisterColorHandlersEvent.Item event) {
+        // Looked up when drawn: item colours are registered before the fluids' looks are.
+        for (var item : FluidContainers.ALL)
+            event.register((stack, layer) -> layer == 1 ? IClientFluidTypeExtensions.of(item.get().content).getTintColor() : -1, item.get());
     }
 
     private static IClientFluidTypeExtensions tinted(int argb) {

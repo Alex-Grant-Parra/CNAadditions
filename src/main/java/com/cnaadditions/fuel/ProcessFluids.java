@@ -4,6 +4,7 @@ import com.cnaadditions.CnaAdditions;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.fluids.BaseFlowingFluid;
@@ -13,8 +14,8 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 /**
- * Fluids of the fuel chain. Like the hot coolants they have no block or bucket: they move through Create pipes,
- * basins and tanks.
+ * Fluids of the fuel chain. Like the hot coolants they have no block: they move through Create pipes,
+ * basins and tanks, or in the buckets and gas tanks of {@link FluidContainers}.
  * <ul>
  *   <li>Uranyl sulfate solution: the uranium leached out of raw thorium by sulfuric acid, as uranium is recovered from
  *   monazite when its thorium is processed.</li>
@@ -52,6 +53,8 @@ public final class ProcessFluids {
         public final DeferredHolder<FluidType, FluidType> type;
         public final DeferredHolder<Fluid, BaseFlowingFluid.Source> source;
         public final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> flowing;
+        /** Its bucket, or its tank when it is a gas. */
+        public final DeferredHolder<Item, FluidContainerItem> bucket;
         public final int tint;
 
         private Entry(String name, FluidType.Properties props, int tint) {
@@ -59,11 +62,12 @@ public final class ProcessFluids {
             type = TYPES.register(name, () -> new FluidType(props.descriptionId("fluid." + CnaAdditions.MOD_ID + "." + name)));
             source = FLUIDS.register(name, () -> new BaseFlowingFluid.Source(props()));
             flowing = FLUIDS.register("flowing_" + name, () -> new BaseFlowingFluid.Flowing(props()));
+            bucket = FluidContainers.add(name, this::get);
             ALL.add(this);
         }
 
         private BaseFlowingFluid.Properties props() {
-            return new BaseFlowingFluid.Properties(type, source, flowing);
+            return new BaseFlowingFluid.Properties(type, source, flowing).bucket(bucket);
         }
 
         public Fluid get() {

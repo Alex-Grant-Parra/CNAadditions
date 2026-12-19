@@ -1,0 +1,24 @@
+{
+  "values": [
+    "cnaadditions:uranyl_sulfate_solution_bucket",
+    "cnaadditions:hydrogen_fluoride_bucket",
+    "cnaadditions:fluorine_bucket",
+    "cnaadditions:uranium_hexafluoride_bucket",
+    "cnaadditions:leu2_uranium_hexafluoride_bucket",
+    "cnaadditions:depleted_uranium_hexafluoride_bucket",
+    "cnaadditions:steam_bucket",
+    "cnaadditions:hot_carbon_dioxide_bucket",
+    "cnaadditions:dissolved_natural_uranium_fuel_bucket",
+    "cnaadditions:dissolved_leu2_fuel_bucket",
+    "cnaadditions:dissolved_thorium_fuel_bucket",
+    "cnaadditions:dissolved_irradiated_thorium_bucket",
+    "cnaadditions:fission_product_waste_bucket",
+    "cnaadditions:contaminated_steam_bucket",
+    "cnaadditions:heavy_water_bucket",
+    "cnaadditions:hot_heavy_water_bucket",
+    "cnaadditions:tritium_bucket",
+    "cnaadditions:pressurised_water_bucket",
+    "cnaadditions:leu45_uranium_hexafluoride_bucket",
+    "cnaadditions:dissolved_leu45_fuel_bucket"
+  ]
+}

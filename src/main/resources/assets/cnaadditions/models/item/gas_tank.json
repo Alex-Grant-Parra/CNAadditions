@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "cnaadditions:item/gas_tank",
+    "layer1": "cnaadditions:item/gas_tank_band"
+  }
+}

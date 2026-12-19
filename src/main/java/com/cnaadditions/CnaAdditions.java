@@ -30,6 +30,7 @@ public final class CnaAdditions {
         RadiationContent.register(modBus);
         if (FMLEnvironment.dist == Dist.CLIENT) {
             modBus.addListener(com.cnaadditions.client.CoolantFluidClient::register);
+            modBus.addListener(com.cnaadditions.client.CoolantFluidClient::registerItemColors);
             modBus.addListener(com.cnaadditions.client.ponder.PonderSetup::onClientSetup);
             modBus.addListener(com.cnaadditions.client.GeigerKeys::register);
             NeoForge.EVENT_BUS.addListener(com.cnaadditions.client.GeigerKeys::onClientTick);

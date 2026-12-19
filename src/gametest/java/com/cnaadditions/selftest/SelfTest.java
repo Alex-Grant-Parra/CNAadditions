@@ -133,6 +133,7 @@ public final class SelfTest {
         });
         // Reactor display sources, on a small reactor built clear of the channels.
         ReactorSelfTest.run(level, origin.offset(0, 0, 40), SelfTest::check);
+        FluidContainerSelfTest.run(level, origin.offset(0, 0, 34), SelfTest::check);
         lines.add("setup done at " + origin);
     }
 

@@ -120,6 +120,21 @@ public final class ClientSelfTest {
             if (!ok) failures++;
             lines.add((ok ? "PASS  " : "FAIL  ") + "fluid '" + name + "' has a name and a texture: " + ext.getStillTexture());
         }
+        // Buckets and gas tanks: a name, both texture layers, and the fluid's own colour on the second.
+        for (var holder : com.cnaadditions.fuel.FluidContainers.ALL) {
+            ItemStack stack = new ItemStack(holder.get());
+            String name = stack.getHoverName().getString();
+            BakedModel model = mc.getItemRenderer().getModel(stack, null, null, 0);
+            var quads = model.getQuads(null, null, RandomSource.create(0));
+            boolean gas = holder.get().content.getFluidType().getDensity() < 0;
+            int tint = net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions.of(holder.get().content).getTintColor();
+            boolean ok = model != missing && quads.stream().anyMatch(q -> q.getTintIndex() == 1)
+                    && quads.stream().noneMatch(q -> q.getSprite().contents().name().equals(MissingTextureAtlasSprite.getLocation()))
+                    && mc.getItemColors().getColor(stack, 1) == tint && mc.getItemColors().getColor(stack, 0) == -1
+                    && !name.startsWith("item.") && name.contains(gas ? "Tank" : "Bucket");
+            if (!ok) failures++;
+            lines.add((ok ? "PASS  " : "FAIL  ") + "container '" + name + "' has a name, textures and tint " + Integer.toHexString(tint));
+        }
         String portName = I18n.get("block.create_new_age.reactor_fuel_acceptor");
         if (!portName.equals("Refuelling Port")) failures++;
         lines.add((portName.equals("Refuelling Port") ? "PASS  " : "FAIL  ") + "CNA fuel acceptor shows as '" + portName + "'");

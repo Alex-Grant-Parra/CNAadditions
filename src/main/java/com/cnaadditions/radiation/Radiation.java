@@ -2,6 +2,7 @@ package com.cnaadditions.radiation;
 
 import com.cnaadditions.CnaAdditions;
 import com.cnaadditions.CnaConfig;
+import com.cnaadditions.fuel.FluidContainerItem;
 import com.cnaadditions.fuel.FuelAssemblyItem;
 import com.mojang.serialization.Codec;
 import java.util.HashMap;
@@ -89,10 +90,14 @@ public final class Radiation {
 
     // ------------------------------------------------------------------ sources
 
-    /** Strength of one item of this kind: its data map value, or its block's when it places a radioactive block. */
+    /** Strength of one item of this kind: its data map value, its contents' when it is a bucket or tank of fluid, or its block's when it places a radioactive block. */
     public static double itemStrength(Item item) {
         Float v = item.builtInRegistryHolder().getData(ITEM_RADIOACTIVITY);
         if (v != null) return v;
+        if (item instanceof FluidContainerItem c) {
+            Float perBucket = c.content.builtInRegistryHolder().getData(FLUID_RADIOACTIVITY);
+            return perBucket == null ? 0 : perBucket;
+        }
         return item instanceof BlockItem b ? blockStrength(b.getBlock()) : 0;
     }
 

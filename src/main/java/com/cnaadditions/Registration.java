@@ -16,6 +16,7 @@ import com.cnaadditions.enrichment.GasCentrifugeBlockEntity;
 import com.cnaadditions.fuel.FuelAssemblyItem;
 import com.simibubi.create.api.stress.BlockStressValues;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import com.cnaadditions.fuel.FluidContainers;
 import com.cnaadditions.fuel.HintItem;
 import com.cnaadditions.fuel.SpentFuelRackBlock;
 import com.cnaadditions.fuel.SpentFuelRackBlockEntity;
@@ -365,6 +366,7 @@ public final class Registration {
                 output.accept(com.cnaadditions.radiation.RadiationContent.HAZMAT_CHESTPLATE.get());
                 output.accept(com.cnaadditions.radiation.RadiationContent.HAZMAT_LEGGINGS.get());
                 output.accept(com.cnaadditions.radiation.RadiationContent.HAZMAT_BOOTS.get());
+                FluidContainers.ALL.forEach(c -> output.accept(c.get()));
             })
             .build());
 
@@ -398,6 +400,7 @@ public final class Registration {
         SOUNDS.register(modBus);
         CoolantFluids.register(modBus);
         ProcessFluids.register(modBus);
+        FluidContainers.register(modBus);
         modBus.addListener(Registration::registerCapabilities);
         modBus.addListener(FMLCommonSetupEvent.class, e -> e.enqueueWork(() -> {
             BlockStressValues.IMPACTS.register(GAS_CENTRIFUGE.get(), () -> CnaConfig.params().centrifugeStress);

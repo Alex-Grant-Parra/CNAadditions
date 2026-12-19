@@ -2,6 +2,8 @@ package com.cnaadditions.coolant;
 
 import com.cnaadditions.CnaAdditions;
 import com.cnaadditions.reactor.physics.ReactorType.Coolant;
+import com.cnaadditions.fuel.FluidContainerItem;
+import com.cnaadditions.fuel.FluidContainers;
 import javax.annotation.Nullable;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -9,6 +11,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.bus.api.IEventBus;
@@ -24,7 +27,8 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
  * Reactor coolants. Cold coolant is water, carbon dioxide from TFMG (read through the {@code c:carbon_dioxide} tag), or
  * this mod's heavy water (made in the Electrolysis Cell; it is also the CANDU moderator in Calandria Tanks). The core
  * turns it into this mod's hot coolant, steam, hot CO2 or hot heavy water, which a Heat Exchanger turns back into cold
- * coolant while handing its heat to CNA heat pipes. These fluids have no block or bucket: they live in pipes and tanks.
+ * coolant while handing its heat to CNA heat pipes. These fluids have no block: they live in
+ * pipes and tanks, and in the buckets and gas tanks of {@link FluidContainers}.
  */
 public final class CoolantFluids {
     private static final DeferredRegister<FluidType> TYPES = DeferredRegister.create(NeoForgeRegistries.Keys.FLUID_TYPES, CnaAdditions.MOD_ID);
@@ -54,6 +58,13 @@ public final class CoolantFluids {
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> CONTAMINATED_STEAM = FLUIDS.register("contaminated_steam", () -> new BaseFlowingFluid.Source(contaminatedProps()));
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_CONTAMINATED_STEAM = FLUIDS.register("flowing_contaminated_steam", () -> new BaseFlowingFluid.Flowing(contaminatedProps()));
 
+    public static final DeferredHolder<Item, FluidContainerItem> STEAM_BUCKET = FluidContainers.add("steam", STEAM);
+    public static final DeferredHolder<Item, FluidContainerItem> HOT_CO2_BUCKET = FluidContainers.add("hot_carbon_dioxide", HOT_CO2);
+    public static final DeferredHolder<Item, FluidContainerItem> HEAVY_WATER_BUCKET = FluidContainers.add("heavy_water", HEAVY_WATER);
+    public static final DeferredHolder<Item, FluidContainerItem> HOT_HEAVY_WATER_BUCKET = FluidContainers.add("hot_heavy_water", HOT_HEAVY_WATER);
+    public static final DeferredHolder<Item, FluidContainerItem> PRESSURISED_WATER_BUCKET = FluidContainers.add("pressurised_water", PRESSURISED_WATER);
+    public static final DeferredHolder<Item, FluidContainerItem> CONTAMINATED_STEAM_BUCKET = FluidContainers.add("contaminated_steam", CONTAMINATED_STEAM);
+
     private CoolantFluids() {}
 
     private static FluidType.Properties gas(String name, int kelvin) {
@@ -67,15 +78,15 @@ public final class CoolantFluids {
     }
 
     private static BaseFlowingFluid.Properties heavyWaterProps() {
-        return new BaseFlowingFluid.Properties(HEAVY_WATER_TYPE, HEAVY_WATER, FLOWING_HEAVY_WATER);
+        return new BaseFlowingFluid.Properties(HEAVY_WATER_TYPE, HEAVY_WATER, FLOWING_HEAVY_WATER).bucket(HEAVY_WATER_BUCKET);
     }
 
     private static BaseFlowingFluid.Properties hotHeavyWaterProps() {
-        return new BaseFlowingFluid.Properties(HOT_HEAVY_WATER_TYPE, HOT_HEAVY_WATER, FLOWING_HOT_HEAVY_WATER);
+        return new BaseFlowingFluid.Properties(HOT_HEAVY_WATER_TYPE, HOT_HEAVY_WATER, FLOWING_HOT_HEAVY_WATER).bucket(HOT_HEAVY_WATER_BUCKET);
     }
 
     private static BaseFlowingFluid.Properties pressurisedWaterProps() {
-        return new BaseFlowingFluid.Properties(PRESSURISED_WATER_TYPE, PRESSURISED_WATER, FLOWING_PRESSURISED_WATER);
+        return new BaseFlowingFluid.Properties(PRESSURISED_WATER_TYPE, PRESSURISED_WATER, FLOWING_PRESSURISED_WATER).bucket(PRESSURISED_WATER_BUCKET);
     }
 
     /** True for heavy water (cold): the CANDU coolant and moderator. */
@@ -84,15 +95,15 @@ public final class CoolantFluids {
     }
 
     private static BaseFlowingFluid.Properties steamProps() {
-        return new BaseFlowingFluid.Properties(STEAM_TYPE, STEAM, FLOWING_STEAM);
+        return new BaseFlowingFluid.Properties(STEAM_TYPE, STEAM, FLOWING_STEAM).bucket(STEAM_BUCKET);
     }
 
     private static BaseFlowingFluid.Properties contaminatedProps() {
-        return new BaseFlowingFluid.Properties(CONTAMINATED_STEAM_TYPE, CONTAMINATED_STEAM, FLOWING_CONTAMINATED_STEAM);
+        return new BaseFlowingFluid.Properties(CONTAMINATED_STEAM_TYPE, CONTAMINATED_STEAM, FLOWING_CONTAMINATED_STEAM).bucket(CONTAMINATED_STEAM_BUCKET);
     }
 
     private static BaseFlowingFluid.Properties hotCo2Props() {
-        return new BaseFlowingFluid.Properties(HOT_CO2_TYPE, HOT_CO2, FLOWING_HOT_CO2);
+        return new BaseFlowingFluid.Properties(HOT_CO2_TYPE, HOT_CO2, FLOWING_HOT_CO2).bucket(HOT_CO2_BUCKET);
     }
 
     public static void register(IEventBus modBus) {
