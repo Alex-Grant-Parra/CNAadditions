@@ -7,9 +7,13 @@ import net.minecraft.nbt.CompoundTag;
  * The fuel salt of a molten salt reactor, independent of Minecraft so it can be tested on its own. One {@link #step}
  * is one game tick.
  * <p>
- * The salt is one well-mixed pool, as real fuel salt is: its makeup (U-233, U-235, U-238, thorium and fission
+ * The salt is one well-mixed pool, as real fuel salt is: its makeup (U-233, U-235, U-238, thorium, Pa-233 and fission
  * products, in units where one bucket of U-233 fuel salt holds one unit of U-233) is the same wherever it is. Pipes,
  * pumps and tanks only decide where the volume is: in the loop (core and pipes) or in the Drain Tanks.
+ * <p>
+ * Breeding: neutrons the fuel does not need turn thorium into Pa-233, which decays into U-233. Salt Processing Units
+ * clean out fission products, move protactinium into Decay Tanks where it decays out of the neutrons' way, and skim off
+ * fissile above the target concentration. U-233 bred in the tanks is held there until the salt needs it.
  * <p>
  * Heat is followed in four places: the salt in the core (its outlet), the rest of the loop (the core inlet, with the
  * pipes' metal), the graphite, and the Drain Tanks. Fission and decay heat go into the salt wherever it is; the pumped
@@ -58,6 +62,15 @@ public final class SaltLoop {
         public boolean wantFill;
         /** Helium the Off-gas Tanks hold for pushing the salt up, mB. */
         public double helium;
+        /** The core's mean interior side (leakage), and whether a Sparger is sweeping the salt. */
+        public double meanSide;
+        public boolean sparging;
+        /** Salt Processing Units at work, counted by their speed (1 = one at full speed). */
+        public double processing;
+        /** Pa-233 the Decay Tanks can hold, units. */
+        public double paCapacity;
+        /** The processing may skim fissile off: the core is not asking for make-up. */
+        public boolean skim;
     }
 
     // State, all saved.
@@ -66,6 +79,8 @@ public final class SaltLoop {
     private double salt, inLoop;
     /** The pool's makeup, in units (see the class comment). */
     private double u233, u235, u238, thorium, fissionProducts;
+    /** Pa-233 in the salt and in the Decay Tanks, and U-233 bred in the tanks and not yet needed, units. */
+    private double pa, paTank, bred;
     /** Temperatures, degrees C. */
     private double core = AMBIENT, loop = AMBIENT, graphite = AMBIENT, drain = AMBIENT;
     /** Freeze Plug: 0 frozen solid, 1 melted open. */
@@ -75,7 +90,9 @@ public final class SaltLoop {
     private double overTempTime;
     private boolean drainDemand;
     // Results of the last step, not saved.
-    private double exchanged, heliumUsed;
+    private double exchanged, heliumUsed, ratio;
+    /** What processing took out on the last step, units: fission products, the seed's U-235 and bred U-233. */
+    private double removedProducts, skimmedSeed, skimmedU233;
 
     public void step(Inputs in, Params p) {
         exchanged = 0;
@@ -131,6 +148,8 @@ public final class SaltLoop {
         graphite = Math.max(AMBIENT, graphite);
 
         burn(in, p);
+        decay(in, p);
+        process(in, p);
         phases(in, p, full);
     }
 
@@ -141,6 +160,7 @@ public final class SaltLoop {
 
     /** Fission uses up the fissile and makes fission products; sparging and plating take some of them away. */
     private void burn(Inputs in, Params p) {
+        ratio = breedingRatio(in, p);
         if (salt <= 0) return;
         double burnt = Math.max(0, in.fissionPower) * in.channels * p.msrBurnPerChannelHour / TICKS_PER_HOUR;
         double w233 = u233, w235 = p.msrU235Worth * u235, total = w233 + w235;
@@ -149,8 +169,87 @@ public final class SaltLoop {
             u233 = Math.max(0, u233 - burnt * w233 / total);
             u235 = Math.max(0, u235 - burnt * w235 / total / p.msrU235Worth);
             fissionProducts += burnt;
+            // The spare neutrons: thorium becomes protactinium (less of it when the salt is short of thorium).
+            double made = Math.min(thorium, burnt * ratio * Math.clamp(thorium / (salt / 1000) / 0.5, 0, 1));
+            thorium -= made;
+            pa += made;
         }
         fissionProducts *= 1 - 1 / (p.msrFissionProductHours * TICKS_PER_HOUR);
+    }
+
+    /**
+     * Protactinium made per unit of fissile burnt: the core's size, and how clean the Sparger and the processing keep
+     * the salt. See {@link Params#msrBreedingRatio}.
+     */
+    public double breedingRatio(Inputs in, Params p) {
+        double buckets = Math.max(1e-9, salt / 1000);
+        double r = p.msrBreedingRatio - p.msrBreedingLeakPerBlock * Math.max(0, p.msrBreedingFullSide - in.meanSide);
+        if (in.sparging) r += p.msrBreedingSparging;
+        r += p.msrBreedingCleanSalt * Math.clamp(1 - fissionProducts / buckets / p.msrFissionProductDirty, 0, 1);
+        r += p.msrBreedingNoProtactinium * Math.clamp(1 - pa / buckets / p.msrProtactiniumDirty, 0, 1);
+        return Math.max(0, r);
+    }
+
+    /**
+     * Pa-233 decays into U-233. In the salt it only does so up to the concentration a Salt Feed Port could reach, so a
+     * shut down core never ends up richer than its control rods were judged against; in the Decay Tanks it all does,
+     * and the U-233 waits there until the salt falls below the target.
+     */
+    private void decay(Inputs in, Params p) {
+        double share = 1 - Math.exp(-Math.log(2) / (p.msrPaHalfLifeHours * TICKS_PER_HOUR));
+        double held = paTank * share;
+        paTank -= held;
+        bred += held;
+        if (in.paCapacity <= 0) {
+            // No tanks left: what they held is back in the salt's plumbing.
+            pa += paTank;
+            paTank = 0;
+        } else if (paTank > in.paCapacity) {
+            pa += paTank - in.paCapacity;
+            paTank = in.paCapacity;
+        }
+        if (salt <= 0) return;
+        double buckets = salt / 1000;
+        double fissile = u233 + p.msrU235Worth * u235;
+        double decayed = Math.min(pa * share, Math.max(0, p.msrMaxConcentration * buckets - fissile));
+        pa -= decayed;
+        u233 += decayed;
+        double wanted = Math.clamp(p.msrBreedTarget * buckets - (u233 + p.msrU235Worth * u235), 0, bred);
+        bred -= wanted;
+        u233 += wanted;
+    }
+
+    /** What the Salt Processing Units do to the side stream: only while the salt flows round the loop. */
+    private void process(Inputs in, Params p) {
+        removedProducts = 0;
+        skimmedSeed = 0;
+        skimmedU233 = 0;
+        if (in.processing <= 0 || salt <= 0 || phase != Phase.FILLED || frozen(p)) return;
+        double share = Math.min(1, in.processing / (p.msrProcessHours * TICKS_PER_HOUR));
+        removedProducts = fissionProducts * share;
+        fissionProducts -= removedProducts;
+        double moved = Math.min(pa * share, Math.max(0, in.paCapacity - paTank));
+        pa -= moved;
+        paTank += moved;
+        if (!in.skim) return;
+        // Skim: bred U-233 the salt has no use for, then fissile above the target, the seed's uranium first.
+        double limit = p.msrSkimPerHour * in.processing / TICKS_PER_HOUR;
+        double fromBred = Math.min(bred, limit);
+        bred -= fromBred;
+        skimmedU233 += fromBred;
+        limit -= fromBred;
+        double excess = u233 + p.msrU235Worth * u235 - p.msrBreedTarget * salt / 1000;
+        if (excess <= 0 || limit <= 0) return;
+        if (u235 > 1e-9) {
+            double seed = Math.min(Math.min(u235, limit), excess / p.msrU235Worth);
+            u238 *= 1 - seed / u235;
+            u235 -= seed;
+            skimmedSeed = seed;
+        } else {
+            double out = Math.min(Math.min(u233, limit), excess);
+            u233 -= out;
+            skimmedU233 += out;
+        }
     }
 
     private void phases(Inputs in, Params p, double full) {
@@ -268,7 +367,7 @@ public final class SaltLoop {
     public double kInfinity(Params p) {
         if (salt <= 0) return 0;
         double buckets = salt / 1000;
-        return p.msrK(concentration(p), u238 / buckets, fissionProducts / buckets);
+        return Math.max(0, p.msrK(concentration(p), u238 / buckets, fissionProducts / buckets) - p.msrPaWorth * pa / buckets);
     }
 
     /** Neutron leakage factor of a core with the given interior size. */
@@ -286,6 +385,11 @@ public final class SaltLoop {
         u235 += u235PerBucket * buckets;
         u238 += u238PerBucket * buckets;
         thorium += thoriumPerBucket * buckets;
+    }
+
+    /** Adds thorium with no volume to speak of (thorium tetrafluoride). */
+    public void addThorium(double units) {
+        thorium += units;
     }
 
     /** Adds fissile with no volume to speak of (an enriching capsule). */
@@ -308,6 +412,7 @@ public final class SaltLoop {
             u238 *= keep;
             thorium *= keep;
             fissionProducts *= keep;
+            pa *= keep;
             salt -= lost;
         }
         inLoop = 0;
@@ -409,12 +514,49 @@ public final class SaltLoop {
         return fissionProducts;
     }
 
+    /** Pa-233 in the salt, Pa-233 in the Decay Tanks, and U-233 bred there and waiting, units. */
+    public double protactinium() {
+        return pa;
+    }
+
+    public double tankProtactinium() {
+        return paTank;
+    }
+
+    public double bredU233() {
+        return bred;
+    }
+
+    /** Pa-233 made per unit of fissile burnt, on the last step. */
+    public double breedingRatio() {
+        return ratio;
+    }
+
+    /** What processing took out on the last step, units: fission products, the seed's U-235, and bred U-233. */
+    public double removedProducts() {
+        return removedProducts;
+    }
+
+    public double skimmedSeed() {
+        return skimmedSeed;
+    }
+
+    public double skimmedU233() {
+        return skimmedU233;
+    }
+
     /** Sets every temperature (tests, and a plant built hot). */
     public void setTemperatures(double core, double loop, double graphite, double drain) {
         this.core = core;
         this.loop = loop;
         this.graphite = graphite;
         this.drain = drain;
+    }
+
+    /** Sets the fission products in the salt and its protactinium (tests). */
+    public void setBreeding(double fissionProducts, double protactinium) {
+        this.fissionProducts = fissionProducts;
+        this.pa = protactinium;
     }
 
     /** Sets the flow through the core, share of nominal (tests). */
@@ -441,6 +583,9 @@ public final class SaltLoop {
         tag.putDouble("U238", u238);
         tag.putDouble("Thorium", thorium);
         tag.putDouble("FissionProducts", fissionProducts);
+        tag.putDouble("Pa", pa);
+        tag.putDouble("PaTank", paTank);
+        tag.putDouble("Bred", bred);
         tag.putDouble("Core", core);
         tag.putDouble("Loop", loop);
         tag.putDouble("Graphite", graphite);
@@ -464,6 +609,9 @@ public final class SaltLoop {
         u238 = tag.getDouble("U238");
         thorium = tag.getDouble("Thorium");
         fissionProducts = tag.getDouble("FissionProducts");
+        pa = tag.getDouble("Pa");
+        paTank = tag.getDouble("PaTank");
+        bred = tag.getDouble("Bred");
         core = tag.contains("Core") ? tag.getDouble("Core") : AMBIENT;
         loop = tag.contains("Loop") ? tag.getDouble("Loop") : AMBIENT;
         graphite = tag.contains("Graphite") ? tag.getDouble("Graphite") : AMBIENT;

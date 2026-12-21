@@ -11,6 +11,8 @@ import com.cnaadditions.msr.MsrPlant;
 import com.cnaadditions.msr.OffGasTankBlockEntity;
 import com.cnaadditions.msr.PrimaryExchangerBlockEntity;
 import com.cnaadditions.msr.SaltPipeBlock;
+import com.cnaadditions.msr.SaltProcessorBlockEntity;
+import com.cnaadditions.fuel.ProcessFluids;
 import com.cnaadditions.reactor.control.ControlRodBlockEntity;
 import com.cnaadditions.reactor.control.ReactorControllerBlock;
 import com.cnaadditions.reactor.control.ReactorControllerBlockEntity;
@@ -42,6 +44,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.items.IItemHandler;
 
@@ -58,10 +61,11 @@ import net.neoforged.neoforge.items.IItemHandler;
  * The fill, drain and plug times are shortened for the test.
  */
 final class MsrSelfTest {
-    private static BlockPos o, controller, pumpMotor, fanMotor, exchanger, offGas, feed, plug, hole, calutron, slowCalutron, sizeController, portController;
+    private static BlockPos processor, removal, o, controller, pumpMotor, fanMotor, exchanger, offGas, feed, plug, hole, calutron, slowCalutron, sizeController, portController;
     private static final List<BlockPos> rods = new ArrayList<>();
     private static double savedFill, savedDrain, savedMelt, savedFreeze, saltBeforeLeak;
-    private static int savedLithium, savedUranium;
+    private static int savedLithium, savedUranium, savedSalvage;
+    private static double savedProcess, savedStrip;
     private static boolean circulating;
 
     private MsrSelfTest() {}
@@ -121,6 +125,10 @@ final class MsrSelfTest {
         boolean second = port != null && port.insertItem(0, new ItemStack(Registration.U233_ENRICHING_CAPSULE.get()), false).isEmpty();
         check.accept(String.format("... an enriching capsule goes in while the core is not running (%s), the next only after a pause (%s); fissile %.3f per bucket",
                 capsule, second, c.salt().concentration(CnaConfig.params())), capsule && !second);
+        int thorium = 0;
+        for (int i = 0; i < 10; i++) if (port != null && port.insertItem(0, new ItemStack(Registration.THORIUM_TETRAFLUORIDE.get()), false).isEmpty()) thorium++;
+        check.accept(String.format("... Thorium Tetrafluoride goes in until the salt holds what Thorium Salt does (%d taken, %.0f units in 40 buckets)", thorium, c.salt().thorium()),
+                thorium == 4 && c.salt().thorium() == 40);
         // The plant has stood heating: its heaters hold it just under the inlet temperature.
         c.salt().setTemperatures(560, 560, 560, 560);
     }
@@ -157,6 +165,7 @@ final class MsrSelfTest {
         c.core().setSteadyState(1, in.fuelledRods, in.fuelKSum, p);
         double sparged = (1 + p.xenonBurnRatio) / (1 + p.xenonBurnRatio + SaltLoop.xenonStripping(p));
         c.core().setXenon(p.iodineShare, sparged);
+        c.salt().setBreeding(20, 30); // a while at power: something for the processing to take out
     }
 
     private static void atPower(ServerLevel level, BiConsumer<String, Boolean> check) {
@@ -167,7 +176,19 @@ final class MsrSelfTest {
                 !c.core().tripped() && c.core().power() > 0.5 && ex.hotAmount() > 0);
         check.accept(String.format("... the Sparger sweeps xenon out into the Off-gas Tank (%s, fission gas %.1f)", c.sparging(), offGas(level).gas()),
                 c.sparging() && offGas(level).gas() > 0);
+        MsrPlant m = c.plant();
+        SaltProcessorBlockEntity unit = (SaltProcessorBlockEntity) level.getBlockEntity(processor);
+        check.accept(String.format("the plant takes in its Salt Processing Unit and Decay Tanks (%d, %d), which clean the running salt: %s, %d mB waste, Pa %.1f in the salt, %.1f in the tanks",
+                m.processors.size(), m.decayTanks.size(), unit.status(), unit.waste(), c.salt().protactinium(), c.salt().tankProtactinium()),
+                m.processors.size() == 1 && m.decayTanks.size() == 3 && unit.waste() > 500 && c.salt().tankProtactinium() > 10 && c.salt().protactinium() < 10
+                        && c.salt().fissionProducts() < 10);
+        check.accept("... it recovers U-233 from the Frozen Fuel Salt: " + unit.oxide(), unit.oxide().is(Registration.URANIUM_233_OXIDE.get()));
+        IFluidHandler tritium = level.getCapability(Capabilities.FluidHandler.BLOCK, removal, Direction.NORTH);
+        int mb = tritium == null ? 0 : tritium.getFluidInTank(0).getAmount();
+        check.accept(String.format("a Tritium Removal Unit on the Off-gas Tank takes its tritium out: %.0f Ci left, %d mB of gas", offGas(level).tritium(), mb),
+                offGas(level).tritium() < 450 && mb > 0);
         String g = goggles(c);
+        check.accept("... goggles show the breeding: " + g, g.contains("Breeding") && g.contains("Protactinium"));
         check.accept("... goggles show the salt plant: " + g, g.contains("Molten salt") && g.contains("Inlet / outlet") && g.contains("Salt pumps"));
     }
 
@@ -226,6 +247,83 @@ final class MsrSelfTest {
                 port.status() == ReactorControllerBlockEntity.Status.SALT_LOOP_INCOMPLETE && port.plant() != null && port.plant().problem == MsrPlant.Problem.NO_BOTTOM_PORT);
     }
 
+    // ------------------------------------------------------------------ breeding, on the salt model alone
+
+    /** What a run of the salt model at full power came to, over its last hours. */
+    private record Bred(double ratio, int allCapsules, int capsules, double u233Out, double seedOut, double u235Left, double concentration) {}
+
+    /**
+     * A core of {@code side} at full power for 160 hours, topped up with capsules when below one unit per bucket as a
+     * Salt Feed Port would, and with thorium; counted over the last 40 hours.
+     */
+    private static Bred run(Params p, int side, boolean processed, boolean heuSeed) {
+        SaltLoop s = new SaltLoop();
+        SaltLoop.Inputs in = new SaltLoop.Inputs();
+        in.channels = side * side * side / p.msrGraphitePerChannel;
+        in.coreVolume = side * side * side * (double) p.msrSaltPerGraphite;
+        in.loopVolume = 4000;
+        in.loopBlocks = 40;
+        in.graphiteBlocks = side * side * side;
+        in.drainTanks = 12;
+        in.meanSide = side;
+        in.fanRunning = true;
+        in.wantFill = true;
+        in.fissionPower = 1;
+        in.sparging = processed;
+        in.processing = processed ? 1 : 0;
+        in.paCapacity = processed ? 5 * p.msrDecayTankCapacity : 0;
+        double buckets = (in.coreVolume + in.loopVolume) / 1000;
+        if (heuSeed) s.addSalt(buckets * 1000, 0, 1.2, 2.4, 1);
+        else s.addSalt(buckets * 1000, 1, 0, 0, 1);
+        s.setFilled(in, p);
+        int capsules = 0, all = 0;
+        double u233Out = 0, seedOut = 0;
+        int hour = 72_000;
+        for (int t = 0; t < 160 * hour; t++) {
+            boolean last = t >= 120 * hour;
+            if (t % 200 == 0) {
+                if (s.concentration(p) < 1) {
+                    s.addFissile(p.msrCapsuleFissile, 0, 0);
+                    all++;
+                    if (last) capsules++;
+                }
+                if (s.thorium() < buckets) s.addThorium(1);
+            }
+            s.setTemperatures(630, 565, 630, 560);
+            in.skim = s.concentration(p) >= 1;
+            s.step(in, p);
+            if (last) {
+                u233Out += s.skimmedU233();
+                seedOut += s.skimmedSeed();
+            }
+        }
+        return new Bred(s.breedingRatio(), all, capsules, u233Out, seedOut, s.u235(), s.concentration(p));
+    }
+
+    private static void breeding(Params p, BiConsumer<String, Boolean> check) {
+        double processHours = p.msrProcessHours;
+        p.msrProcessHours = 1;
+        Bred breeder = run(p, 7, true, false), burner = run(p, 7, false, false), small = run(p, 5, true, false), heu = run(p, 7, true, true);
+        check.accept(String.format("a 7x7x7 core with sparging, processing and Decay Tanks breeds (ratio %.3f): %d capsules and %.1f U-233 skimmed off in 40 h at full power",
+                breeder.ratio, breeder.capsules, breeder.u233Out), breeder.ratio > 1.02 && breeder.capsules == 0 && breeder.u233Out > 5);
+        check.accept(String.format("... without them it burns more than it makes (ratio %.3f, %d capsules in 40 h)", burner.ratio, burner.capsules),
+                burner.ratio < 0.95 && burner.capsules > 0 && burner.u233Out == 0);
+        check.accept(String.format("... and a 5x5x5 core never breaks even, however it is processed (ratio %.3f)", small.ratio), small.ratio < 1);
+        check.accept(String.format("... a HEU 33%% seed is skimmed out as bred U-233 takes over: %.1f U-235 left, concentration %.2f", heu.u235Left, heu.concentration),
+                heu.u235Left < 1 && heu.concentration > 1 && heu.concentration < p.msrMaxConcentration);
+        check.accept(String.format("... starting a 7x7x7 breeder takes %d capsules of make-up in all", breeder.allCapsules), breeder.allCapsules > 0);
+        // A shut down core full of protactinium: it stops turning into fissile at the port's limit.
+        SaltLoop s = new SaltLoop();
+        SaltLoop.Inputs idle = new SaltLoop.Inputs();
+        s.addSalt(40_000, 1, 0, 0, 1);
+        s.setBreeding(0, 500);
+        for (int t = 0; t < 40 * 72_000; t++) s.step(idle, p);
+        check.accept(String.format("... protactinium left in a shut down core's salt never enriches it past %.1f (%.3f, %.0f units still waiting)", p.msrMaxConcentration,
+                s.concentration(p), s.protactinium()), s.concentration(p) <= p.msrMaxConcentration + 1e-6 && s.concentration(p) > p.msrMaxConcentration - 0.01
+                && s.protactinium() > 400);
+        p.msrProcessHours = processHours;
+    }
+
     // ------------------------------------------------------------------ building
 
     private static void setUp(ServerLevel level, BlockPos origin, BiConsumer<String, Boolean> check) {
@@ -236,6 +334,13 @@ final class MsrSelfTest {
         savedFreeze = p.msrPlugFreezeSeconds;
         savedLithium = p.calutronLithiumTicks;
         savedUranium = p.calutronUraniumTicks;
+        savedProcess = p.msrProcessHours;
+        savedSalvage = p.msrSalvageTicks;
+        savedStrip = p.msrTritiumStripPerTick;
+        p.msrProcessHours = 0.0002;
+        p.msrSalvageTicks = 20;
+        p.msrTritiumStripPerTick = 1;
+        breeding(p, check);
         p.msrFillRate = 2000;
         p.msrDrainRate = 2000;
         p.msrPlugMeltSeconds = 2;
@@ -290,6 +395,24 @@ final class MsrSelfTest {
             level.setBlock(o.offset(t[0], -4, t[1]), Registration.DRAIN_TANK.get().defaultBlockState(), 3);
         heater(level, o.offset(4, -4, 4));
         heater(level, o.offset(7, -2, 4));
+        // Breeding: a Salt Processing Unit beside the loop with three Decay Tanks, and a Tritium Removal Unit on the
+        // Off-gas Tank, each turned from below.
+        processor = o.offset(9, 1, 3);
+        level.setBlock(processor, Registration.SALT_PROCESSOR.get().defaultBlockState(), 3);
+        for (BlockPos t : new BlockPos[] {o.offset(10, 1, 3), o.offset(11, 1, 3), o.offset(10, 2, 3)})
+            level.setBlock(t, Registration.DECAY_TANK.get().defaultBlockState(), 3);
+        removal = o.offset(10, 4, 3);
+        level.setBlock(removal, Registration.TRITIUM_REMOVAL_UNIT.get().defaultBlockState(), 3);
+        for (BlockPos unit : new BlockPos[] {processor, removal}) {
+            level.setBlock(unit.below(), block("create", "creative_motor").defaultBlockState().setValue(BlockStateProperties.FACING, Direction.UP), 3);
+            motor(level, unit.below(), 128);
+        }
+        offGas(level).addTritium(500);
+        IFluidHandler f2 = level.getCapability(Capabilities.FluidHandler.BLOCK, processor, Direction.NORTH);
+        IItemHandler salvage = level.getCapability(Capabilities.ItemHandler.BLOCK, processor, Direction.UP);
+        int filledF2 = f2 == null ? 0 : f2.fill(new FluidStack(ProcessFluids.FLUORINE.get(), 4000), FluidAction.EXECUTE);
+        boolean salt = salvage != null && salvage.insertItem(0, new ItemStack(Registration.FROZEN_FUEL_SALT.get()), false).isEmpty();
+        check.accept("a Salt Processing Unit takes fluorine at its sides and Frozen Fuel Salt from funnels", filledF2 == 4000 && salt);
         motor(level, pumpMotor, 128);
         motor(level, fanMotor, 64);
         circulating = true;
@@ -334,7 +457,7 @@ final class MsrSelfTest {
         for (String id : List.of("beryl_powder", "beryllium_fluoride_solution", "beryllium_fluoride", "lithium_7_fluoride", "lithium_fluoride", "carrier_salt",
                 "coolant_salt", "thorium_tetrafluoride", "thorium_salt", "u233_fuel_salt", "heu33_fuel_salt", "leu12_uranium_tetrafluoride", "u233_enriching_capsule",
                 "heu33_enriching_capsule", "nickel_alloy_ingot", "nickel_alloy_sheet", "sealed_graphite_block", "core_vessel_wall", "salt_port", "rod_thimble",
-                "salt_pipe", "salt_pump", "primary_exchanger", "freeze_plug", "drain_tank", "salt_heater", "sparger", "off_gas_tank", "feed_port", "calutron"))
+                "salt_processor", "decay_tank", "salt_pipe", "salt_pump", "primary_exchanger", "freeze_plug", "drain_tank", "salt_heater", "sparger", "off_gas_tank", "feed_port", "calutron"))
             check.accept("recipe cnaadditions:msr/" + id + " is loaded", level.getRecipeManager().byKey(ResourceLocation.fromNamespaceAndPath("cnaadditions", "msr/" + id)).isPresent());
     }
 
@@ -396,6 +519,9 @@ final class MsrSelfTest {
         p.msrPlugFreezeSeconds = savedFreeze;
         p.calutronLithiumTicks = savedLithium;
         p.calutronUraniumTicks = savedUranium;
+        p.msrProcessHours = savedProcess;
+        p.msrSalvageTicks = savedSalvage;
+        p.msrTritiumStripPerTick = savedStrip;
         circulating = false;
     }
 

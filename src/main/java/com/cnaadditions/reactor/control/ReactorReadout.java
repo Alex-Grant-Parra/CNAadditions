@@ -336,6 +336,11 @@ public final class ReactorReadout {
             lines.add(line("salt_helium", Component.literal(String.format(Locale.ROOT, "%.0f mB", r.getDouble("Helium")))));
             lines.add(line("salt_plug", Component.translatable(r.getDouble("Plug") > 0.5 ? "cnaadditions.goggles.plug_open" : "cnaadditions.goggles.plug_frozen")));
             lines.add(line("salt_exchanged", Component.literal(percent(r.getDouble("Exchanged")))));
+            lines.add(line("salt_breeding", Component.translatable("cnaadditions.goggles.salt_breeding_value",
+                    String.format(Locale.ROOT, "%.2f", r.getDouble("BreedingRatio")), String.format(Locale.ROOT, "%.2f", r.getDouble("Thorium")))));
+            lines.add(line("salt_protactinium", Component.translatable("cnaadditions.goggles.salt_protactinium_value",
+                    String.format(Locale.ROOT, "%.1f", r.getDouble("Pa")), String.format(Locale.ROOT, "%.1f", r.getDouble("PaTank")),
+                    String.format(Locale.ROOT, "%.0f", r.getDouble("PaCapacity")), r.getInt("Processors"))));
         }
     }
 

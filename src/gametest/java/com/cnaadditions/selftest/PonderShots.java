@@ -54,7 +54,7 @@ public final class PonderShots {
             SUBJECTS.add(Registration.LEU12_COATED_PARTICLES.get());
             SUBJECTS.add(Registration.GAS_CENTRIFUGE.get());
             for (ItemLike msr : new ItemLike[] {Registration.SALT_PIPE.get(), Registration.FREEZE_PLUG.get(), Registration.FEED_PORT.get(),
-                    Registration.CALUTRON.get(), Registration.BERYL_POWDER.get()}) SUBJECTS.add(msr);
+                    Registration.CALUTRON.get(), Registration.BERYL_POWDER.get(), Registration.DECAY_TANK.get()}) SUBJECTS.add(msr);
             running = true;
             subject = -1;
             next();

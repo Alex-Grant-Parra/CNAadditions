@@ -454,7 +454,8 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         if (feedCooldown > 0) feedCooldown--;
 
         double rated = plant.ratedHeat(baseRodHeat(), p);
-        SaltLoop.Inputs si = plant.inputs(level, core.thermalPower(), core.power() * (1 - p.decayFraction()), in.targetPower > 0, rated, p);
+        SaltLoop.Inputs si = plant.inputs(level, core.thermalPower(), core.power() * (1 - p.decayFraction()), in.targetPower > 0,
+                !core.fuelLimited(p), rated, p);
         salt.step(si, p);
         lastSaltInputs = si;
         sparging = salt.filled() && salt.flow() > 0.05 && !plant.spargerTanks(level).isEmpty();
@@ -529,6 +530,15 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         SaltFeed f = SaltFeed.of(stack);
         if (f == null) return false;
         Params p = CnaConfig.params();
+        if (f.capsule() && f.thorium() > 0) {
+            // Thorium tetrafluoride: up to what thorium salt carries.
+            if (salt.salt() <= 0 || salt.thorium() + f.thorium() > salt.salt() / 1000) return false;
+            if (!simulate) {
+                salt.addThorium(f.thorium());
+                setChanged();
+            }
+            return true;
+        }
         if (!f.capsule()) {
             if (salt.salt() + f.mb() > plant.drainCapacity) return false;
             if (!simulate) {
@@ -1449,6 +1459,13 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         readout.putInt("DrainHeaters", m.drainHeaters.size());
         readout.putDouble("PumpFlow", si == null ? 0 : si.pumpFlow);
         readout.putDouble("PumpNeeded", m.channels * p.msrCirculation);
+        readout.putDouble("BreedingRatio", salt.breedingRatio());
+        readout.putDouble("Thorium", salt.salt() <= 0 ? 0 : salt.thorium() / (salt.salt() / 1000));
+        readout.putDouble("Pa", salt.protactinium());
+        readout.putDouble("PaTank", salt.tankProtactinium());
+        readout.putDouble("PaCapacity", m.decayTanks.size() * p.msrDecayTankCapacity);
+        readout.putDouble("Bred", salt.bredU233());
+        readout.putInt("Processors", m.processors.size());
         readout.putBoolean("ExchangerForced", si != null && si.exchangerForced);
         readout.putDouble("Exchanged", salt.exchanged() / Math.max(1e-9, m.ratedHeat(baseRodHeat(), p)));
         readout.putBoolean("FuelLimited", core.fuelLimited(p));

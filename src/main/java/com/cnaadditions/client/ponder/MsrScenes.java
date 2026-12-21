@@ -121,6 +121,36 @@ final class MsrScenes {
         scene.markAsFinished();
     }
 
+    // ------------------------------------------------------------------ breeding
+
+    static void breeding(SceneBuilder scene, SceneBuildingUtil util) {
+        beginPlant(scene, "msr_breed", "Breeding fuel from thorium");
+        wholePlant(scene, util);
+        say(scene, "Neutrons the fuel does not need turn the salt's thorium into protactinium, which decays into U-233. A plant left alone burns more than it makes",
+                util.vector().blockSurface(MSR_MIN.offset(0, 3, 3), Direction.WEST), null, true);
+        Selection unit = util.select().position(MSR_PROCESSOR);
+        scene.overlay().showOutline(PonderPalette.GREEN, "unit", unit, 80);
+        say(scene, "A Salt Processing Unit beside the loop, turned from below and fed with fluorine, takes the fission products out as liquid waste",
+                util.vector().blockSurface(MSR_PROCESSOR, Direction.WEST), PonderPalette.GREEN, true);
+        Selection tanks = select(util, MSR_DECAY_TANKS);
+        scene.overlay().showOutline(PonderPalette.INPUT, "tanks", tanks, 80);
+        say(scene, "It moves protactinium into Decay Tanks, out of the neutrons' way. It takes about 11 hours for half to become U-233, so a new breeder needs make-up at first",
+                util.vector().blockSurface(MSR_DECAY_TANKS[1], Direction.WEST), PonderPalette.INPUT, true);
+        say(scene, "Only a core at least 7 blocks inside, with a Sparger, processing and enough tanks, makes more than it burns. About 40 units of protactinium go in each tank",
+                util.vector().blockSurface(MSR_CONTROLLER, Direction.NORTH), null, false);
+        scene.overlay().showControls(util.vector().topOf(MSR_PROCESSOR), Pointing.DOWN, 70).withItem(new ItemStack(Registration.URANIUM_233_OXIDE.get()));
+        say(scene, "Spare fissile is skimmed off: the seed charge's uranium as LEU 12 percent hexafluoride from the top, then bred U-233 as oxide",
+                util.vector().topOf(MSR_PROCESSOR), PonderPalette.OUTPUT, true);
+        scene.overlay().showControls(util.vector().topOf(MSR_HOPPER), Pointing.DOWN, 70).withItem(new ItemStack(Registration.THORIUM_TETRAFLUORIDE.get()));
+        say(scene, "Keep a hopper of Thorium Tetrafluoride on the Salt Feed Port: thorium is all a running breeder uses up",
+                util.vector().blockSurface(MSR_FEED, Direction.WEST), null, true);
+        say(scene, "A Tritium Removal Unit on the Off-gas Tank takes out the tritium the Sparger carries there",
+                util.vector().blockSurface(MSR_TRITIUM, Direction.WEST), null, true);
+        say(scene, "After a leak, mine the Frozen Fuel Salt and put it into a Processing Unit: it gives some of the U-233 back",
+                util.vector().blockSurface(MSR_PROCESSOR, Direction.WEST), null, false);
+        scene.markAsFinished();
+    }
+
     // ------------------------------------------------------------------ calutron
 
     static void calutron(SceneBuilder scene, SceneBuildingUtil util) {

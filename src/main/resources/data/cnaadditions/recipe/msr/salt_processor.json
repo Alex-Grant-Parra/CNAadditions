@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "N": {
+      "item": "cnaadditions:nickel_alloy_sheet"
+    },
+    "P": {
+      "item": "cnaadditions:salt_pipe"
+    },
+    "E": {
+      "item": "cnaadditions:electrolysis_cell"
+    },
+    "M": {
+      "item": "create:precision_mechanism"
+    },
+    "T": {
+      "item": "create:fluid_tank"
+    },
+    "S": {
+      "item": "create:shaft"
+    }
+  },
+  "pattern": [
+    "NPN",
+    "EMT",
+    "NSN"
+  ],
+  "result": {
+    "id": "cnaadditions:salt_processor",
+    "count": 1
+  }
+}

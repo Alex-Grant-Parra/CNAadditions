@@ -345,6 +345,38 @@ public final class Params {
     public double msrMaxConcentration = 1.3;
     /** Fissile in one enriching capsule, units. */
     public double msrCapsuleFissile = 0.1;
+    // Breeding (Thorium becomes Pa-233, which decays into U-233) and the Salt Processing Unit.
+    /**
+     * Protactinium made per unit of fissile burnt, by a core at least {@code msrBreedingFullSide} inside with no help:
+     * a burner. Each block of side short of that loses {@code msrBreedingLeakPerBlock} to leakage. A running Sparger,
+     * salt kept clean of fission products, and protactinium kept out of the core each add up to their share, so only a
+     * large core with all three makes more than it burns.
+     */
+    public double msrBreedingRatio = 0.9, msrBreedingLeakPerBlock = 0.06, msrBreedingSparging = 0.05, msrBreedingCleanSalt = 0.06,
+            msrBreedingNoProtactinium = 0.06;
+    public int msrBreedingFullSide = 7;
+    /** Fission products and protactinium per bucket of salt at which the bonus for keeping them out is gone. */
+    public double msrFissionProductDirty = 0.7, msrProtactiniumDirty = 1.4;
+    /** Half-life of Pa-233, hours (27 days, on the 60 times clock xenon runs on), and what it absorbs, k per unit per bucket. */
+    public double msrPaHalfLifeHours = 11, msrPaWorth = 0.01;
+    /** Time constant, hours, of one Salt Processing Unit at full speed, taking out fission products and protactinium. */
+    public double msrProcessHours = 1;
+    /** Pa-233 one Protactinium Decay Tank holds, units. */
+    public double msrDecayTankCapacity = 40;
+    /** The unit skims off fissile above this many units per bucket: the seed's uranium first, then bred U-233. */
+    public double msrBreedTarget = 1.1;
+    /** Fissile one unit skims per hour at full speed, units. */
+    public double msrSkimPerHour = 5;
+    /** Processing Unit at full speed: rpm, fluorine mB per hour, waste mB per unit of fission products, UF6 mB per unit of seed. */
+    public double msrProcessorFullRpm = 128, msrProcessorFluorinePerHour = 1000, msrProcessorWastePerUnit = 100, msrProcessorUf6PerUnit = 250;
+    public double msrProcessorStress = 8;
+    /** Frozen Fuel Salt from a leak: ticks to recover one block, fluorine it takes, waste it leaves, U-233 units it gives back. */
+    public int msrSalvageTicks = 200, msrSalvageFluorine = 250, msrSalvageWaste = 250;
+    /** Tritium a sparged channel sends to the Off-gas Tank per hour at 100% power, curies; and what a removal unit takes per tick. */
+    public double msrTritiumCiPerChannelHour = 2, msrTritiumStripPerTick = 0.05;
+    /** Fallout per curie of tritium let out of a broken Off-gas Tank. */
+    public double msrTritiumFallout = 0.00001;
+
     /** Salt moved per tick while filling and draining, mB. */
     public double msrFillRate = 50, msrDrainRate = 100;
     /** Helium to push one bucket of salt up into the loop, mB, and helium each Sparger uses per hour of running. */

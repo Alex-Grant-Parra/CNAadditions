@@ -8,7 +8,8 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * What one item fed into a molten salt plant adds to its salt: frozen salt (one bucket each, with its makeup per bucket)
- * or an enriching capsule (fissile with next to no volume, as the capsules of UF4 that topped up the real MSRE).
+ * an enriching capsule (fissile with next to no volume, as the capsules of UF4 that topped up the real MSRE), or
+ * thorium tetrafluoride to keep a breeder's salt in thorium.
  *
  * @param mb      salt volume, mB (0 for a capsule)
  * @param u233    U-233, units per bucket of salt, or in the capsule
@@ -31,6 +32,7 @@ public record SaltFeed(double mb, double u233, double u235, double u238, double 
         if (stack.is(Registration.HEU33_FUEL_SALT.get())) return new SaltFeed(1000, 0, 1.2, 2.4, 1);
         if (stack.is(Registration.U233_ENRICHING_CAPSULE.get())) return new SaltFeed(0, p.msrCapsuleFissile, 0, 0, 0);
         if (stack.is(Registration.HEU33_ENRICHING_CAPSULE.get())) return new SaltFeed(0, 0, p.msrCapsuleFissile, 2 * p.msrCapsuleFissile, 0);
+        if (stack.is(Registration.THORIUM_TETRAFLUORIDE.get())) return new SaltFeed(0, 0, 0, 0, 1);
         return null;
     }
 }

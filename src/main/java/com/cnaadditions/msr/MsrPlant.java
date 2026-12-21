@@ -56,7 +56,7 @@ public final class MsrPlant {
     public double coreVolume, loopVolume, drainCapacity;
     public final List<BlockPos> thimbles = new ArrayList<>(), pumps = new ArrayList<>(), exchangers = new ArrayList<>(), plugs = new ArrayList<>(),
             drains = new ArrayList<>(), loopHeaters = new ArrayList<>(), drainHeaters = new ArrayList<>(), spargers = new ArrayList<>(),
-            offGas = new ArrayList<>(), feeds = new ArrayList<>();
+            offGas = new ArrayList<>(), feeds = new ArrayList<>(), processors = new ArrayList<>(), decayTanks = new ArrayList<>();
     /** Every block that holds fuel salt: the vessel shell and the loop (a leak happens where one goes missing). */
     public final Set<BlockPos> shell = new LinkedHashSet<>(), loop = new LinkedHashSet<>();
     private double coolantCarry;
@@ -237,6 +237,21 @@ public final class MsrPlant {
             else if (onLoop) loopHeaters.add(h);
         }
         offGas.addAll(s.salt(SaltPart.Kind.OFF_GAS_TANK));
+        // Salt Processing Units beside the loop, and the Decay Tanks touching them or each other.
+        for (BlockPos unit : s.salt(SaltPart.Kind.PROCESSOR))
+            for (Direction d : Direction.values())
+                if (reached.contains(unit.relative(d))) {
+                    processors.add(unit);
+                    break;
+                }
+        Set<BlockPos> decaySet = new HashSet<>(s.salt(SaltPart.Kind.DECAY_TANK));
+        Set<BlockPos> held = new LinkedHashSet<>();
+        queue.addAll(processors);
+        while (!queue.isEmpty()) {
+            BlockPos at = queue.poll();
+            for (Direction d : Direction.values()) if (decaySet.contains(at.relative(d)) && held.add(at.relative(d))) queue.add(at.relative(d));
+        }
+        decayTanks.addAll(held);
     }
 
     /** False when the block at {@code pos} is a pump turned across the direction {@code d}. */
@@ -262,7 +277,7 @@ public final class MsrPlant {
      *
      * @param thermal fission plus decay heat, and {@code fission} fission alone, share of full power
      */
-    public SaltLoop.Inputs inputs(Level level, double thermal, double fission, boolean wantFill, double ratedHeat, Params p) {
+    public SaltLoop.Inputs inputs(Level level, double thermal, double fission, boolean wantFill, boolean skim, double ratedHeat, Params p) {
         SaltLoop.Inputs in = new SaltLoop.Inputs();
         in.channels = channels;
         in.coreVolume = coreVolume;
@@ -289,6 +304,11 @@ public final class MsrPlant {
         in.fanRunning = fanRunning(level);
         in.wantFill = wantFill;
         in.helium = helium(level);
+        in.meanSide = meanSide();
+        in.sparging = !spargerTanks(level).isEmpty();
+        for (BlockPos pos : processors) if (level.getBlockEntity(pos) instanceof SaltProcessorBlockEntity unit) in.processing += unit.capacity();
+        in.paCapacity = decayTanks.size() * p.msrDecayTankCapacity;
+        in.skim = skim;
         return in;
     }
 
@@ -362,8 +382,22 @@ public final class MsrPlant {
             for (OffGasTankBlockEntity t : tanks) {
                 t.useHelium(p.msrSpargerHeliumPerHour / 72_000);
                 t.addGas(core.power() * channels * 0.01 / tanks.size());
+                t.addTritium(core.power() * channels * p.msrTritiumCiPerChannelHour / 72_000 / tanks.size());
             }
         }
+        // What the processing took out goes to the units, each in step with its speed.
+        double working = 0;
+        List<SaltProcessorBlockEntity> units = new ArrayList<>();
+        for (BlockPos pos : processors)
+            if (level.getBlockEntity(pos) instanceof SaltProcessorBlockEntity unit && unit.capacity() > 0) {
+                units.add(unit);
+                working += unit.capacity();
+            }
+        if (salt.filled() && salt.flow() > 0.05)
+            for (SaltProcessorBlockEntity unit : units) {
+                double share = unit.capacity() / working;
+                unit.treat(salt.removedProducts() * share, salt.skimmedSeed() * share, salt.skimmedU233() * share);
+            }
         boolean melted = salt.plug() > 0.5, drain = salt.drainDemand();
         for (BlockPos pos : plugs) {
             BlockState st = level.getBlockState(pos);
@@ -392,7 +426,7 @@ public final class MsrPlant {
 
     /** Puts the spilled salt down as Frozen Fuel Salt blocks around a hole, on the first free places found. */
     public static int spill(Level level, BlockPos hole, double mb) {
-        int blocks = (int) Math.clamp(Math.round(mb / 4000), 1, 16);
+        int blocks = (int) Math.clamp(Math.round(mb / 4000), 0, 16);
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
         Set<BlockPos> seen = new HashSet<>();
         queue.add(hole);

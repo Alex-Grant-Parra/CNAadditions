@@ -84,6 +84,8 @@ public final class CnaPonderPlugin implements PonderPlugin {
         h.forComponents(Registration.FEED_PORT.get(), Registration.SPARGER.get(), Registration.OFF_GAS_TANK.get(), Registration.U233_FUEL_SALT.get(),
                         Registration.HEU33_FUEL_SALT.get(), Registration.U233_ENRICHING_CAPSULE.get(), Registration.HEU33_ENRICHING_CAPSULE.get())
                 .addStoryBoard("msr", MsrScenes::fuelling, TAG);
+        h.forComponents(Registration.SALT_PROCESSOR.get(), Registration.DECAY_TANK.get(), Registration.THORIUM_TETRAFLUORIDE.get())
+                .addStoryBoard("msr", MsrScenes::breeding, TAG);
         h.forComponents(Registration.CALUTRON.get(), Registration.LITHIUM_7.get(), Registration.LITHIUM_6.get(), Registration.LEU12_URANIUM_TETRAFLUORIDE.get(),
                         Registration.HEU33_URANIUM_TETRAFLUORIDE.get())
                 .addStoryBoard("calutron", MsrScenes::calutron, FUEL_CYCLE);
@@ -169,7 +171,8 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .add(Registration.CORE_VESSEL_WALL.get())
                 .add(Registration.SALT_PUMP.get())
                 .add(Registration.FREEZE_PLUG.get())
-                .add(Registration.FEED_PORT.get());
+                .add(Registration.FEED_PORT.get())
+                .add(Registration.SALT_PROCESSOR.get());
         helper.addToTag(TAG).add(FUEL_ACCEPTOR);
         helper.registerTag(FUEL_CYCLE)
                 .addToIndex()

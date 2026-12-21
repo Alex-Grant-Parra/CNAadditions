@@ -4,6 +4,7 @@ import com.cnaadditions.CnaConfig;
 import com.cnaadditions.coolant.CalandriaBlockEntity;
 import com.cnaadditions.coolant.CoolantPortBlockEntity;
 import com.cnaadditions.fuel.ProcessFluids;
+import com.cnaadditions.msr.OffGasTankBlockEntity;
 import com.cnaadditions.reactor.physics.Params;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import java.util.ArrayList;
@@ -27,6 +28,7 @@ import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
  * (up to {@link Params#tritiumRemovalThroughput} mB/t at {@link Params#tritiumRemovalFullRpm}, less when slower), takes
  * most of the tritium out and hands the heavy water straight back. The tritium collects as tritium gas, which pipes can
  * draw from any face. With its tank full it stops. Tanks share their tritium, so one unit cleans a whole vessel.
+ * Against a molten salt reactor's Off-gas Tank, it takes out the tritium the Sparger carried there.
  */
 public class TritiumRemovalUnitBlockEntity extends KineticBlockEntity {
     public static final int CAPACITY = 4000;
@@ -105,16 +107,20 @@ public class TritiumRemovalUnitBlockEntity extends KineticBlockEntity {
                 tanks.add(t);
                 c += t.tritiumConcentration();
             }
+        List<OffGasTankBlockEntity> offGas = new ArrayList<>();
+        for (Direction d : Direction.values())
+            if (level.getBlockEntity(worldPosition.relative(d)) instanceof OffGasTankBlockEntity t) offGas.add(t);
         double share = Math.min(1, Math.abs(getSpeed()) / Math.max(1, p.tritiumRemovalFullRpm));
         Status st;
         double removed = 0;
-        if (tanks.isEmpty()) st = Status.NO_CALANDRIA;
+        if (tanks.isEmpty() && offGas.isEmpty()) st = Status.NO_CALANDRIA;
         else if (share <= 0) st = Status.NO_SPEED;
         else if (gas.getSpace() <= 0) st = Status.FULL;
         else {
             st = Status.RUNNING;
-            double each = p.tritiumRemovalThroughput * share / tanks.size();
+            double each = tanks.isEmpty() ? 0 : p.tritiumRemovalThroughput * share / tanks.size();
             for (CalandriaBlockEntity t : tanks) removed += t.removeTritium(each, p.tritiumRemovalEfficiency);
+            for (OffGasTankBlockEntity t : offGas) removed += t.removeTritium(p.msrTritiumStripPerTick * share / offGas.size());
             carry += removed / Math.max(1e-9, p.tritiumCiPerMb);
             int n = (int) Math.floor(carry);
             if (n > 0) {

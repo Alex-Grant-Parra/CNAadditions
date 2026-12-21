@@ -42,6 +42,7 @@ public final class CnaConfig {
             PEBBLE_TH_K_FRESH, PEBBLE_TH_K_END, PEBBLE_DOPPLER, PEBBLE_PASSIVE, PEBBLE_RUNBACK, PEBBLE_PASSES, TRIP_PEBBLE_OUTLET;
     private static final IntValue PEBBLE_LEU_LIFE, PEBBLE_TH_LIFE;
     private static final DoubleValue MSR_HEAT, MSR_FLOW, MSR_TRIP_OUTLET, MSR_TRIP_INLET, MSR_VESSEL_LIMIT, MSR_BURN, MSR_MAX_CONC, MSR_SPARGED_XENON,
+            MSR_BREEDING, MSR_PA_HALF_LIFE, MSR_DECAY_TANK, MSR_PROCESS_HOURS, MSR_BREED_TARGET, MSR_PROCESSOR_FLUORINE,
             MSR_PRECURSOR, MSR_SALT_COEFF, MSR_GRAPHITE_COEFF, MSR_PLUG_MELT, MSR_FILL_HELIUM, MSR_SPARGER_HELIUM;
     private static final IntValue MSR_DRAIN_TANK, CALUTRON_LITHIUM, CALUTRON_URANIUM;
     private static final IntValue CANDU_NAT_LIFE, CANDU_TH_LIFE, CANDU_BLANKET_LIFE;
@@ -285,6 +286,18 @@ public final class CnaConfig {
         MSR_VESSEL_LIMIT = b.comment("Above this the Core Vessel fails and the fuel salt leaks.").defineInRange("vesselLimit", d.msrVesselLimit, 750.0, 5000.0);
         MSR_BURN = b.comment("Fissile units (one Uranium-233 Oxide each) a channel burns per hour at 100% power. A burner needs this much make-up.")
                 .defineInRange("burnPerChannelHour", d.msrBurnPerChannelHour, 0.0, 100.0);
+        MSR_BREEDING = b.comment("Protactinium a large core (7 or more inside) makes per unit of fissile burnt with no processing. Below 1 it burns",
+                "more than it breeds; a Sparger and Salt Processing Units add up to 0.17.").defineInRange("breedingRatio", d.msrBreedingRatio, 0.0, 2.0);
+        MSR_PA_HALF_LIFE = b.comment("Half-life of Pa-233 in hours (the real 27 days on a 60 times clock is about 11). Shorter fills the breeding pipeline sooner.")
+                .defineInRange("protactiniumHalfLifeHours", d.msrPaHalfLifeHours, 0.01, 1000.0);
+        MSR_DECAY_TANK = b.comment("Pa-233 one Protactinium Decay Tank holds, in units (one Uranium-233 Oxide each).")
+                .defineInRange("decayTankCapacity", d.msrDecayTankCapacity, 1.0, 100000.0);
+        MSR_PROCESS_HOURS = b.comment("Hours (time constant) one Salt Processing Unit at full speed takes to clean the salt.")
+                .defineInRange("processingHours", d.msrProcessHours, 0.01, 1000.0);
+        MSR_BREED_TARGET = b.comment("A Salt Processing Unit skims off fissile above this concentration (Uranium-233 Oxide per bucket).")
+                .defineInRange("breedingTargetConcentration", d.msrBreedTarget, 0.5, 5.0);
+        MSR_PROCESSOR_FLUORINE = b.comment("Fluorine, mB per hour, a Salt Processing Unit at full speed uses.")
+                .defineInRange("processorFluorinePerHour", d.msrProcessorFluorinePerHour, 0.0, 100000.0);
         MSR_MAX_CONC = b.comment("Highest fissile concentration (Uranium-233 Oxide per bucket of salt) a Salt Feed Port tops the salt up to.",
                 "The shutdown margin is judged at this concentration.").defineInRange("maxConcentration", d.msrMaxConcentration, 0.5, 5.0);
         MSR_SPARGED_XENON = b.comment("Xenon worth at full power while a Sparger sweeps it out, in dollars. Without one, the xenon section's worth applies.")
@@ -527,6 +540,12 @@ public final class CnaConfig {
         p.msrTripInlet = MSR_TRIP_INLET.get();
         p.msrVesselLimit = MSR_VESSEL_LIMIT.get();
         p.msrBurnPerChannelHour = MSR_BURN.get();
+        p.msrBreedingRatio = MSR_BREEDING.get();
+        p.msrPaHalfLifeHours = MSR_PA_HALF_LIFE.get();
+        p.msrDecayTankCapacity = MSR_DECAY_TANK.get();
+        p.msrProcessHours = MSR_PROCESS_HOURS.get();
+        p.msrBreedTarget = MSR_BREED_TARGET.get();
+        p.msrProcessorFluorinePerHour = MSR_PROCESSOR_FLUORINE.get();
         p.msrMaxConcentration = MSR_MAX_CONC.get();
         p.msrSpargedXenonDollars = MSR_SPARGED_XENON.get();
         p.msrPrecursorDollars = MSR_PRECURSOR.get();

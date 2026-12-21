@@ -10,7 +10,7 @@ public interface SaltPart {
     enum Kind {
         VESSEL_WALL, SEALED_GRAPHITE, SALT_PORT, ROD_THIMBLE,
         SALT_PIPE, SALT_PUMP, PRIMARY_EXCHANGER, FREEZE_PLUG, SPARGER, FEED_PORT,
-        DRAIN_TANK, SALT_HEATER, OFF_GAS_TANK;
+        DRAIN_TANK, SALT_HEATER, OFF_GAS_TANK, PROCESSOR, DECAY_TANK;
 
         /** Part of the Core Vessel's shell. */
         public boolean shell() {

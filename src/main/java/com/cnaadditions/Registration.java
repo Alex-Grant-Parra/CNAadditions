@@ -45,6 +45,8 @@ import com.cnaadditions.msr.SaltFeedPortBlockEntity;
 import com.cnaadditions.msr.SaltPart;
 import com.cnaadditions.msr.SaltPartBlock;
 import com.cnaadditions.msr.SaltPipeBlock;
+import com.cnaadditions.msr.SaltProcessorBlock;
+import com.cnaadditions.msr.SaltProcessorBlockEntity;
 import com.cnaadditions.msr.SaltPumpBlock;
 import com.cnaadditions.msr.SaltPumpBlockEntity;
 import com.simibubi.create.content.processing.sequenced.SequencedAssemblyItem;
@@ -169,6 +171,9 @@ public final class Registration {
     public static final DeferredBlock<SaltPartBlock> SPARGER = block("sparger", p -> new SaltPartBlock(SaltPart.Kind.SPARGER, 2, p), nickelAlloy());
     public static final DeferredBlock<OffGasTankBlock> OFF_GAS_TANK = block("off_gas_tank", OffGasTankBlock::new, nickelAlloy());
     public static final DeferredBlock<SaltFeedPortBlock> FEED_PORT = block("feed_port", SaltFeedPortBlock::new, nickelAlloy());
+    /** Breeding: the unit that treats a side stream of the salt, and the tanks protactinium decays in. */
+    public static final DeferredBlock<SaltProcessorBlock> SALT_PROCESSOR = block("salt_processor", SaltProcessorBlock::new, nickelAlloy());
+    public static final DeferredBlock<SaltPartBlock> DECAY_TANK = block("decay_tank", p -> new SaltPartBlock(SaltPart.Kind.DECAY_TANK, 2, p), nickelAlloy());
     /** Fuel salt spilled from a broken loop, frozen solid: as radioactive as corium. */
     public static final DeferredBlock<Block> FROZEN_FUEL_SALT = block("frozen_fuel_salt", Block::new,
             BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_LIGHT_GREEN).strength(3f, 6f).requiresCorrectToolForDrops().sound(SoundType.GLASS).lightLevel(s -> 3));
@@ -363,6 +368,9 @@ public final class Registration {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PrimaryExchangerBlockEntity>> PRIMARY_EXCHANGER_BE =
             BLOCK_ENTITIES.register("primary_exchanger", () -> BlockEntityType.Builder
                     .of((pos, state) -> new PrimaryExchangerBlockEntity(Registration.PRIMARY_EXCHANGER_BE.get(), pos, state), PRIMARY_EXCHANGER.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SaltProcessorBlockEntity>> SALT_PROCESSOR_BE =
+            BLOCK_ENTITIES.register("salt_processor", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new SaltProcessorBlockEntity(Registration.SALT_PROCESSOR_BE.get(), pos, state), SALT_PROCESSOR.get()).build(null));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<OffGasTankBlockEntity>> OFF_GAS_TANK_BE =
             BLOCK_ENTITIES.register("off_gas_tank", () -> BlockEntityType.Builder
                     .of((pos, state) -> new OffGasTankBlockEntity(Registration.OFF_GAS_TANK_BE.get(), pos, state), OFF_GAS_TANK.get()).build(null));
@@ -420,6 +428,8 @@ public final class Registration {
                 output.accept(SALT_HEATER.get());
                 output.accept(SPARGER.get());
                 output.accept(OFF_GAS_TANK.get());
+                output.accept(SALT_PROCESSOR.get());
+                output.accept(DECAY_TANK.get());
                 output.accept(FEED_PORT.get());
                 output.accept(CALUTRON.get());
                 output.accept(FROZEN_FUEL_SALT.get());
@@ -554,6 +564,7 @@ public final class Registration {
             BlockStressValues.IMPACTS.register(TRITIUM_REMOVAL_UNIT.get(), () -> CnaConfig.params().tritiumRemovalStress);
             BlockStressValues.IMPACTS.register(SALT_PUMP.get(), () -> 4.0);
             BlockStressValues.IMPACTS.register(CALUTRON.get(), () -> CnaConfig.params().calutronStress);
+            BlockStressValues.IMPACTS.register(SALT_PROCESSOR.get(), () -> CnaConfig.params().msrProcessorStress);
         }));
     }
 
@@ -572,6 +583,8 @@ public final class Registration {
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, TRITIUM_REMOVAL_UNIT_BE.get(), (be, side) -> be.fluidHandler());
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, PRIMARY_EXCHANGER_BE.get(), (be, side) -> be.fluidHandler());
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, OFF_GAS_TANK_BE.get(), (be, side) -> be.fluidHandler());
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, SALT_PROCESSOR_BE.get(), (be, side) -> be.fluidHandler(side));
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, SALT_PROCESSOR_BE.get(), (be, side) -> be.itemHandler());
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, SALT_FEED_PORT_BE.get(), (be, side) -> be.itemHandler());
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, CALUTRON_BE.get(), (be, side) -> be.itemHandler());
     }

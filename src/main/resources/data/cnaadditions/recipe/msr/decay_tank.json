@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "N": {
+      "item": "cnaadditions:nickel_alloy_sheet"
+    },
+    "S": {
+      "item": "create:sturdy_sheet"
+    },
+    "D": {
+      "item": "cnaadditions:drain_tank"
+    }
+  },
+  "pattern": [
+    "NSN",
+    "SDS",
+    "NSN"
+  ],
+  "result": {
+    "id": "cnaadditions:decay_tank",
+    "count": 1
+  }
+}

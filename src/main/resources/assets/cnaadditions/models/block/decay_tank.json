@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "side": "cnaadditions:block/decay_tank_side",
+    "end": "cnaadditions:block/decay_tank_top"
+  }
+}

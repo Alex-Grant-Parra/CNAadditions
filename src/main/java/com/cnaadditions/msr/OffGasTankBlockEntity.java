@@ -40,6 +40,8 @@ public class OffGasTankBlockEntity extends SmartBlockEntity implements IHaveGogg
     };
     /** Fission gas held, in units of what a full-power channel sweeps out in 100 ticks. */
     private double gas;
+    /** Tritium swept out with it, curies. It does not decay away; a Tritium Removal Unit takes it out. */
+    private double tritium;
     /** Helium used but less than 1 mB yet. */
     private double carry;
     private boolean dirty;
@@ -81,6 +83,27 @@ public class OffGasTankBlockEntity extends SmartBlockEntity implements IHaveGogg
         }
     }
 
+    public void addTritium(double curies) {
+        if (curies > 0) {
+            tritium += curies;
+            changed();
+        }
+    }
+
+    public double tritium() {
+        return tritium;
+    }
+
+    /** Takes up to {@code curies} of tritium out, and returns what was taken. */
+    public double removeTritium(double curies) {
+        double taken = Math.min(tritium, curies);
+        if (taken > 0) {
+            tritium -= taken;
+            changed();
+        }
+        return taken;
+    }
+
     public double gas() {
         return gas;
     }
@@ -92,10 +115,11 @@ public class OffGasTankBlockEntity extends SmartBlockEntity implements IHaveGogg
     /** Lets the fission gas out, as when the tank is broken. */
     public void release() {
         Params p = CnaConfig.params();
-        double units = gas;
+        double units = gas, curies = tritium;
         gas = 0;
-        if (units > 0 && level instanceof ServerLevel server && p.offGasFallout > 0 && p.explosionFallout)
-            Fallout.get(server).deposit(server, worldPosition, Math.min(p.falloutMax, units * p.offGasFallout), 2);
+        tritium = 0;
+        if ((units > 0 || curies > 0) && level instanceof ServerLevel server && p.offGasFallout > 0 && p.explosionFallout)
+            Fallout.get(server).deposit(server, worldPosition, Math.min(p.falloutMax, units * p.offGasFallout + curies * p.msrTritiumFallout), 2);
     }
 
     private void changed() {
@@ -129,6 +153,7 @@ public class OffGasTankBlockEntity extends SmartBlockEntity implements IHaveGogg
         super.write(tag, registries, clientPacket);
         tag.put("Helium", helium.writeToNBT(registries, new CompoundTag()));
         tag.putDouble("Gas", gas);
+        tag.putDouble("Tritium", tritium);
         tag.putDouble("Carry", carry);
         tag.putInt("Signal", signal);
     }
@@ -138,6 +163,7 @@ public class OffGasTankBlockEntity extends SmartBlockEntity implements IHaveGogg
         super.read(tag, registries, clientPacket);
         helium.readFromNBT(registries, tag.getCompound("Helium"));
         gas = tag.getDouble("Gas");
+        tritium = tag.getDouble("Tritium");
         carry = tag.getDouble("Carry");
         signal = tag.getInt("Signal");
     }
@@ -148,6 +174,8 @@ public class OffGasTankBlockEntity extends SmartBlockEntity implements IHaveGogg
         tooltip.add(CoolantPortBlockEntity.tankLine("cnaadditions.goggles.off_gas.helium", helium));
         tooltip.add(Component.literal("    ").append(Component.translatable("cnaadditions.goggles.off_gas.gas",
                 String.format(Locale.ROOT, "%.0f", gas))).withStyle(gas > 0 ? ChatFormatting.GOLD : ChatFormatting.GRAY));
+        tooltip.add(Component.literal("    ").append(Component.translatable("cnaadditions.goggles.off_gas.tritium",
+                String.format(Locale.ROOT, "%.0f", tritium))).withStyle(ChatFormatting.GRAY));
         return true;
     }
 }

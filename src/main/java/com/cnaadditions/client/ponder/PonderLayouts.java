@@ -204,6 +204,9 @@ public final class PonderLayouts {
     public static final BlockPos MSR_PLUG = new BlockPos(4, 3, 5), MSR_FAN = new BlockPos(4, 3, 4);
     public static final BlockPos[] MSR_DRAINS = {new BlockPos(4, 2, 5), new BlockPos(4, 2, 4), new BlockPos(4, 2, 6), new BlockPos(3, 2, 5), new BlockPos(5, 2, 5)};
     public static final BlockPos MSR_DRAIN_HEATER = new BlockPos(2, 2, 5), MSR_LOOP_HEATER = new BlockPos(2, 4, 4);
+    /** Breeding: the Salt Processing Unit beside the loop's down leg, its Decay Tanks, and the Tritium Removal Unit. */
+    public static final BlockPos MSR_PROCESSOR = new BlockPos(0, 9, 5), MSR_TRITIUM = new BlockPos(0, 8, 4);
+    public static final BlockPos[] MSR_DECAY_TANKS = {new BlockPos(0, 9, 6), new BlockPos(0, 10, 6), new BlockPos(0, 11, 6)};
 
     // calutron: the Calutron on a motor, with a funnel north to feed it.
     public static final BlockPos CALUTRON = new BlockPos(2, 2, 2);
@@ -527,6 +530,10 @@ public final class PonderLayouts {
         set.accept(MSR_PLUG, Registration.FREEZE_PLUG.get().defaultBlockState());
         set.accept(MSR_FAN, block("create", "encased_fan").setValue(BlockStateProperties.FACING, Direction.SOUTH));
         motor(set, MSR_FAN.north(), Direction.SOUTH);
+        set.accept(MSR_PROCESSOR, Registration.SALT_PROCESSOR.get().defaultBlockState());
+        set.accept(MSR_TRITIUM, Registration.TRITIUM_REMOVAL_UNIT.get().defaultBlockState());
+        for (BlockPos unit : new BlockPos[] {MSR_PROCESSOR, MSR_TRITIUM}) motor(set, unit.below(), Direction.UP);
+        for (BlockPos t : MSR_DECAY_TANKS) set.accept(t, Registration.DECAY_TANK.get().defaultBlockState());
         for (BlockPos t : MSR_DRAINS) {
             set.accept(t, Registration.DRAIN_TANK.get().defaultBlockState());
             set.accept(t.below(), block("create", "andesite_casing"));
