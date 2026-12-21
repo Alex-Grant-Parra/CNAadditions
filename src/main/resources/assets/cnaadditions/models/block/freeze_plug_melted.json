@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "cnaadditions:block/salt_pipe_end",
+    "side": "cnaadditions:block/freeze_plug_side_melted"
+  }
+}

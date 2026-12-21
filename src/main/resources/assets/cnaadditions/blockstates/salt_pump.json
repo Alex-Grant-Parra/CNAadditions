@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "cnaadditions:block/salt_pump"
+    }
+  }
+}

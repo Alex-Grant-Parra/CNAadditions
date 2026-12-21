@@ -20,6 +20,10 @@ import com.cnaadditions.reactor.physics.FluxSplit;
 import com.cnaadditions.reactor.physics.Outage;
 import com.cnaadditions.reactor.physics.OverrideMode;
 import com.cnaadditions.reactor.physics.PrimaryLoop;
+import com.cnaadditions.reactor.physics.SaltLoop;
+import com.cnaadditions.msr.MsrPlant;
+import com.cnaadditions.msr.SaltFeed;
+import com.cnaadditions.msr.SaltFeedPortBlockEntity;
 import java.util.EnumSet;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
@@ -69,7 +73,7 @@ import org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntit
 public class ReactorControllerBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {
     public enum Status {
         NO_REACTOR(false), NO_CONTROL_RODS(false), LOW_SHUTDOWN_MARGIN(false), SECONDARY(false), NO_COOLANT(false), MIXED_COOLANT(false), WRONG_COOLANT(false),
-        VESSEL_OPEN(false), NO_PRESSURISER(false), NO_PEBBLE_COLUMN(false),
+        VESSEL_OPEN(false), NO_PRESSURISER(false), NO_PEBBLE_COLUMN(false), VESSEL_INCOMPLETE(false), SALT_LOOP_INCOMPLETE(false),
         SHUT_DOWN(true), STARTING(true), RUNNING(true), TRIPPED(true);
 
         public final boolean operating;
@@ -122,6 +126,15 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
     private final List<ReliefValveBlockEntity> reliefValves = new ArrayList<>();
     /** Pebble bed: columns with a hopper over them and an outlet under them, and the channels in them. */
     private int pebbleColumns, pebbleChannels;
+    /** Molten salt: the plant as last scanned (null when this is no molten salt reactor), and its fuel salt. */
+    @Nullable
+    private MsrPlant plant;
+    private final SaltLoop salt = new SaltLoop();
+    private boolean sparging;
+    private int feedCooldown, leakCheckIn;
+    /** The last salt model inputs, for the readout. */
+    @Nullable
+    private SaltLoop.Inputs lastSaltInputs;
     /** Channels the automatic refuelling ports reach. */
     private final List<ReactorRodBlockEntity> refuellable = new ArrayList<>();
     /** Assemblies the outage under way replaces: channel and burnup when chosen. */
@@ -253,6 +266,11 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         super.tick();
         if (level == null || level.isClientSide) return;
         Params p = CnaConfig.params();
+        if (plant != null && salt.inLoop() > 0 && (--leakCheckIn <= 0 || rescanIn <= 1)) {
+            leakCheckIn = 10;
+            BlockPos hole = plant.missingPart(level);
+            if (hole != null) leak(hole, p);
+        }
         if (structure == null || --rescanIn <= 0 || partsRemoved()) rescan(p);
         frozen = structure == null || structure.incomplete || !chunksTicking();
         if (!frozen && status.operating) run(p);
@@ -293,6 +311,11 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         controlRods.clear();
         for (BlockPos pos : s.fuelRods) if (level.getBlockEntity(pos) instanceof ReactorRodBlockEntity r) fuelRods.add(r);
         for (BlockPos pos : s.controlRods) if (level.getBlockEntity(pos) instanceof ControlRodBlockEntity r) controlRods.add(r);
+        if (s.moltenSalt()) {
+            rescanMoltenSalt(s, p);
+            return;
+        }
+        plant = null;
 
         // Worth grows with the number of fuel rods beside the control rod, up to four.
         rodWorth = new double[controlRods.size()];
@@ -349,6 +372,225 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
             for (ControlRodBlockEntity rod : controlRods) rod.update(rod.insertion(), ControlRodBlockEntity.Drive.IDLE);
         }
         if (before != status) setChanged();
+    }
+
+    // ------------------------------------------------------------------ molten salt
+
+    /**
+     * A molten salt reactor: checks the plant, gives full worth to the control rods standing in its thimbles, and judges
+     * the shutdown margin with the richest salt a Salt Feed Port allows, cold (the salt and graphite at freezing point).
+     */
+    private void rescanMoltenSalt(ReactorStructure s, Params p) {
+        MsrPlant m = MsrPlant.scan(level, s, p);
+        plant = m;
+        Set<BlockPos> thimbles = new HashSet<>(m.thimbles);
+        rodWorth = new double[controlRods.size()];
+        List<ControlRod> allIn = new ArrayList<>();
+        int inCore = 0;
+        for (int i = 0; i < controlRods.size(); i++) {
+            ControlRodBlockEntity rod = controlRods.get(i);
+            boolean inThimble = thimbles.contains(rod.getBlockPos().below());
+            rodWorth[i] = inThimble ? p.worth(rod.rodType()) : 0;
+            if (inThimble) inCore++;
+            allIn.add(new ControlRod(rod.rodType(), rodWorth[i], 1));
+        }
+        fuelNeighbours = new int[0][];
+        coolantPorts.clear();
+        channelTanks = List.of();
+        pebbleColumns = 0;
+        moderation = m.valid() ? 1 : 0;
+        if (m.valid()) {
+            double kWorst = Math.max(p.msrK(p.msrMaxConcentration, 0, 0), salt.kInfinity(p)) * SaltLoop.leakage(m.meanSide(), p);
+            double cold = p.beta * (p.msrSaltCoefficient + p.msrGraphiteCoefficient) * (p.msrFreezeTemp - p.msrReferenceTemp());
+            double rho = (kWorst - 1) / kWorst + cold;
+            for (ControlRod r : allIn) rho -= r.worth;
+            shutdownMargin = -rho;
+            for (BlockPos pos : m.feeds) if (level.getBlockEntity(pos) instanceof SaltFeedPortBlockEntity port) port.link(worldPosition);
+        } else {
+            shutdownMargin = 0;
+        }
+        ReactorType newType = m.valid() ? ReactorType.MOLTEN_SALT : ReactorType.UNCLASSIFIED;
+        if (newType != type) {
+            if (status.operating && !core.tripped() && core.power() > 1e-3) core.forceTrip(TripReason.CORE_CHANGED);
+            type = newType;
+            setChanged();
+        }
+        panels.clear();
+        for (BlockPos c : s.controllers) for (Direction d : Direction.values()) {
+            if (level.getBlockEntity(c.relative(d)) instanceof OverridePanelBlockEntity) panels.add(c.relative(d));
+        }
+        containment = m.valid() ? Containment.scan(level, worldPosition, p) : Containment.NONE;
+
+        Status before = status;
+        if (!primary.equals(worldPosition)) status = Status.SECONDARY;
+        else if (!m.valid()) status = switch (m.problem) {
+            case VESSEL_SHAPE, VESSEL_SIZE, VESSEL_GAP, VESSEL_INTERIOR, THIMBLE_PLACE -> Status.VESSEL_INCOMPLETE;
+            default -> Status.SALT_LOOP_INCOMPLETE;
+        };
+        else if (inCore == 0) status = Status.NO_CONTROL_RODS;
+        else if (shutdownMargin < requiredShutdownMargin(p)) status = Status.LOW_SHUTDOWN_MARGIN;
+        else if (!status.operating) status = core.tripped() ? Status.TRIPPED : Status.SHUT_DOWN;
+        owned.clear();
+        if (!status.operating) for (ControlRodBlockEntity rod : controlRods) rod.update(rod.insertion(), ControlRodBlockEntity.Drive.IDLE);
+        if (before != status) setChanged();
+    }
+
+    /**
+     * One tick of a molten salt reactor: the salt model with what the world gives it (pumps, heaters, the plug's fan,
+     * the exchangers' coolant salt, helium), then the core with the salt's reactivity, then the results back into the
+     * world. A vessel past its temperature limit fails and the salt leaks.
+     */
+    private void runMoltenSalt(Params p) {
+        if (plant == null || !plant.valid()) return;
+        ReactorCore.Inputs in = new ReactorCore.Inputs();
+        List<ControlRod> rods = readRods();
+        in.rods = rods;
+        overrides = activeOverrides(p);
+        in.overrides.addAll(overrides);
+        in.targetPower = readTarget(p);
+        in.scramSignal = scramSignal();
+        in.autoRestart = autoRestart;
+        in.type = type;
+        if (feedCooldown > 0) feedCooldown--;
+
+        double rated = plant.ratedHeat(baseRodHeat(), p);
+        SaltLoop.Inputs si = plant.inputs(level, core.thermalPower(), core.power() * (1 - p.decayFraction()), in.targetPower > 0, rated, p);
+        salt.step(si, p);
+        lastSaltInputs = si;
+        sparging = salt.filled() && salt.flow() > 0.05 && !plant.spargerTanks(level).isEmpty();
+        plant.apply(level, salt, core, sparging, p);
+
+        double fill = plant.coreVolume > 0 ? salt.coreSalt(si) / plant.coreVolume : 0;
+        double k = salt.kInfinity(p) * SaltLoop.leakage(plant.meanSide(), p);
+        if (fill > 0.01 && k > 0) {
+            in.fuelledRods = Math.max(1, (int) Math.round(plant.channels * fill));
+            in.fuelKSum = k * (0.5 + 0.5 * fill) * (in.fuelledRods + p.leakageRods);
+        }
+        in.saltRho = salt.reactivity(p);
+        // The fuel's k is reckoned with the Sparger running; without it xenon builds up to its full worth.
+        in.xenonReference = Math.min(p.msrSpargedXenonDollars, p.xenonDollars);
+        in.xenonStripping = sparging ? SaltLoop.xenonStripping(p) : 0;
+        in.saltFilled = salt.filled() && !salt.frozen(p);
+        in.saltInlet = salt.inletTemp();
+        in.saltOutlet = salt.outletTemp();
+        in.saltFlow = salt.flow();
+
+        core.step(in, p);
+        lastInputs = in;
+        lastRods = rods;
+        for (int i = 0; i < rods.size(); i++) {
+            ControlRod rod = rods.get(i);
+            ControlRodBlockEntity.Drive drive = core.tripped() ? ControlRodBlockEntity.Drive.SCRAM
+                    : rod.automatic() ? ControlRodBlockEntity.Drive.AUTOMATIC : ControlRodBlockEntity.Drive.MANUAL;
+            controlRods.get(i).update(rod.insertion, drive);
+        }
+        if (salt.inLoop() > 0 && salt.outletTemp() > p.msrVesselLimit && level instanceof ServerLevel) {
+            // The vessel wall gives way where it is weakest: at a random point of its shell.
+            List<BlockPos> walls = new ArrayList<>(plant.shell);
+            BlockPos hole = walls.get(level.random.nextInt(walls.size()));
+            level.removeBlock(hole, false);
+            leak(hole, p);
+            return;
+        }
+        double power = core.power();
+        if (core.tripped()) status = Status.TRIPPED;
+        else if (in.targetPower <= 0 && power < 1e-3) status = Status.SHUT_DOWN;
+        else if (power < 0.95 * in.targetPower) status = Status.STARTING;
+        else status = Status.RUNNING;
+        setChanged();
+    }
+
+    /**
+     * A block that held fuel salt is gone: the salt in the loop pours out of the hole and freezes into Frozen Fuel Salt,
+     * taking its share of the fuel with it, and its fission gas escapes unless a containment building holds it.
+     */
+    private void leak(BlockPos hole, Params p) {
+        double lost = salt.leak(salt.inLoop());
+        core.forceTrip(TripReason.SALT_DRAINED);
+        setChanged();
+        if (lost <= 0 || !(level instanceof ServerLevel server)) return;
+        MsrPlant.spill(level, hole, lost);
+        if (!containment.contained && p.explosionFallout) ReactorAccident.release(server, hole, 4 + lost / 1000, p);
+        structure = null; // rescan what is left next tick
+    }
+
+    /** True for a molten salt reactor that asks for fissile make-up at its Salt Feed Ports. */
+    public boolean msrWantsFissile() {
+        return type == ReactorType.MOLTEN_SALT && status.operating && core.fuelLimited(CnaConfig.params());
+    }
+
+    /**
+     * An item offered to a Salt Feed Port. Salt goes into the pool while the Drain Tanks can hold all of it. A capsule goes
+     * in only while the core asks for fissile make-up (or is not running), at most one every {@link Params#portSwapInterval}
+     * seconds, and never past {@link Params#msrMaxConcentration}. Returns whether it was (or would be) taken.
+     */
+    public boolean msrFeed(ItemStack stack, boolean simulate) {
+        if (type != ReactorType.MOLTEN_SALT || plant == null || !plant.valid() || !status.operating) return false;
+        SaltFeed f = SaltFeed.of(stack);
+        if (f == null) return false;
+        Params p = CnaConfig.params();
+        if (!f.capsule()) {
+            if (salt.salt() + f.mb() > plant.drainCapacity) return false;
+            if (!simulate) {
+                salt.addSalt(f.mb(), f.u233(), f.u235(), f.u238(), f.thorium());
+                setChanged();
+            }
+            return true;
+        }
+        if (feedCooldown > 0 || salt.salt() <= 0) return false;
+        double after = (salt.u233() + f.u233() + p.msrU235Worth * (salt.u235() + f.u235())) / (salt.salt() / 1000);
+        if (after > p.msrMaxConcentration) return false;
+        boolean running = salt.filled() && !core.tripped() && core.power() > 1e-3;
+        if (running && !core.fuelLimited(p)) return false;
+        if (!simulate) {
+            salt.addFissile(f.u233(), f.u235(), f.u238());
+            feedCooldown = (int) Math.round(p.portSwapInterval * 20);
+            setChanged();
+        }
+        return true;
+    }
+
+    public SaltLoop salt() {
+        return salt;
+    }
+
+    @Nullable
+    public MsrPlant plant() {
+        return plant;
+    }
+
+    /** True while a molten salt core's Sparger sweeps its xenon out. */
+    public boolean sparging() {
+        return sparging;
+    }
+
+    /** The control rods as the core sees them: their insertion and worth, and the target their own redstone sets. */
+    private List<ControlRod> readRods() {
+        List<ControlRod> rods = new ArrayList<>(controlRods.size());
+        for (int i = 0; i < controlRods.size(); i++) {
+            ControlRodBlockEntity be = controlRods.get(i);
+            ControlRod rod = new ControlRod(be.rodType(), rodWorth[i], be.insertion());
+            int signal = level.getBestNeighborSignal(be.getBlockPos());
+            if (signal > 0) rod.manualTarget = (signal - 1) / 14.0;
+            rods.add(rod);
+        }
+        return rods;
+    }
+
+    /** Redstone on top: strength / 15 of full power, or of the Overpower limit while that override is on; else the setting. */
+    private double readTarget(Params p) {
+        int setpoint = level.getSignal(worldPosition.above(), Direction.UP);
+        double top = overrides.contains(OverrideMode.OVERPOWER) ? p.overpowerLimit : 1;
+        return setpoint > 0 ? setpoint / 15.0 * top : targetSetting.getValue() / 100.0;
+    }
+
+    /** Redstone on any other face is SCRAM. Panels are not SCRAM inputs: their own redstone only switches them on. */
+    private boolean scramSignal() {
+        for (Direction d : Direction.values()) {
+            if (d != Direction.UP && level.getSignal(worldPosition.relative(d), d) > 0
+                    && !(level.getBlockEntity(worldPosition.relative(d)) instanceof OverridePanelBlockEntity)) return true;
+        }
+        return false;
     }
 
     /**
@@ -654,6 +896,10 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
     }
 
     private void run(Params p) {
+        if (type == ReactorType.MOLTEN_SALT) {
+            runMoltenSalt(p);
+            return;
+        }
         ReactorCore.Inputs in = new ReactorCore.Inputs();
         double sum = 0, hottest = 0, moderatedKSum = 0, levels = 0;
         boolean candu = type == ReactorType.CANDU && channelTanks.size() == fuelRods.size();
@@ -681,30 +927,16 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         in.hottestFraction = meltdown > 0 ? hottest / meltdown : 0;
         in.heatAddedLastTick = heatAddedLastTick;
 
-        List<ControlRod> rods = new ArrayList<>(controlRods.size());
-        for (int i = 0; i < controlRods.size(); i++) {
-            ControlRodBlockEntity be = controlRods.get(i);
-            ControlRod rod = new ControlRod(be.rodType(), rodWorth[i], be.insertion());
-            int signal = level.getBestNeighborSignal(be.getBlockPos());
-            if (signal > 0) rod.manualTarget = (signal - 1) / 14.0;
-            rods.add(rod);
-        }
+        List<ControlRod> rods = readRods();
         in.rods = rods;
 
         overrides = activeOverrides(p);
         in.overrides.addAll(overrides);
-        // Redstone on top: strength / 15 of full power, or of the Overpower limit while that override is on.
-        int setpoint = level.getSignal(worldPosition.above(), Direction.UP);
-        double top = overrides.contains(OverrideMode.OVERPOWER) ? p.overpowerLimit : 1;
-        in.targetPower = setpoint > 0 ? setpoint / 15.0 * top : targetSetting.getValue() / 100.0;
+        in.targetPower = readTarget(p);
         // CANDU setback: a hot moderator lowers the target, never trips. Power comes back by itself as it cools.
         setback = candu ? p.setback(hottestModerator(p)) : 1;
         in.targetPower *= setback;
-        for (Direction d : Direction.values()) {
-            // Panels are not SCRAM inputs: their own redstone only switches them on.
-            if (d != Direction.UP && level.getSignal(worldPosition.relative(d), d) > 0
-                    && !(level.getBlockEntity(worldPosition.relative(d)) instanceof OverridePanelBlockEntity)) in.scramSignal = true;
-        }
+        in.scramSignal = scramSignal();
         in.autoRestart = autoRestart;
         in.type = type;
         if (type == ReactorType.PWR) preparePwr(in, p);
@@ -1041,6 +1273,11 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         tag.putDouble("CoolantCarry", coolantCarry);
         tag.putDouble("Hydrogen", hydrogen);
         tag.putBoolean("ExplosionHandled", explosionHandled);
+        if (type == ReactorType.MOLTEN_SALT || salt.salt() > 0) {
+            CompoundTag m = new CompoundTag();
+            salt.save(m);
+            tag.put("Salt", m);
+        }
         if (type == ReactorType.PWR) {
             CompoundTag l = new CompoundTag();
             loop.save(l);
@@ -1074,6 +1311,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         coolantCarry = tag.getDouble("CoolantCarry");
         hydrogen = tag.getDouble("Hydrogen");
         explosionHandled = tag.getBoolean("ExplosionHandled");
+        if (tag.contains("Salt")) salt.load(tag.getCompound("Salt"));
         if (tag.contains("Pwr")) {
             CompoundTag l = tag.getCompound("Pwr");
             loop.load(l);
@@ -1173,6 +1411,48 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         readout.putBoolean("XenonOn", p.xenonDollars > 0);
         readout.putBoolean("XenonRising", core.xenonRising(p));
         readout.putDouble("XenonWait", core.tripped() ? core.xenonWait() : 0);
+        saltReadout(p);
+    }
+
+    /** A molten salt plant's state: its salt, temperatures, plug, gas and heaters; or what is wrong with its build. */
+    private void saltReadout(Params p) {
+        MsrPlant m = plant;
+        readout.putString("MsrProblem", m == null || m.valid() ? "" : m.problem.name());
+        readout.putString("MsrProblemAt", m == null || m.problemAt == null ? "" : m.problemAt.toShortString());
+        if (m == null || !m.valid()) return;
+        readout.putString("SaltPhase", salt.phase().name());
+        readout.putDouble("SaltInlet", salt.inletTemp());
+        readout.putDouble("SaltOutlet", salt.outletTemp());
+        readout.putDouble("SaltGraphite", salt.graphiteTemp());
+        readout.putDouble("SaltDrain", salt.drainTemp());
+        readout.putDouble("SaltFlow", salt.flow());
+        readout.putDouble("SaltInLoop", salt.inLoop());
+        readout.putDouble("SaltTotal", salt.salt());
+        readout.putDouble("SaltFull", m.fullVolume());
+        readout.putDouble("SaltDrainCapacity", m.drainCapacity);
+        readout.putDouble("Fissile", salt.concentration(p));
+        readout.putDouble("KInf", salt.kInfinity(p));
+        readout.putInt("Channels", m.channels);
+        readout.putString("CoreSize", m.sideX + "x" + m.sideY + "x" + m.sideZ);
+        readout.putDouble("Plug", salt.plug());
+        readout.putBoolean("Fan", m.fanRunning(level));
+        readout.putBoolean("DrainDemand", salt.drainDemand());
+        readout.putBoolean("Sparging", sparging);
+        readout.putInt("Spargers", m.spargers.size());
+        readout.putDouble("Helium", m.helium(level));
+        readout.putBoolean("LoopFrozen", salt.frozen(p));
+        readout.putBoolean("DrainFrozen", salt.drainFrozen(p));
+        SaltLoop.Inputs si = lastSaltInputs;
+        readout.putDouble("LoopHeat", si == null ? 0 : si.loopHeat);
+        readout.putDouble("DrainHeat", si == null ? 0 : si.drainHeat);
+        readout.putInt("LoopHeaters", m.loopHeaters.size());
+        readout.putInt("DrainHeaters", m.drainHeaters.size());
+        readout.putDouble("PumpFlow", si == null ? 0 : si.pumpFlow);
+        readout.putDouble("PumpNeeded", m.channels * p.msrCirculation);
+        readout.putBoolean("ExchangerForced", si != null && si.exchangerForced);
+        readout.putDouble("Exchanged", salt.exchanged() / Math.max(1e-9, m.ratedHeat(baseRodHeat(), p)));
+        readout.putBoolean("FuelLimited", core.fuelLimited(p));
+        readout.putDouble("Burnup", Double.NaN);
     }
 
     /** Mean burnup of the assemblies in the reactor's channels, 0 to 1; NaN when no channel holds one. */

@@ -1,0 +1,18 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:emerald"
+    }
+  ],
+  "processing_time": 250,
+  "results": [
+    {
+      "id": "cnaadditions:beryl_powder"
+    },
+    {
+      "id": "create:experience_nugget",
+      "chance": 0.5
+    }
+  ]
+}

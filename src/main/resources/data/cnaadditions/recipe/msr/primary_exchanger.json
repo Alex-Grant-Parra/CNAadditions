@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "P": {
+      "item": "cnaadditions:salt_pipe"
+    },
+    "S": {
+      "item": "cnaadditions:nickel_alloy_sheet"
+    },
+    "T": {
+      "item": "create:fluid_tank"
+    }
+  },
+  "pattern": [
+    "PSP",
+    "STS",
+    "PSP"
+  ],
+  "result": {
+    "id": "cnaadditions:primary_exchanger",
+    "count": 1
+  }
+}

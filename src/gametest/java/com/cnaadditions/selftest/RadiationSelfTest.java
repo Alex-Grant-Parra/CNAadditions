@@ -308,15 +308,17 @@ final class RadiationSelfTest {
                 si.equals("0.010 mSv/s 1.50 Sv") && soviet.equals("3.6 R/h 3.60 mR/h 3.6 R 150.0 R"));
 
         Map<BlockPos, Radiation.Emitter> emitters = Radiation.emitters(level);
-        int rods = 0, controlled = 0, plain = 0;
+        int rods = 0, controlled = 0, plain = 0, salt = 0;
         for (var e : emitters.entrySet()) {
+            // A molten salt reactor's fuel is in its salt: its core, pumps, exchangers and drain tanks radiate instead.
+            if (level.getBlockState(e.getKey()).getBlock() instanceof com.cnaadditions.msr.SaltPart) salt++;
             if (!(level.getBlockState(e.getKey()).getBlock() instanceof ReactorRodBlock)) continue;
             rods++;
             if (level.getBlockEntity(e.getKey()) instanceof ControlledRod c && c.cnaadditions$getController() != null) controlled++;
             else if (Math.abs(e.getValue().strength() - Radiation.params().rodStrength * Radiation.params().strength) < 1e-9) plain++;
         }
-        check.accept(String.format("running reactors radiate from their fuel channels: %d emitters, all %d on reactor rods (%d controlled, %d CNA rods at full strength)",
-                emitters.size(), rods, controlled, plain), rods == emitters.size() && controlled > 0 && plain > 0);
+        check.accept(String.format("running reactors radiate from their fuel channels: %d emitters, %d on reactor rods (%d controlled, %d CNA rods at full strength), %d on salt plants",
+                emitters.size(), rods, controlled, plain, salt), rods + salt == emitters.size() && controlled > 0 && plain > 0);
     }
 
     private static Pig dosed(ServerLevel level, BlockPos b, int z, double dose) {

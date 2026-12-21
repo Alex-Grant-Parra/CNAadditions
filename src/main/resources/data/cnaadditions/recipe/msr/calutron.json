@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "M": {
+      "item": "create_new_age:netherite_magnet"
+    },
+    "S": {
+      "item": "cnaadditions:nickel_alloy_sheet"
+    },
+    "P": {
+      "item": "create:precision_mechanism"
+    },
+    "H": {
+      "item": "create:shaft"
+    }
+  },
+  "pattern": [
+    "MSM",
+    "SPS",
+    "MHM"
+  ],
+  "result": {
+    "id": "cnaadditions:calutron",
+    "count": 1
+  }
+}

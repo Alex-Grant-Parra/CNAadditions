@@ -80,24 +80,24 @@ public enum FuelKind {
             case NATURAL_URANIUM -> p.naturalK(burnup) * switch (type) {
                 case MAGNOX, CANDU -> 1.0;
                 case RBMK, PWR -> p.naturalLightWaterFactor;
-                case PEBBLE_BED, UNCLASSIFIED -> p.naturalUnmoderatedFactor;
+                case PEBBLE_BED, MOLTEN_SALT, UNCLASSIFIED -> p.naturalUnmoderatedFactor;
             };
             case LEU_2 -> p.leu2K(burnup) * switch (type) {
                 case RBMK -> 1.0;
                 case MAGNOX, CANDU -> p.leu2MagnoxFactor;
                 case PWR -> p.leu2PwrFactor;
-                case PEBBLE_BED, UNCLASSIFIED -> p.leu2UnmoderatedFactor;
+                case PEBBLE_BED, MOLTEN_SALT, UNCLASSIFIED -> p.leu2UnmoderatedFactor;
             };
             case LEU_45 -> p.leu45K(burnup) * switch (type) {
                 case PWR -> 1.0;
                 case RBMK, MAGNOX, CANDU, PEBBLE_BED -> p.leu45GraphiteFactor;
-                case UNCLASSIFIED -> p.leu45UnmoderatedFactor;
+                case MOLTEN_SALT, UNCLASSIFIED -> p.leu45UnmoderatedFactor;
             };
             case THORIUM_U233 -> p.thoriumK(burnup) * switch (type) {
                 case MAGNOX, CANDU -> 1.0;
                 case RBMK, PWR -> p.thoriumLightWaterFactor;
                 case PEBBLE_BED -> 1.0;
-                case UNCLASSIFIED -> p.thoriumUnmoderatedFactor;
+                case MOLTEN_SALT, UNCLASSIFIED -> p.thoriumUnmoderatedFactor;
             };
             case THORIUM_BLANKET, CANDU_BLANKET -> p.blanketK(burnup);
             case CANDU_NATURAL -> p.canduNaturalK(burnup) * (type == ReactorType.CANDU ? 1 : p.bundleOutOfPlaceFactor);

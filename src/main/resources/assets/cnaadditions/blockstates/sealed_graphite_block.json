@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "cnaadditions:block/sealed_graphite_block"
+    }
+  }
+}

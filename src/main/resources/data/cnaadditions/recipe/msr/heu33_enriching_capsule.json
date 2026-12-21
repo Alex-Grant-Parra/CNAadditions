@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "cnaadditions:heu33_uranium_tetrafluoride"
+    },
+    {
+      "item": "cnaadditions:nickel_alloy_sheet"
+    }
+  ],
+  "result": {
+    "id": "cnaadditions:heu33_enriching_capsule",
+    "count": 10
+  }
+}

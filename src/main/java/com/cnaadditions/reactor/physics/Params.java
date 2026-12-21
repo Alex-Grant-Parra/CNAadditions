@@ -299,6 +299,89 @@ public final class Params {
     /** Seconds between two pebbles falling into the empty channels of a column as it fills. */
     public double pebbleFillSeconds = 2;
 
+    // --- Molten salt reactor (fuel dissolved in FLiBe salt, pumped round a Core Vessel of Sealed Graphite).
+    /** Heat per channel (every 4 Sealed Graphite Blocks) at 100% power, relative to CNA's rod heat: the most of any type. */
+    public double msrHeat = 2.5;
+    /** Sealed Graphite Blocks that count as one channel, and the fuel salt each block holds in its channels, mB. */
+    public int msrGraphitePerChannel = 4, msrSaltPerGraphite = 250;
+    /** Fuel salt each loop block holds, mB: Salt Pipe, Salt Pump, Primary Heat Exchanger, other loop parts (ports, plug, sparger, feed). */
+    public int msrSaltPerPipe = 100, msrSaltPerPump = 250, msrSaltPerExchanger = 500, msrSaltPerPart = 100;
+    /** Fuel salt one Drain Tank holds, mB. The tanks together must hold the whole inventory. */
+    public int msrDrainTankCapacity = 8000;
+    /** Pump flow one channel needs at 100% power, mB/t: a Salt Pump moves |RPM| / 2 mB/t, as a Create pump does. */
+    public double msrCirculation = 2;
+    /** Coolant salt one channel heats at 100% power, mB/t, and the heat each mB carries (2 x 37.5 = 2.5 x CNA's 30). */
+    public double msrCoolantCirculation = 2, coolantSaltHeatPerMb = 37.5;
+    /** Coolant salt coming back to a Primary Heat Exchanger, degrees C: the coldest it can bring the fuel salt to. */
+    public double coolantSaltColdTemp = 460;
+    /** Salt temperatures at full power and flow, degrees C: core inlet and outlet (as the Molten Salt Breeder Reactor). */
+    public double msrInlet = 565, msrOutlet = 700;
+    /** Fuel salt freezes here (FLiBe alone at 459 C); the plant fills only above {@code msrFillTemp}. */
+    public double msrFreezeTemp = 500, msrFillTemp = 520;
+    /** The vessel fails above this temperature, degrees C, and the salt leaks. */
+    public double msrVesselLimit = 900;
+    /** Trips: core outlet above, core inlet below (a cold slug), degrees C. */
+    public double msrTripOutlet = 730, msrTripInlet = 530;
+    /** The controller asks for a drain (the Freeze Plug's redstone output) after this long above this temperature. */
+    public double msrDrainDemandTemp = 800, msrDrainDemandSeconds = 30;
+    /** Graphite temperature follows the salt with this time constant, s. */
+    public double msrGraphiteSeconds = 120;
+    /** Reactivity per degree C of the mean core salt and of the graphite, in dollars (salt strongly negative, graphite slightly positive). */
+    public double msrSaltCoefficient = -0.02, msrGraphiteCoefficient = 0.005;
+    /** Delayed neutrons born outside the core at full flow, in dollars: lost while the salt flows, back when it stops. */
+    public double msrPrecursorDollars = 0.4;
+    /** Xenon worth at full power with the Sparger running, in dollars (without it, {@link #xenonDollars}). */
+    public double msrSpargedXenonDollars = 0.3;
+    /**
+     * Fuel salt: k-infinity of the core at a fissile concentration c (1 = one Uranium-233 Oxide per bucket) is
+     * {@code msrKMax * c / (c + msrKHalf)}, less U-238 and fission product absorption per unit per bucket.
+     */
+    public double msrKMax = 1.467, msrKHalf = 1.0 / 3, msrU235Worth = 0.9, msrU238Absorption = 0.01, msrFissionProductWorth = 0.03;
+    /** Neutron leakage of the core: k is multiplied by 1 - this / mean interior side. */
+    public double msrLeakage = 0.25;
+    /** Fissile units a channel burns per hour at 100% power, and the hours fission products take to be swept or plated out. */
+    public double msrBurnPerChannelHour = 0.1, msrFissionProductHours = 8;
+    /** Highest fissile concentration a Salt Feed Port tops the salt up to (and the shutdown margin is judged at). */
+    public double msrMaxConcentration = 1.3;
+    /** Fissile in one enriching capsule, units. */
+    public double msrCapsuleFissile = 0.1;
+    /** Salt moved per tick while filling and draining, mB. */
+    public double msrFillRate = 50, msrDrainRate = 100;
+    /** Helium to push one bucket of salt up into the loop, mB, and helium each Sparger uses per hour of running. */
+    public double msrFillHelium = 25, msrSpargerHeliumPerHour = 1000;
+    /** Seconds for the Freeze Plug to melt without its fan, and to freeze again with it. */
+    public double msrPlugMeltSeconds = 30, msrPlugFreezeSeconds = 10;
+    /**
+     * Heat a Salt Heater gives over a blaze burner (heated, superheated), per tick; and the temperature its thermostat
+     * holds, degrees C. A heated burner only keeps salt warm, below its freezing point: melting it needs superheated
+     * burners. Superheated ones hold it just under the core inlet, so they never fight the Primary Heat Exchanger.
+     */
+    public double msrHeaterHeat = 40, msrSuperHeaterHeat = 80, msrHeaterMaxTemp = 480, msrSuperHeaterMaxTemp = 560;
+    /**
+     * Heat capacity, per degree C: 1 mB of salt (full power heats a core's salt through in about 8 s with no flow, as in
+     * the Molten Salt Breeder Reactor design), an empty loop block, an empty drain tank, a Sealed Graphite Block.
+     */
+    public double saltHeatCapacity = 0.09, msrPipeHeatCapacity = 20, msrTankHeatCapacity = 200, msrGraphiteHeatCapacity = 40;
+    /** Heat lost at 700 C per tick: by a loop block, and by a drain tank (sized to shed decay heat by itself). */
+    public double msrPipeLoss = 2, msrDrainTankLoss = 60;
+    /** Heat the vessel loses by itself, share of the rated heat at 700 C. */
+    public double msrVesselLoss = 0.01;
+    /** Seconds the regulated Primary Heat Exchanger takes to bring the core inlet back to {@link #msrInlet}. */
+    public double msrExchangerSeconds = 10;
+    /** Fission gas half-life in the Off-gas Tank, s, and fallout per unit of gas let out. */
+    public double offGasHalfLife = 600, offGasFallout = 0.0002;
+
+    /** Mean core salt temperature at full power and flow, the reference of the salt and graphite feedback. */
+    public double msrReferenceTemp() {
+        return (msrInlet + msrOutlet) / 2;
+    }
+
+    /** k-infinity of fuel salt with the given fissile concentration, U-238 and fission products, per bucket. */
+    public double msrK(double fissile, double u238, double fissionProducts) {
+        if (fissile <= 0) return 0;
+        return Math.max(0, msrKMax * fissile / (fissile + msrKHalf) - msrU238Absorption * u238 - msrFissionProductWorth * fissionProducts);
+    }
+
     /** High outlet trip for CANDU-style cores: steam quality at the channel exit (any real boiling). */
     public double tripCanduQuality = 0.1;
     /** Heavy water an Electrolysis Cell gets from each mB of water it splits (natural water holds about 1 in 6,400). */
@@ -442,6 +525,12 @@ public final class Params {
     public double centrifugeStress = 8;
     /** No column enriches past this U-235 fraction: the upper limit of low-enriched uranium. */
     public double maxAssay = 0.20;
+
+    // --- Calutron (electromagnetic isotope separation).
+    /** Stress per RPM: 2,949,120 SU at 256 RPM, ten of Create's largest boilers. Below 256 RPM it does not run. */
+    public double calutronStress = 11_520;
+    /** Ticks for one Lithium-7 and for one HEU 33% uranium tetrafluoride. */
+    public int calutronLithiumTicks = 2_400, calutronUraniumTicks = 6_000;
 
     /** Share of full separation a centrifuge reaches at this speed, 0 to 1. */
     public double centrifugeSpeedShare(float rpm) {

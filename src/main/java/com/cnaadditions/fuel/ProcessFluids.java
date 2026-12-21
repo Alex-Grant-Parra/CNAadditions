@@ -49,6 +49,8 @@ public final class ProcessFluids {
     public static final Entry FISSION_PRODUCT_WASTE = liquid("fission_product_waste", 1400, 350, 0xFF6B4A1E);
     /** Tritium taken out of CANDU heavy water by a Tritium Removal Unit. */
     public static final Entry TRITIUM = gas("tritium", 290, 0xFFC8F5B4);
+    /** Beryl powder dissolved by hydrogen fluoride: beryllium fluoride in solution, dried to BeF2 in a heated basin. */
+    public static final Entry BERYLLIUM_FLUORIDE_SOLUTION = liquid("beryllium_fluoride_solution", 1200, 320, 0xFFB8E6D0);
 
     /** A registered fluid: its type and its source and flowing forms. */
     public static final class Entry {

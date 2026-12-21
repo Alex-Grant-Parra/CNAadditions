@@ -65,6 +65,15 @@
     "cnaadditions:thorium_fuel_pebble": 0.08,
     "cnaadditions:cooled_leu12_fuel_pebble": 0.3,
     "cnaadditions:cooled_thorium_fuel_pebble": 0.25,
-    "cnaadditions:crushed_leu12_fuel": 0.12
+    "cnaadditions:crushed_leu12_fuel": 0.12,
+    "cnaadditions:thorium_tetrafluoride": 0.0005,
+    "cnaadditions:thorium_salt": 0.0005,
+    "cnaadditions:leu12_uranium_tetrafluoride": 0.0015,
+    "cnaadditions:heu33_uranium_tetrafluoride": 0.004,
+    "cnaadditions:u233_fuel_salt": 0.02,
+    "cnaadditions:heu33_fuel_salt": 0.004,
+    "cnaadditions:u233_enriching_capsule": 0.002,
+    "cnaadditions:heu33_enriching_capsule": 0.0004,
+    "cnaadditions:frozen_fuel_salt": 80
   }
 }

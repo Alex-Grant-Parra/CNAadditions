@@ -14,7 +14,11 @@ public enum TripReason {
     /** A heavy-water core's calandria lost moderator: the rods go in, so refilling it cannot restart the core at once. */
     LOW_MODERATOR,
     /** A PWR-style core's loop lost the pressure that keeps its water from boiling. */
-    LOW_PRESSURE;
+    LOW_PRESSURE,
+    /** A molten salt core's inlet salt came in too cold: overcooling sends a cold slug into the core. */
+    LOW_INLET_TEMP,
+    /** A molten salt core's fuel salt is not in the core: drained, filling, frozen in its pipes, or leaked. */
+    SALT_DRAINED;
 
     public String key() {
         return "cnaadditions.trip." + name().toLowerCase(Locale.ROOT);

@@ -370,5 +370,12 @@ final class PonderSchematics {
                     c.reactorType(), c.moderation() * 100, c.status(), c.pebbleColumns()),
                     c.reactorType() == ReactorType.PEBBLE_BED && c.status().operating && c.pebbleColumns() == 4);
         else check.accept("ponder pebble bed layout has its controller", false);
+        if (level.getBlockEntity(origins.get("msr").offset(PonderLayouts.MSR_CONTROLLER)) instanceof ReactorControllerBlockEntity c) {
+            var m = c.plant();
+            check.accept(String.format("ponder molten salt layout is a complete plant (%s, %s, problem %s, %d drain tanks, %d+%d heaters)", c.reactorType(), c.status(),
+                    m == null ? "no plant" : m.problem, m == null ? 0 : m.drains.size(), m == null ? 0 : m.loopHeaters.size(), m == null ? 0 : m.drainHeaters.size()),
+                    c.reactorType() == ReactorType.MOLTEN_SALT && c.status().operating && m != null && m.valid() && m.drains.size() == PonderLayouts.MSR_DRAINS.length
+                            && m.loopHeaters.size() == 1 && m.drainHeaters.size() == 1 && m.fanRunning(level));
+        } else check.accept("ponder molten salt layout has its controller", false);
     }
 }

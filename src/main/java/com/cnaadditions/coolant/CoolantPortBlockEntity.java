@@ -63,7 +63,8 @@ public class CoolantPortBlockEntity extends SmartBlockEntity implements IHaveGog
     private boolean acceptsCold(FluidStack stack) {
         Coolant kind = CoolantFluids.coldKind(stack);
         Coolant held = coolant();
-        return kind != Coolant.NONE && (held == Coolant.NONE || held == kind);
+        // Coolant salt belongs to a molten salt reactor's Primary Heat Exchanger: it would freeze in a Coolant Port.
+        return kind != Coolant.NONE && kind != Coolant.SALT && (held == Coolant.NONE || held == kind);
     }
 
     /** The coolant this port holds, in any tank; NONE when empty. */

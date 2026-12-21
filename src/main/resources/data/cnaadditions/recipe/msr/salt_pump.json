@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "H": {
+      "item": "create:shaft"
+    },
+    "P": {
+      "item": "cnaadditions:salt_pipe"
+    },
+    "M": {
+      "item": "create:precision_mechanism"
+    },
+    "C": {
+      "item": "create:cogwheel"
+    }
+  },
+  "pattern": [
+    " H ",
+    "PMP",
+    " C "
+  ],
+  "result": {
+    "id": "cnaadditions:salt_pump",
+    "count": 1
+  }
+}

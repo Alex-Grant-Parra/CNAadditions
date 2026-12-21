@@ -2,6 +2,9 @@ package com.cnaadditions.reactor.control;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.Map;
+import com.cnaadditions.msr.SaltPart;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -42,6 +45,8 @@ public final class ReactorStructure {
     public final List<BlockPos> refuellingPorts = new ArrayList<>();
     public final List<BlockPos> pebbleHoppers = new ArrayList<>();
     public final List<BlockPos> pebbleOutlets = new ArrayList<>();
+    /** Molten salt plant blocks, by kind. */
+    public final Map<SaltPart.Kind, List<BlockPos>> salt = new EnumMap<>(SaltPart.Kind.class);
     /** Every block that can hold pressure, and whether any of them is a Pressure Vessel block. */
     public final Set<BlockPos> shell = new HashSet<>();
     public boolean hasVessel;
@@ -56,7 +61,8 @@ public final class ReactorStructure {
         return block instanceof ReactorBlock || block instanceof ControlRodBlock || block instanceof ReactorControllerBlock
                 || block instanceof NeutronDetectorBlock || block instanceof GraphiteBlock || block instanceof CoolantPortBlock
                 || block instanceof CalandriaBlock || block instanceof PressureVesselBlock || block instanceof PressuriserBlock
-                || block instanceof ReliefValveBlock || block instanceof PebbleHopperBlock || block instanceof PebbleOutletBlock;
+                || block instanceof ReliefValveBlock || block instanceof PebbleHopperBlock || block instanceof PebbleOutletBlock
+                || block instanceof SaltPart;
     }
 
     public static ReactorStructure scan(Level level, BlockPos start) {
@@ -86,6 +92,7 @@ public final class ReactorStructure {
             else if (block instanceof PebbleHopperBlock) s.pebbleHoppers.add(pos);
             else if (block instanceof PebbleOutletBlock) s.pebbleOutlets.add(pos);
             else if (block instanceof ReactorFuelAcceptorBlock) s.refuellingPorts.add(pos);
+            else if (block instanceof SaltPart part) s.salt.computeIfAbsent(part.saltKind(), k -> new ArrayList<>()).add(pos);
             if (PressureVessel.isShell(level.getBlockState(pos))) s.shell.add(pos);
             for (Direction d : Direction.values()) {
                 BlockPos next = pos.relative(d);
@@ -104,6 +111,16 @@ public final class ReactorStructure {
             }
         }
         return s;
+    }
+
+    /** The salt plant blocks of a kind (empty when there are none). */
+    public List<BlockPos> salt(SaltPart.Kind kind) {
+        return salt.getOrDefault(kind, List.of());
+    }
+
+    /** True when this is (or tries to be) a molten salt reactor: it has a Core Vessel and no CNA fuel channels. */
+    public boolean moltenSalt() {
+        return fuelRods.isEmpty() && !salt(SaltPart.Kind.VESSEL_WALL).isEmpty();
     }
 
     /** Faces of the fuel channel at pos that touch graphite. */

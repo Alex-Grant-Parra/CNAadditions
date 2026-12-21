@@ -1,0 +1,17 @@
+{
+  "type": "create:mixing",
+  "heat_requirement": "superheated",
+  "ingredients": [
+    {
+      "item": "cnaadditions:thorium_salt"
+    },
+    {
+      "item": "cnaadditions:heu33_uranium_tetrafluoride"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:heu33_fuel_salt"
+    }
+  ]
+}

@@ -27,6 +27,21 @@
     "cnaadditions:tritium_removal_unit",
     "cnaadditions:tritium_lamp",
     "cnaadditions:pebble_hopper",
-    "cnaadditions:pebble_outlet"
+    "cnaadditions:pebble_outlet",
+    "cnaadditions:core_vessel_wall",
+    "cnaadditions:sealed_graphite_block",
+    "cnaadditions:salt_port",
+    "cnaadditions:rod_thimble",
+    "cnaadditions:salt_pipe",
+    "cnaadditions:salt_pump",
+    "cnaadditions:primary_exchanger",
+    "cnaadditions:drain_tank",
+    "cnaadditions:salt_heater",
+    "cnaadditions:sparger",
+    "cnaadditions:off_gas_tank",
+    "cnaadditions:feed_port",
+    "cnaadditions:frozen_fuel_salt",
+    "cnaadditions:calutron",
+    "cnaadditions:freeze_plug"
   ]
 }

@@ -49,6 +49,9 @@ public final class CoolantFluids {
     public static final DeferredHolder<FluidType, FluidType> HOT_NEON_TYPE = TYPES.register("hot_neon", () -> new FluidType(gas("hot_neon", 273 + 400)));
     public static final DeferredHolder<FluidType, FluidType> HELIUM_TYPE = TYPES.register("helium", () -> new FluidType(gas("helium", 273 + 40)));
     public static final DeferredHolder<FluidType, FluidType> HOT_HELIUM_TYPE = TYPES.register("hot_helium", () -> new FluidType(gas("hot_helium", 273 + 500)));
+    /** A molten salt reactor's secondary coolant: FLiBe with natural lithium, molten, cold at about 460 C and hot at about 620 C. */
+    public static final DeferredHolder<FluidType, FluidType> COOLANT_SALT_TYPE = TYPES.register("coolant_salt", () -> new FluidType(liquid("coolant_salt", 273 + 460).density(1940)));
+    public static final DeferredHolder<FluidType, FluidType> HOT_COOLANT_SALT_TYPE = TYPES.register("hot_coolant_salt", () -> new FluidType(liquid("hot_coolant_salt", 273 + 620).density(1900)));
 
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> STEAM = FLUIDS.register("steam", () -> new BaseFlowingFluid.Source(steamProps()));
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_STEAM = FLUIDS.register("flowing_steam", () -> new BaseFlowingFluid.Flowing(steamProps()));
@@ -69,6 +72,10 @@ public final class CoolantFluids {
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_HELIUM = FLUIDS.register("flowing_helium", () -> new BaseFlowingFluid.Flowing(heliumProps()));
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> HOT_HELIUM = FLUIDS.register("hot_helium", () -> new BaseFlowingFluid.Source(hotHeliumProps()));
     public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_HOT_HELIUM = FLUIDS.register("flowing_hot_helium", () -> new BaseFlowingFluid.Flowing(hotHeliumProps()));
+    public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> COOLANT_SALT = FLUIDS.register("coolant_salt", () -> new BaseFlowingFluid.Source(coolantSaltProps()));
+    public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_COOLANT_SALT = FLUIDS.register("flowing_coolant_salt", () -> new BaseFlowingFluid.Flowing(coolantSaltProps()));
+    public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> HOT_COOLANT_SALT = FLUIDS.register("hot_coolant_salt", () -> new BaseFlowingFluid.Source(hotCoolantSaltProps()));
+    public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_HOT_COOLANT_SALT = FLUIDS.register("flowing_hot_coolant_salt", () -> new BaseFlowingFluid.Flowing(hotCoolantSaltProps()));
 
     public static final DeferredHolder<Item, FluidContainerItem> STEAM_BUCKET = FluidContainers.add("steam", STEAM);
     public static final DeferredHolder<Item, FluidContainerItem> HOT_CO2_BUCKET = FluidContainers.add("hot_carbon_dioxide", HOT_CO2);
@@ -79,6 +86,8 @@ public final class CoolantFluids {
     public static final DeferredHolder<Item, FluidContainerItem> HOT_NEON_TANK = FluidContainers.add("hot_neon", HOT_NEON);
     public static final DeferredHolder<Item, FluidContainerItem> HELIUM_TANK = FluidContainers.add("helium", HELIUM);
     public static final DeferredHolder<Item, FluidContainerItem> HOT_HELIUM_TANK = FluidContainers.add("hot_helium", HOT_HELIUM);
+    public static final DeferredHolder<Item, FluidContainerItem> COOLANT_SALT_BUCKET = FluidContainers.add("coolant_salt", COOLANT_SALT);
+    public static final DeferredHolder<Item, FluidContainerItem> HOT_COOLANT_SALT_BUCKET = FluidContainers.add("hot_coolant_salt", HOT_COOLANT_SALT);
 
     private CoolantFluids() {}
 
@@ -133,6 +142,19 @@ public final class CoolantFluids {
         return new BaseFlowingFluid.Properties(HOT_HELIUM_TYPE, HOT_HELIUM, FLOWING_HOT_HELIUM).bucket(HOT_HELIUM_TANK);
     }
 
+    private static BaseFlowingFluid.Properties coolantSaltProps() {
+        return new BaseFlowingFluid.Properties(COOLANT_SALT_TYPE, COOLANT_SALT, FLOWING_COOLANT_SALT).bucket(COOLANT_SALT_BUCKET);
+    }
+
+    private static BaseFlowingFluid.Properties hotCoolantSaltProps() {
+        return new BaseFlowingFluid.Properties(HOT_COOLANT_SALT_TYPE, HOT_COOLANT_SALT, FLOWING_HOT_COOLANT_SALT).bucket(HOT_COOLANT_SALT_BUCKET);
+    }
+
+    /** True for cold coolant salt, the only fluid a Primary Heat Exchanger takes in. */
+    public static boolean isCoolantSalt(FluidStack stack) {
+        return !stack.isEmpty() && stack.getFluid().isSame(COOLANT_SALT.get());
+    }
+
     public static void register(IEventBus modBus) {
         TYPES.register(modBus);
         FLUIDS.register(modBus);
@@ -146,6 +168,7 @@ public final class CoolantFluids {
         if (stack.is(CARBON_DIOXIDE)) return Coolant.CARBON_DIOXIDE;
         if (stack.is(NEON_TAG)) return Coolant.NEON;
         if (stack.is(HELIUM_TAG)) return Coolant.HELIUM;
+        if (isCoolantSalt(stack)) return Coolant.SALT;
         return Coolant.NONE;
     }
 
@@ -159,6 +182,7 @@ public final class CoolantFluids {
         if (stack.getFluid().isSame(PRESSURISED_WATER.get())) return Coolant.PRESSURISED_WATER;
         if (stack.getFluid().isSame(HOT_NEON.get())) return Coolant.NEON;
         if (stack.getFluid().isSame(HOT_HELIUM.get())) return Coolant.HELIUM;
+        if (stack.getFluid().isSame(HOT_COOLANT_SALT.get())) return Coolant.SALT;
         return Coolant.NONE;
     }
 
@@ -171,6 +195,7 @@ public final class CoolantFluids {
             case PRESSURISED_WATER -> PRESSURISED_WATER.get();
             case NEON -> HOT_NEON.get();
             case HELIUM -> HOT_HELIUM.get();
+            case SALT -> HOT_COOLANT_SALT.get();
             case NONE -> Fluids.EMPTY;
         };
     }
@@ -185,6 +210,7 @@ public final class CoolantFluids {
             case WATER, PRESSURISED_WATER -> Fluids.WATER;
             case HEAVY_WATER -> HEAVY_WATER.get();
             case HELIUM -> HELIUM.get();
+            case SALT -> COOLANT_SALT.get();
             case CARBON_DIOXIDE -> firstSource(CARBON_DIOXIDE);
             case NEON -> firstSource(NEON_TAG);
             case NONE -> null;

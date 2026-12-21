@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "cnaadditions:block/core_vessel_wall"
+    }
+  }
+}

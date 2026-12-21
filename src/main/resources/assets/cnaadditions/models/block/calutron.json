@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "cnaadditions:block/calutron_top",
+    "side": "cnaadditions:block/calutron_side"
+  }
+}

@@ -33,6 +33,19 @@ import com.cnaadditions.pebble.PebbleHopperBlock;
 import com.cnaadditions.pebble.PebbleHopperBlockEntity;
 import com.cnaadditions.pebble.PebbleOutletBlock;
 import com.cnaadditions.pebble.PebbleOutletBlockEntity;
+import com.cnaadditions.msr.CalutronBlock;
+import com.cnaadditions.msr.CalutronBlockEntity;
+import com.cnaadditions.msr.FreezePlugBlock;
+import com.cnaadditions.msr.OffGasTankBlock;
+import com.cnaadditions.msr.OffGasTankBlockEntity;
+import com.cnaadditions.msr.PrimaryExchangerBlock;
+import com.cnaadditions.msr.PrimaryExchangerBlockEntity;
+import com.cnaadditions.msr.SaltFeedPortBlock;
+import com.cnaadditions.msr.SaltFeedPortBlockEntity;
+import com.cnaadditions.msr.SaltPart;
+import com.cnaadditions.msr.SaltPartBlock;
+import com.cnaadditions.msr.SaltPumpBlock;
+import com.cnaadditions.msr.SaltPumpBlockEntity;
 import com.simibubi.create.content.processing.sequenced.SequencedAssemblyItem;
 import com.cnaadditions.reactor.control.ControlRodBlock;
 import com.cnaadditions.reactor.control.ControlRodBlockEntity;
@@ -91,6 +104,11 @@ public final class Registration {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> FUEL_DAMAGE =
             COMPONENTS.registerComponentType("fuel_damage", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
 
+    /** Nickel alloy (the stand-in for Hastelloy-N) every part of a molten salt loop is made of. */
+    private static BlockBehaviour.Properties nickelAlloy() {
+        return BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_WHITE).strength(6f, 8f).requiresCorrectToolForDrops().sound(SoundType.NETHERITE_BLOCK);
+    }
+
     private static BlockBehaviour.Properties metal() {
         return BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(5f, 6f).requiresCorrectToolForDrops().sound(SoundType.NETHERITE_BLOCK);
     }
@@ -134,6 +152,27 @@ public final class Registration {
     public static final DeferredBlock<PebbleHopperBlock> PEBBLE_HOPPER = block("pebble_hopper", PebbleHopperBlock::new);
     public static final DeferredBlock<PebbleOutletBlock> PEBBLE_OUTLET = block("pebble_outlet", PebbleOutletBlock::new);
 
+    // Molten salt reactor: the Core Vessel, its salt loop, the drain system, and the Calutron.
+    public static final DeferredBlock<SaltPartBlock> CORE_VESSEL_WALL = block("core_vessel_wall", p -> new SaltPartBlock(SaltPart.Kind.VESSEL_WALL, 2, p),
+            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_LIGHT_GRAY).strength(8f, 12f).requiresCorrectToolForDrops().sound(SoundType.NETHERITE_BLOCK));
+    public static final DeferredBlock<SaltPartBlock> SEALED_GRAPHITE_BLOCK = block("sealed_graphite_block", p -> new SaltPartBlock(SaltPart.Kind.SEALED_GRAPHITE, 2, p),
+            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(3f, 6f).requiresCorrectToolForDrops().sound(SoundType.STONE));
+    public static final DeferredBlock<SaltPartBlock> SALT_PORT = block("salt_port", p -> new SaltPartBlock(SaltPart.Kind.SALT_PORT, 2, p), nickelAlloy());
+    public static final DeferredBlock<SaltPartBlock> ROD_THIMBLE = block("rod_thimble", p -> new SaltPartBlock(SaltPart.Kind.ROD_THIMBLE, 2, p), nickelAlloy());
+    public static final DeferredBlock<SaltPartBlock> SALT_PIPE = block("salt_pipe", p -> new SaltPartBlock(SaltPart.Kind.SALT_PIPE, 2, p), nickelAlloy());
+    public static final DeferredBlock<SaltPumpBlock> SALT_PUMP = block("salt_pump", SaltPumpBlock::new, nickelAlloy().noOcclusion());
+    public static final DeferredBlock<PrimaryExchangerBlock> PRIMARY_EXCHANGER = block("primary_exchanger", PrimaryExchangerBlock::new, nickelAlloy());
+    public static final DeferredBlock<FreezePlugBlock> FREEZE_PLUG = block("freeze_plug", FreezePlugBlock::new, nickelAlloy());
+    public static final DeferredBlock<SaltPartBlock> DRAIN_TANK = block("drain_tank", p -> new SaltPartBlock(SaltPart.Kind.DRAIN_TANK, 3, p), nickelAlloy());
+    public static final DeferredBlock<SaltPartBlock> SALT_HEATER = block("salt_heater", p -> new SaltPartBlock(SaltPart.Kind.SALT_HEATER, 3, p), nickelAlloy());
+    public static final DeferredBlock<SaltPartBlock> SPARGER = block("sparger", p -> new SaltPartBlock(SaltPart.Kind.SPARGER, 2, p), nickelAlloy());
+    public static final DeferredBlock<OffGasTankBlock> OFF_GAS_TANK = block("off_gas_tank", OffGasTankBlock::new, nickelAlloy());
+    public static final DeferredBlock<SaltFeedPortBlock> FEED_PORT = block("feed_port", SaltFeedPortBlock::new, nickelAlloy());
+    /** Fuel salt spilled from a broken loop, frozen solid: as radioactive as corium. */
+    public static final DeferredBlock<Block> FROZEN_FUEL_SALT = block("frozen_fuel_salt", Block::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_LIGHT_GREEN).strength(3f, 6f).requiresCorrectToolForDrops().sound(SoundType.GLASS).lightLevel(s -> 3));
+    public static final DeferredBlock<CalutronBlock> CALUTRON = block("calutron", CalutronBlock::new, nickelAlloy().noOcclusion());
+
     public static final DeferredBlock<SirenBlock> SIREN = block("siren", SirenBlock::new,
             BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_RED).strength(2f, 6f).sound(SoundType.METAL));
     public static final DeferredHolder<SoundEvent, SoundEvent> SIREN_SOUND = SOUNDS.register("block.siren",
@@ -151,6 +190,25 @@ public final class Registration {
     public static final DeferredBlock<Block> CLADDING_SCRAP_BLOCK = block("cladding_scrap_block", Block::new);
 
     public static final DeferredHolder<Item, Item> GRAPHITE = ITEMS.register("graphite", () -> new Item(new Item.Properties()));
+
+    // Molten salt chemistry: beryllium from emeralds, lithium-7 from the Calutron, FLiBe salts, nickel alloy.
+    public static final DeferredHolder<Item, Item> BERYL_POWDER = item("beryl_powder");
+    public static final DeferredHolder<Item, Item> BERYLLIUM_FLUORIDE = item("beryllium_fluoride");
+    public static final DeferredHolder<Item, Item> LITHIUM_7 = item("lithium_7");
+    public static final DeferredHolder<Item, Item> LITHIUM_6 = item("lithium_6");
+    public static final DeferredHolder<Item, Item> LITHIUM_7_FLUORIDE = item("lithium_7_fluoride");
+    public static final DeferredHolder<Item, Item> LITHIUM_FLUORIDE = item("lithium_fluoride");
+    public static final DeferredHolder<Item, Item> THORIUM_TETRAFLUORIDE = item("thorium_tetrafluoride");
+    public static final DeferredHolder<Item, Item> LEU12_URANIUM_TETRAFLUORIDE = item("leu12_uranium_tetrafluoride");
+    public static final DeferredHolder<Item, Item> HEU33_URANIUM_TETRAFLUORIDE = item("heu33_uranium_tetrafluoride");
+    public static final DeferredHolder<Item, Item> NICKEL_ALLOY_INGOT = item("nickel_alloy_ingot");
+    public static final DeferredHolder<Item, Item> NICKEL_ALLOY_SHEET = item("nickel_alloy_sheet");
+    public static final DeferredHolder<Item, Item> CARRIER_SALT = item("carrier_salt");
+    public static final DeferredHolder<Item, Item> THORIUM_SALT = item("thorium_salt");
+    public static final DeferredHolder<Item, Item> U233_FUEL_SALT = item("u233_fuel_salt");
+    public static final DeferredHolder<Item, Item> HEU33_FUEL_SALT = item("heu33_fuel_salt");
+    public static final DeferredHolder<Item, Item> U233_ENRICHING_CAPSULE = item("u233_enriching_capsule");
+    public static final DeferredHolder<Item, Item> HEU33_ENRICHING_CAPSULE = item("heu33_enriching_capsule");
 
     public static final DeferredHolder<Item, FuelAssemblyItem> LEGACY_FUEL_ASSEMBLY =
             ITEMS.register("legacy_fuel_assembly", () -> new FuelAssemblyItem(FuelKind.LEGACY, new Item.Properties()));
@@ -298,6 +356,22 @@ public final class Registration {
             BLOCK_ENTITIES.register("pebble_outlet", () -> BlockEntityType.Builder
                     .of((pos, state) -> new PebbleOutletBlockEntity(Registration.PEBBLE_OUTLET_BE.get(), pos, state), PEBBLE_OUTLET.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SaltPumpBlockEntity>> SALT_PUMP_BE =
+            BLOCK_ENTITIES.register("salt_pump", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new SaltPumpBlockEntity(Registration.SALT_PUMP_BE.get(), pos, state), SALT_PUMP.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PrimaryExchangerBlockEntity>> PRIMARY_EXCHANGER_BE =
+            BLOCK_ENTITIES.register("primary_exchanger", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new PrimaryExchangerBlockEntity(Registration.PRIMARY_EXCHANGER_BE.get(), pos, state), PRIMARY_EXCHANGER.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<OffGasTankBlockEntity>> OFF_GAS_TANK_BE =
+            BLOCK_ENTITIES.register("off_gas_tank", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new OffGasTankBlockEntity(Registration.OFF_GAS_TANK_BE.get(), pos, state), OFF_GAS_TANK.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SaltFeedPortBlockEntity>> SALT_FEED_PORT_BE =
+            BLOCK_ENTITIES.register("feed_port", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new SaltFeedPortBlockEntity(Registration.SALT_FEED_PORT_BE.get(), pos, state), FEED_PORT.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CalutronBlockEntity>> CALUTRON_BE =
+            BLOCK_ENTITIES.register("calutron", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new CalutronBlockEntity(Registration.CALUTRON_BE.get(), pos, state), CALUTRON.get()).build(null));
+
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SirenBlockEntity>> SIREN_BE =
             BLOCK_ENTITIES.register("siren", () -> BlockEntityType.Builder
                     .of((pos, state) -> new SirenBlockEntity(Registration.SIREN_BE.get(), pos, state), SIREN.get()).build(null));
@@ -333,6 +407,21 @@ public final class Registration {
                 output.accept(PEBBLE_HOPPER.get());
                 output.accept(PEBBLE_OUTLET.get());
                 output.accept(TRITIUM_LAMP.get());
+                output.accept(CORE_VESSEL_WALL.get());
+                output.accept(SEALED_GRAPHITE_BLOCK.get());
+                output.accept(SALT_PORT.get());
+                output.accept(ROD_THIMBLE.get());
+                output.accept(SALT_PIPE.get());
+                output.accept(SALT_PUMP.get());
+                output.accept(PRIMARY_EXCHANGER.get());
+                output.accept(FREEZE_PLUG.get());
+                output.accept(DRAIN_TANK.get());
+                output.accept(SALT_HEATER.get());
+                output.accept(SPARGER.get());
+                output.accept(OFF_GAS_TANK.get());
+                output.accept(FEED_PORT.get());
+                output.accept(CALUTRON.get());
+                output.accept(FROZEN_FUEL_SALT.get());
                 output.accept(GRAPHITE.get());
                 output.accept(LEGACY_FUEL_ASSEMBLY.get());
                 output.accept(LEACHED_THORIUM.get());
@@ -377,6 +466,23 @@ public final class Registration {
                 output.accept(THORIUM_COATED_PARTICLES.get());
                 output.accept(THORIUM_GREEN_FUEL_PEBBLE.get());
                 output.accept(THORIUM_FUEL_PEBBLE.get());
+                output.accept(BERYL_POWDER.get());
+                output.accept(BERYLLIUM_FLUORIDE.get());
+                output.accept(LITHIUM_7.get());
+                output.accept(LITHIUM_6.get());
+                output.accept(LITHIUM_7_FLUORIDE.get());
+                output.accept(LITHIUM_FLUORIDE.get());
+                output.accept(THORIUM_TETRAFLUORIDE.get());
+                output.accept(LEU12_URANIUM_TETRAFLUORIDE.get());
+                output.accept(HEU33_URANIUM_TETRAFLUORIDE.get());
+                output.accept(NICKEL_ALLOY_INGOT.get());
+                output.accept(NICKEL_ALLOY_SHEET.get());
+                output.accept(CARRIER_SALT.get());
+                output.accept(THORIUM_SALT.get());
+                output.accept(U233_FUEL_SALT.get());
+                output.accept(HEU33_FUEL_SALT.get());
+                output.accept(U233_ENRICHING_CAPSULE.get());
+                output.accept(HEU33_ENRICHING_CAPSULE.get());
                 output.accept(SPENT_FUEL_RACK.get());
                 output.accept(COOLED_LEGACY_FUEL_ASSEMBLY.get());
                 output.accept(COOLED_NATURAL_URANIUM_FUEL_ASSEMBLY.get());
@@ -445,6 +551,8 @@ public final class Registration {
         modBus.addListener(FMLCommonSetupEvent.class, e -> e.enqueueWork(() -> {
             BlockStressValues.IMPACTS.register(GAS_CENTRIFUGE.get(), () -> CnaConfig.params().centrifugeStress);
             BlockStressValues.IMPACTS.register(TRITIUM_REMOVAL_UNIT.get(), () -> CnaConfig.params().tritiumRemovalStress);
+            BlockStressValues.IMPACTS.register(SALT_PUMP.get(), () -> 4.0);
+            BlockStressValues.IMPACTS.register(CALUTRON.get(), () -> CnaConfig.params().calutronStress);
         }));
     }
 
@@ -461,5 +569,9 @@ public final class Registration {
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, PEBBLE_OUTLET_BE.get(), (be, side) -> be.itemHandler(side));
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, GAS_CENTRIFUGE_BE.get(), (be, side) -> be.fluidHandler());
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, TRITIUM_REMOVAL_UNIT_BE.get(), (be, side) -> be.fluidHandler());
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, PRIMARY_EXCHANGER_BE.get(), (be, side) -> be.fluidHandler());
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, OFF_GAS_TANK_BE.get(), (be, side) -> be.fluidHandler());
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, SALT_FEED_PORT_BE.get(), (be, side) -> be.itemHandler());
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, CALUTRON_BE.get(), (be, side) -> be.itemHandler());
     }
 }

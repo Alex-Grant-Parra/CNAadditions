@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "cnaadditions:nickel_alloy_sheet"
+    },
+    {
+      "item": "cnaadditions:nickel_alloy_sheet"
+    },
+    {
+      "item": "minecraft:redstone"
+    }
+  ],
+  "result": {
+    "id": "cnaadditions:salt_pipe",
+    "count": 2
+  }
+}

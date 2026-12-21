@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "melted=false": {
+      "model": "cnaadditions:block/freeze_plug"
+    },
+    "melted=true": {
+      "model": "cnaadditions:block/freeze_plug_melted"
+    }
+  }
+}

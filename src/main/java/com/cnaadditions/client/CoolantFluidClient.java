@@ -24,6 +24,8 @@ public final class CoolantFluidClient {
         event.registerFluidType(tinted(0xFFFF8A5C), CoolantFluids.HOT_NEON_TYPE.get());
         event.registerFluidType(tinted(0xFFF4EEC8), CoolantFluids.HELIUM_TYPE.get());
         event.registerFluidType(tinted(0xFFF0B070), CoolantFluids.HOT_HELIUM_TYPE.get());
+        event.registerFluidType(tinted(0xFFD8E4E0), CoolantFluids.COOLANT_SALT_TYPE.get());
+        event.registerFluidType(tinted(0xFFFFB050), CoolantFluids.HOT_COOLANT_SALT_TYPE.get());
         for (com.cnaadditions.fuel.ProcessFluids.Entry e : com.cnaadditions.fuel.ProcessFluids.ALL)
             event.registerFluidType(tinted(e.tint), e.type.get());
     }

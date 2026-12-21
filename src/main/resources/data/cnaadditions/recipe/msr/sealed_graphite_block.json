@@ -1,0 +1,34 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "tfmg"
+    }
+  ],
+  "type": "create:mixing",
+  "heat_requirement": "superheated",
+  "ingredients": [
+    {
+      "item": "cnaadditions:graphite"
+    },
+    {
+      "item": "cnaadditions:graphite"
+    },
+    {
+      "item": "cnaadditions:graphite"
+    },
+    {
+      "item": "cnaadditions:graphite"
+    },
+    {
+      "type": "neoforge:tag",
+      "amount": 100,
+      "tag": "c:creosote"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:sealed_graphite_block"
+    }
+  ]
+}

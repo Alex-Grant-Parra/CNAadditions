@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "cnaadditions:block/off_gas_tank_top",
+    "side": "cnaadditions:block/off_gas_tank_side"
+  }
+}

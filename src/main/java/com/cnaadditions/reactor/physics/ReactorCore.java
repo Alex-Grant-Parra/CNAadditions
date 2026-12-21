@@ -64,6 +64,22 @@ public final class ReactorCore {
         public double moderatorRho;
         /** Primary loop pressure, bar. Only read for PWR-style cores. */
         public double pressure;
+        /**
+         * Molten salt cores: reactivity from the salt and graphite temperatures and the delayed neutrons the flowing salt
+         * carries out of the core. It follows them at once, not at the fuel loading rate.
+         */
+        public double saltRho;
+        /** Xenon worth at steady full power now, and the worth the fuel's k is reckoned with, in dollars (NaN: the config's). */
+        public double xenonDollars = Double.NaN, xenonReference = Double.NaN;
+        /**
+         * Xenon taken out of the fuel by other means than decay and burning, relative to its decay rate: a molten salt
+         * core's Sparger bubbling it out of the salt. It lowers the steady xenon, and leaves next to nothing to build up
+         * after a trip.
+         */
+        public double xenonStripping;
+        /** Molten salt cores: salt in the core and flowing, core inlet and outlet temperatures (C), and pump flow as a share of nominal. */
+        public boolean saltFilled = true;
+        public double saltInlet, saltOutlet, saltFlow;
     }
 
     // State, all saved.
@@ -89,6 +105,8 @@ public final class ReactorCore {
     private double lastCoolingRatio = 1;
 
     private double fuelLimitedTime;
+    /** Xenon worth at full power and the worth the fuel's k includes, in units of beta (reactivity). */
+    private double xenonWorth = Params.defaults().xenonDollars * Params.defaults().beta, xenonRef = xenonWorth, xenonStrip;
     // Xenon, relative to steady 100% power: iodine as the rate it decays into xenon (steady: iodineShare x power), and
     // xenon (steady: Params#xenonEquilibrium).
     private double iodine;
@@ -121,6 +139,9 @@ public final class ReactorCore {
 
     public void step(Inputs in, Params p) {
         boolean fuelled = in.fuelledRods > 0;
+        xenonWorth = (Double.isNaN(in.xenonDollars) ? p.xenonDollars : in.xenonDollars) * p.beta;
+        xenonRef = Double.isNaN(in.xenonReference) ? xenonWorth : in.xenonReference * p.beta;
+        xenonStrip = Math.max(0, in.xenonStripping);
         double target = Math.clamp(in.targetPower, 0, in.overrides.contains(OverrideMode.OVERPOWER) ? p.overpowerLimit : 1);
 
         fuelTemp += (in.averageRodHeat - fuelTemp) * Math.min(1, DT / p.fuelTempTau);
@@ -152,7 +173,7 @@ public final class ReactorCore {
         }
         updateTilt(in, p);
         double rhoModerator = Math.min(0, in.moderatorRho);
-        double rhoFuel = fuelReactivity(loadedRods, loadedK, p) + rhoModerator;
+        double rhoFuel = fuelReactivity(loadedRods, loadedK, p) + rhoModerator + in.saltRho;
         double rhoDoppler = p.dopplerPerHeat * fuelTemp * (in.type == ReactorType.PEBBLE_BED ? p.pebbleDopplerGain : 1);
         double voidDollars = in.type.voidDollars(p);
         double voidTarget = voidDollars != 0 ? loop.voidFraction() : 0;
@@ -414,18 +435,19 @@ public final class ReactorCore {
         for (ControlRod r : in.rods) anyAuto |= r.automatic();
         boolean limited;
         if (!anyAuto || target <= 0 || in.fuelledRods == 0) limited = false;
-        else if (tripped) limited = in.autoRestart && resetBlocker(in, p) == null && rhoFree + xenonFreeBonus(p) < p.restartExcessDollars * p.beta;
-        else limited = rhoFree + xenonDollarsBeta(p) * (1 - p.xenonEquilibrium(Math.min(target, 1))) < p.refuelExcessDollars * p.beta;
+        else if (tripped) limited = in.autoRestart && resetBlocker(in, p) == null && rhoFree + xenonFreeBonus() < p.restartExcessDollars * p.beta;
+        else limited = rhoFree + xenonRef - xenonWorth * xenonEquilibrium(Math.min(target, 1), p) < p.refuelExcessDollars * p.beta;
         fuelLimitedTime = limited ? fuelLimitedTime + DT : 0;
     }
 
-    private static double xenonDollarsBeta(Params p) {
-        return p.xenonDollars * p.beta;
+    /** Reactivity gained when all xenon has decayed, compared with steady full power. */
+    private double xenonFreeBonus() {
+        return xenonRef;
     }
 
-    /** Reactivity gained when all xenon has decayed, compared with steady full power. */
-    private static double xenonFreeBonus(Params p) {
-        return xenonDollarsBeta(p);
+    /** Xenon worth at steady full power now, in dollars: less in a molten salt core whose Sparger sweeps it out. */
+    public double xenonDollars(Params p) {
+        return xenonWorth / p.beta;
     }
 
     private static double manualRodsReactivity(List<ControlRod> rods, Params p) {
@@ -438,7 +460,7 @@ public final class ReactorCore {
 
     /** Xenon reactivity: zero at steady 100% power, positive with less xenon, negative with more. */
     public double xenonReactivity(Params p) {
-        return xenonDollarsBeta(p) * (1 - xenon);
+        return xenonRef - xenonWorth * xenon;
     }
 
     /**
@@ -448,7 +470,13 @@ public final class ReactorCore {
     private void updateXenon(Params p) {
         double lI = p.iodineLambda(), lX = p.xenonLambda(), r = p.xenonBurnRatio, g = p.iodineShare;
         iodine = (iodine + DT * lI * g * power) / (1 + DT * lI);
-        xenon = (xenon + DT * lX * (1 + r) * ((1 - g) * power + iodine)) / (1 + DT * lX * (1 + r * power));
+        xenon = (xenon + DT * lX * (1 + r) * ((1 - g) * power + iodine)) / (1 + DT * lX * (1 + r * power + xenonStrip));
+    }
+
+    /** Steady xenon at the given power, relative to its level at 100% with nothing stripping it out. */
+    public double xenonEquilibrium(double power, Params p) {
+        double x = Math.max(0, power), r = p.xenonBurnRatio;
+        return (1 + r) * x / (1 + r * x + xenonStrip);
     }
 
     private void setXenonSteady(double power, Params p) {
@@ -458,9 +486,10 @@ public final class ReactorCore {
 
     /** Xenon t seconds from now if the core stays shut down. */
     private double xenonShutDown(double t, Params p) {
-        double lI = p.iodineLambda(), lX = p.xenonLambda();
-        double eI = Math.exp(-lI * t), eX = Math.exp(-lX * t);
-        return xenon * eX + (1 + p.xenonBurnRatio) * iodine * lX / (lX - lI) * (eI - eX);
+        double lI = p.iodineLambda(), lX = p.xenonLambda(), lR = lX * (1 + xenonStrip);
+        if (Math.abs(lR - lI) < 1e-9 * lI) lR *= 1.001; // the solution needs the two rates apart
+        double eI = Math.exp(-lI * t), eX = Math.exp(-lR * t);
+        return xenon * eX + (1 + p.xenonBurnRatio) * iodine * lX / (lR - lI) * (eI - eX);
     }
 
     /**
@@ -470,9 +499,9 @@ public final class ReactorCore {
      */
     public double restartWait(double rhoFree, Params p) {
         double margin = p.restartExcessDollars * p.beta;
-        double w = xenonDollarsBeta(p);
-        if (w <= 0) return rhoFree >= margin ? 0 : Double.POSITIVE_INFINITY;
-        double allowed = 1 + (rhoFree - margin) / w; // most xenon the core can restart with
+        double w = xenonWorth;
+        if (w <= 0) return rhoFree + xenonRef >= margin ? 0 : Double.POSITIVE_INFINITY;
+        double allowed = (xenonRef + rhoFree - margin) / w; // most xenon the core can restart with
         if (allowed < 0) return Double.POSITIVE_INFINITY;
         // Shut down, xenon rises to one peak and then only falls: find the last time it is above the allowed level.
         double step = 10, horizon = 12 * Math.max(p.iodineHalfLife, p.xenonHalfLife) + 3600;
@@ -662,6 +691,7 @@ public final class ReactorCore {
         if (in.type == ReactorType.PWR && power > 1e-3 && in.pressure < p.tripLowPressure) return TripReason.LOW_PRESSURE;
         // The cooling check is for vent-cooled cores; coolant-cooled ones are guarded by their flow.
         if (!in.type.coolantCooled() && failedWindows >= p.coolingWindowsToTrip) return TripReason.LOW_COOLING;
+        if (in.type.moltenSalt()) return saltLimits(in, p);
         if (in.type.coolantCooled()) {
             // A pebble bed's flow and hot gas set its power back instead (see updateGasSetback).
             boolean gas = in.type == ReactorType.PEBBLE_BED;
@@ -680,13 +710,30 @@ public final class ReactorCore {
         return TripReason.NONE;
     }
 
+    /**
+     * A molten salt core: no salt in the core, too little pump flow for its heat, the outlet too hot, or a cold slug
+     * coming in. The Low-flow running override takes the flow trip off.
+     */
+    private TripReason saltLimits(Inputs in, Params p) {
+        if (!in.saltFilled) return TripReason.SALT_DRAINED;
+        if (!in.overrides.contains(OverrideMode.LOW_FLOW)) {
+            double thermal = thermalPower();
+            boolean low = thermal > 0.01 && in.saltFlow < p.tripLowFlow * thermal;
+            lowFlowTime = low ? lowFlowTime + DT : 0;
+            if (lowFlowTime >= p.tripLowFlowSeconds) return TripReason.LOW_FLOW;
+        }
+        if (in.saltOutlet > p.msrTripOutlet) return TripReason.HIGH_OUTLET_TEMP;
+        if (in.saltInlet < p.msrTripInlet) return TripReason.LOW_INLET_TEMP;
+        return TripReason.NONE;
+    }
+
     private boolean outletTooHot(ReactorType type, Params p) {
         return switch (type) {
             case MAGNOX -> loop.outletTemp() > p.tripMagnoxOutlet;
             case RBMK -> loop.exitQuality() > p.tripSteamQuality;
             case CANDU, PWR -> loop.exitQuality() > p.tripCanduQuality;
             case PEBBLE_BED -> loop.outletTemp() > p.tripPebbleOutlet;
-            case UNCLASSIFIED -> false;
+            case MOLTEN_SALT, UNCLASSIFIED -> false;
         };
     }
 
@@ -707,6 +754,13 @@ public final class ReactorCore {
         // Half the trip level, so a reset waits until the calandria is all but full again.
         if (in.moderatorRho < -0.5 * p.tripModeratorDollars * p.beta) return TripReason.LOW_MODERATOR;
         if (in.type == ReactorType.PWR && in.pressure < p.startPressure) return TripReason.LOW_PRESSURE;
+        if (in.type.moltenSalt()) {
+            if (!in.saltFilled) return TripReason.SALT_DRAINED;
+            if (in.saltInlet < p.msrTripInlet + 10) return TripReason.LOW_INLET_TEMP;
+            if (in.saltOutlet > p.msrTripOutlet - 20) return TripReason.HIGH_OUTLET_TEMP;
+            double power = Math.max(Math.min(in.targetPower, 1), thermalPower());
+            if (!in.overrides.contains(OverrideMode.LOW_FLOW) && in.saltFlow < p.tripLowFlow / 0.75 * power) return TripReason.LOW_FLOW;
+        }
         if (in.type.coolantCooled() && in.type != ReactorType.PEBBLE_BED) {
             if (!in.overrides.contains(OverrideMode.LOW_FLOW)) {
                 // Enough flow for the target power, with a margin, so a restart does not trip again on low flow.
@@ -894,7 +948,7 @@ public final class ReactorCore {
 
     /** True while xenon is building up rather than burning or decaying away. */
     public boolean xenonRising(Params p) {
-        return (1 + p.xenonBurnRatio) * ((1 - p.iodineShare) * power + iodine) > xenon * (1 + p.xenonBurnRatio * power);
+        return (1 + p.xenonBurnRatio) * ((1 - p.iodineShare) * power + iodine) > xenon * (1 + p.xenonBurnRatio * power + xenonStrip);
     }
 
     /**

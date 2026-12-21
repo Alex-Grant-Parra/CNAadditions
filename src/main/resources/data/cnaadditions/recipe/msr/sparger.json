@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "cnaadditions:salt_pipe"
+    },
+    {
+      "item": "create:fluid_pipe"
+    },
+    {
+      "item": "cnaadditions:nickel_alloy_sheet"
+    }
+  ],
+  "result": {
+    "id": "cnaadditions:sparger",
+    "count": 1
+  }
+}

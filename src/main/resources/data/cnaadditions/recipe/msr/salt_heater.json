@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "S": {
+      "item": "cnaadditions:nickel_alloy_sheet"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "B": {
+      "item": "minecraft:blaze_rod"
+    }
+  },
+  "pattern": [
+    "SRS",
+    "RBR",
+    "SSS"
+  ],
+  "result": {
+    "id": "cnaadditions:salt_heater",
+    "count": 1
+  }
+}

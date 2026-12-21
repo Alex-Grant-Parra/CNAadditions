@@ -20,7 +20,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Shows the steps that happen in this mod's own machines rather than in Create recipes: splitting hydrogen fluoride
- * in the Electrolysis Cell, enriching uranium hexafluoride in a Gas Centrifuge column, and cooling spent fuel. Every other step of the
+ * in the Electrolysis Cell, enriching uranium hexafluoride in a Gas Centrifuge column, cooling spent fuel, and separating isotopes in the Calutron. Every other step of the
  * fuel chain is an ordinary Create or vanilla recipe, which JEI already lists.
  */
 @JeiPlugin
@@ -40,7 +40,7 @@ public final class CnaJeiPlugin implements IModPlugin {
     @Override
     public void registerCategories(IRecipeCategoryRegistration registration) {
         var gui = registration.getJeiHelpers().getGuiHelper();
-        registration.addRecipeCategories(new ElectrolysisCategory(gui), new CentrifugeCategory(gui), new SpentCoolingCategory(gui));
+        registration.addRecipeCategories(new ElectrolysisCategory(gui), new CentrifugeCategory(gui), new SpentCoolingCategory(gui), new CalutronCategory(gui));
     }
 
     @Override
@@ -48,6 +48,7 @@ public final class CnaJeiPlugin implements IModPlugin {
         registration.addRecipes(ElectrolysisCategory.TYPE, List.of(ElectrolysisRecipe.of(200), ElectrolysisRecipe.water(10_000)));
         registration.addRecipes(CentrifugeCategory.TYPE, GasCentrifugeBlockEntity.PRODUCTS.stream().map(g -> CentrifugeRecipe.reference(CnaConfig.params(), 1000, g)).toList());
         registration.addRecipes(SpentCoolingCategory.TYPE, SpentCoolingCategory.recipes());
+        registration.addRecipes(CalutronCategory.TYPE, CalutronCategory.Recipe.all());
     }
 
     @Override
@@ -55,6 +56,7 @@ public final class CnaJeiPlugin implements IModPlugin {
         registration.addRecipeCatalysts(ElectrolysisCategory.TYPE, Registration.ELECTROLYSIS_CELL.get());
         registration.addRecipeCatalysts(CentrifugeCategory.TYPE, Registration.GAS_CENTRIFUGE.get());
         registration.addRecipeCatalysts(SpentCoolingCategory.TYPE, Registration.SPENT_FUEL_RACK.get());
+        registration.addRecipeCatalysts(CalutronCategory.TYPE, Registration.CALUTRON.get());
     }
 
     @Override

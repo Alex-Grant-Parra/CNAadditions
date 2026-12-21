@@ -41,6 +41,9 @@ public final class CnaConfig {
     private static final DoubleValue PEBBLE_NEON_HEAT, PEBBLE_HELIUM_HEAT, PEBBLE_LIFE, PEBBLE_FLOW, NEON_HEAT, HELIUM_HEAT, PEBBLE_LEU_K_FRESH, PEBBLE_LEU_K_END,
             PEBBLE_TH_K_FRESH, PEBBLE_TH_K_END, PEBBLE_DOPPLER, PEBBLE_PASSIVE, PEBBLE_RUNBACK, PEBBLE_PASSES, TRIP_PEBBLE_OUTLET;
     private static final IntValue PEBBLE_LEU_LIFE, PEBBLE_TH_LIFE;
+    private static final DoubleValue MSR_HEAT, MSR_FLOW, MSR_TRIP_OUTLET, MSR_TRIP_INLET, MSR_VESSEL_LIMIT, MSR_BURN, MSR_MAX_CONC, MSR_SPARGED_XENON,
+            MSR_PRECURSOR, MSR_SALT_COEFF, MSR_GRAPHITE_COEFF, MSR_PLUG_MELT, MSR_FILL_HELIUM, MSR_SPARGER_HELIUM;
+    private static final IntValue MSR_DRAIN_TANK, CALUTRON_LITHIUM, CALUTRON_URANIUM;
     private static final IntValue CANDU_NAT_LIFE, CANDU_TH_LIFE, CANDU_BLANKET_LIFE;
     private static final BooleanValue RAD_ENABLED, RAD_MOBS;
     private static final ModConfigSpec.EnumValue<RadiationParams.Units> RAD_UNITS;
@@ -270,6 +273,38 @@ public final class CnaConfig {
                 .defineInRange("tripPebbleOutlet", d.tripPebbleOutlet, 751.0, 3000.0);
         b.pop();
 
+        b.comment("Molten salt reactors: a Core Vessel of Sealed Graphite, fuel dissolved in FLiBe salt pumped round a loop through a",
+                "Primary Heat Exchanger, a Freeze Plug over Drain Tanks. Temperatures in degrees C.").push("moltenSalt");
+        MSR_HEAT = b.comment("Heat per channel (every 4 Sealed Graphite Blocks) at 100% power, relative to Create: New Age's rod heat.")
+                .defineInRange("heat", d.msrHeat, 0.01, 100.0);
+        MSR_FLOW = b.comment("Salt Pump flow one channel needs at 100% power, mB per tick (a Salt Pump moves |RPM| / 2).")
+                .defineInRange("saltCirculation", d.msrCirculation, 0.1, 1000.0);
+        MSR_TRIP_OUTLET = b.comment("High core outlet temperature trip (700 at full power and flow).").defineInRange("tripOutlet", d.msrTripOutlet, 701.0, 3000.0);
+        MSR_TRIP_INLET = b.comment("Low core inlet temperature trip, against cold slugs (565 at full power; the salt freezes at 500).")
+                .defineInRange("tripInlet", d.msrTripInlet, 0.0, 564.0);
+        MSR_VESSEL_LIMIT = b.comment("Above this the Core Vessel fails and the fuel salt leaks.").defineInRange("vesselLimit", d.msrVesselLimit, 750.0, 5000.0);
+        MSR_BURN = b.comment("Fissile units (one Uranium-233 Oxide each) a channel burns per hour at 100% power. A burner needs this much make-up.")
+                .defineInRange("burnPerChannelHour", d.msrBurnPerChannelHour, 0.0, 100.0);
+        MSR_MAX_CONC = b.comment("Highest fissile concentration (Uranium-233 Oxide per bucket of salt) a Salt Feed Port tops the salt up to.",
+                "The shutdown margin is judged at this concentration.").defineInRange("maxConcentration", d.msrMaxConcentration, 0.5, 5.0);
+        MSR_SPARGED_XENON = b.comment("Xenon worth at full power while a Sparger sweeps it out, in dollars. Without one, the xenon section's worth applies.")
+                .defineInRange("spargedXenonWorth", d.msrSpargedXenonDollars, 0.0, 3.5);
+        MSR_PRECURSOR = b.comment("Delayed neutrons the flowing salt carries out of the core at full flow, in dollars: they come back when the pumps stop.")
+                .defineInRange("precursorDrift", d.msrPrecursorDollars, 0.0, 5.0);
+        MSR_SALT_COEFF = b.comment("Reactivity per degree of the core's salt, in dollars. Must be negative for a stable core.")
+                .defineInRange("saltTemperatureCoefficient", d.msrSaltCoefficient, -1.0, 0.0);
+        MSR_GRAPHITE_COEFF = b.comment("Reactivity per degree of the core's graphite, in dollars (slightly positive, as in the real MSRE).")
+                .defineInRange("graphiteTemperatureCoefficient", d.msrGraphiteCoefficient, -1.0, 1.0);
+        MSR_PLUG_MELT = b.comment("Seconds the Freeze Plug takes to melt once its fan stops.").defineInRange("plugMeltSeconds", d.msrPlugMeltSeconds, 1.0, 3600.0);
+        MSR_FILL_HELIUM = b.comment("Helium, mB, to push one bucket of salt up from the Drain Tanks into the loop.")
+                .defineInRange("fillHelium", d.msrFillHelium, 0.0, 1000.0);
+        MSR_SPARGER_HELIUM = b.comment("Helium, mB, each Sparger uses per hour of running.").defineInRange("spargerHeliumPerHour", d.msrSpargerHeliumPerHour, 0.0, 100000.0);
+        MSR_DRAIN_TANK = b.comment("Fuel salt one Drain Tank holds, mB. The tanks together must hold the whole inventory.")
+                .defineInRange("drainTankCapacity", d.msrDrainTankCapacity, 1000, 1000000);
+        CALUTRON_LITHIUM = b.comment("Ticks a Calutron takes for one Lithium-7.").defineInRange("calutronLithiumTicks", d.calutronLithiumTicks, 1, Integer.MAX_VALUE);
+        CALUTRON_URANIUM = b.comment("Ticks a Calutron takes for one HEU 33% uranium tetrafluoride.").defineInRange("calutronUraniumTicks", d.calutronUraniumTicks, 1, Integer.MAX_VALUE);
+        b.pop();
+
         b.comment("Control rods. Worth is reactivity of a fully inserted rod with four or more neighbouring fuel rods.").push("controlRods");
         GRAPHITE_WORTH = b.defineInRange("graphiteTippedWorth", d.graphiteWorth, 0.0, 1.0);
         BORON_WORTH = b.defineInRange("boronCarbideWorth", d.boronWorth, 0.0, 1.0);
@@ -486,6 +521,23 @@ public final class CnaConfig {
         p.pebbleRunbackRate = PEBBLE_RUNBACK.get();
         p.pebblePasses = PEBBLE_PASSES.get();
         p.tripPebbleOutlet = TRIP_PEBBLE_OUTLET.get();
+        p.msrHeat = MSR_HEAT.get();
+        p.msrCirculation = MSR_FLOW.get();
+        p.msrTripOutlet = MSR_TRIP_OUTLET.get();
+        p.msrTripInlet = MSR_TRIP_INLET.get();
+        p.msrVesselLimit = MSR_VESSEL_LIMIT.get();
+        p.msrBurnPerChannelHour = MSR_BURN.get();
+        p.msrMaxConcentration = MSR_MAX_CONC.get();
+        p.msrSpargedXenonDollars = MSR_SPARGED_XENON.get();
+        p.msrPrecursorDollars = MSR_PRECURSOR.get();
+        p.msrSaltCoefficient = MSR_SALT_COEFF.get();
+        p.msrGraphiteCoefficient = MSR_GRAPHITE_COEFF.get();
+        p.msrPlugMeltSeconds = MSR_PLUG_MELT.get();
+        p.msrFillHelium = MSR_FILL_HELIUM.get();
+        p.msrSpargerHeliumPerHour = MSR_SPARGER_HELIUM.get();
+        p.msrDrainTankCapacity = MSR_DRAIN_TANK.get();
+        p.calutronLithiumTicks = CALUTRON_LITHIUM.get();
+        p.calutronUraniumTicks = CALUTRON_URANIUM.get();
         p.burstPressure = Math.max(p.burstPressure, p.reliefOpen + 1);
         p.reliefClose = Math.min(p.reliefClose, p.reliefOpen - 1);
         p.canduHeat = CANDU_HEAT.get();

@@ -51,6 +51,7 @@ public final class CoolantLoop {
             case CANDU -> p.canduCirculation;
             case PWR -> p.pwrCirculation;
             case PEBBLE_BED -> p.pebbleCirculation;
+            case MOLTEN_SALT -> p.msrCirculation;
             case UNCLASSIFIED -> 0;
         };
     }
@@ -80,7 +81,7 @@ public final class CoolantLoop {
                 yield pressurised(power, flow, new Channel(inlet, inlet + p.pwrOutlet - p.pwrInlet, boils, p.pwrLatent, p.pwrSteamDensityRatio), p);
             }
             case PEBBLE_BED -> gas(power, flow, p.pebbleInlet, p.pebbleOutlet, p);
-            case UNCLASSIFIED -> new State(0, 0, 0, 0, 0, 0);
+            case MOLTEN_SALT, UNCLASSIFIED -> new State(0, 0, 0, 0, 0, 0);
         };
     }
 
@@ -166,6 +167,7 @@ public final class CoolantLoop {
             case CANDU -> p.canduCirculation;
             case PWR -> p.pwrCirculation;
             case PEBBLE_BED -> p.pebbleCirculation;
+            case MOLTEN_SALT -> p.msrCirculation;
             case UNCLASSIFIED -> 0;
         };
         return Math.clamp(heatUnits * perUnit, 0, Math.max(0, flowMb));
@@ -209,7 +211,7 @@ public final class CoolantLoop {
             case CANDU -> flowMb / p.canduCirculation * (p.canduSaturation - p.canduInlet + p.canduLatent) / Math.max(1e-6, p.canduOutlet - p.canduInlet);
             case PWR -> flowMb / p.pwrCirculation * (PrimaryLoop.saturation(p.nominalPressure) - p.pwrInlet + p.pwrLatent) / Math.max(1e-6, p.pwrOutlet - p.pwrInlet);
             case PEBBLE_BED -> 3 * flowMb / p.pebbleCirculation;
-            case UNCLASSIFIED -> 0;
+            case MOLTEN_SALT, UNCLASSIFIED -> 0;
         };
     }
 }

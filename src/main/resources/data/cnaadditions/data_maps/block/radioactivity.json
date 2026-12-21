@@ -6,6 +6,7 @@
     "cnaadditions:cladding_scrap_block": 0.08,
     "cnaadditions:depleted_uranium_block": 0.003,
     "cnaadditions:radioactive_graphite_debris": 20,
-    "cnaadditions:fuel_debris": 80
+    "cnaadditions:fuel_debris": 80,
+    "cnaadditions:frozen_fuel_salt": 80
   }
 }

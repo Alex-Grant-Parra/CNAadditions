@@ -78,6 +78,7 @@ public final class SelfTest {
         if (origin != null) CanduSelfTest.tick(level, tick, origin.offset(0, 0, 540), SelfTest::check);
         if (origin != null) PwrSelfTest.tick(level, tick, origin.offset(0, 0, 620), SelfTest::check);
         if (origin != null) PebbleSelfTest.tick(level, tick, origin.offset(0, 0, 700), SelfTest::check);
+        if (origin != null) MsrSelfTest.tick(level, tick, origin.offset(0, 0, 780), SelfTest::check);
         if (tick == 600) finish(server);
     }
 
@@ -130,6 +131,7 @@ public final class SelfTest {
         physics = CompletableFuture.supplyAsync(() -> {
             List<Map.Entry<String, Boolean>> results = new ArrayList<>();
             PhysicsSelfTest.run((what, ok) -> results.add(Map.entry(what, ok)));
+            MsrPhysicsSelfTest.run((what, ok) -> results.add(Map.entry(what, ok)));
             return results;
         });
         // Reactor display sources, on a small reactor built clear of the channels.

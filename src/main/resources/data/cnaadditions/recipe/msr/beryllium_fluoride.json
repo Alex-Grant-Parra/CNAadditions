@@ -1,0 +1,16 @@
+{
+  "type": "create:mixing",
+  "heat_requirement": "heated",
+  "ingredients": [
+    {
+      "type": "neoforge:single",
+      "amount": 1000,
+      "fluid": "cnaadditions:beryllium_fluoride_solution"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:beryllium_fluoride"
+    }
+  ]
+}

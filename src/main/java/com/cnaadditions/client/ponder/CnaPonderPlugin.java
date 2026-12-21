@@ -69,8 +69,28 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .addStoryBoard("pebble_bed", PebbleScenes::building, TAG)
                 .addStoryBoard("pebble_bed", PebbleScenes::circulation, TAG)
                 .addStoryBoard("pebble_bed", PebbleScenes::cooling, TAG);
+        moltenSalt(h);
         fuelCycle(h);
         helper.forComponents(THORIUM).addStoryBoard("uranium_ore", FuelCycleScenes::uraniumOre, FUEL_CYCLE);
+    }
+
+    /** The molten salt reactor: the plant, what feeds it, and the Calutron. */
+    private static void moltenSalt(PonderSceneRegistrationHelper<ItemLike> h) {
+        h.forComponents(Registration.CORE_VESSEL_WALL.get(), Registration.SEALED_GRAPHITE_BLOCK.get(), Registration.SALT_PORT.get(), Registration.ROD_THIMBLE.get(),
+                        Registration.SALT_PIPE.get(), Registration.SALT_PUMP.get(), Registration.PRIMARY_EXCHANGER.get())
+                .addStoryBoard("msr", MsrScenes::building, TAG);
+        h.forComponents(Registration.FREEZE_PLUG.get(), Registration.DRAIN_TANK.get(), Registration.SALT_HEATER.get(), Registration.OFF_GAS_TANK.get())
+                .addStoryBoard("msr", MsrScenes::draining, TAG);
+        h.forComponents(Registration.FEED_PORT.get(), Registration.SPARGER.get(), Registration.OFF_GAS_TANK.get(), Registration.U233_FUEL_SALT.get(),
+                        Registration.HEU33_FUEL_SALT.get(), Registration.U233_ENRICHING_CAPSULE.get(), Registration.HEU33_ENRICHING_CAPSULE.get())
+                .addStoryBoard("msr", MsrScenes::fuelling, TAG);
+        h.forComponents(Registration.CALUTRON.get(), Registration.LITHIUM_7.get(), Registration.LITHIUM_6.get(), Registration.LEU12_URANIUM_TETRAFLUORIDE.get(),
+                        Registration.HEU33_URANIUM_TETRAFLUORIDE.get())
+                .addStoryBoard("calutron", MsrScenes::calutron, FUEL_CYCLE);
+        h.forComponents(Registration.BERYL_POWDER.get(), Registration.BERYLLIUM_FLUORIDE.get(), Registration.LITHIUM_7_FLUORIDE.get(),
+                        Registration.THORIUM_TETRAFLUORIDE.get(), Registration.CARRIER_SALT.get(), Registration.THORIUM_SALT.get(), Registration.U233_FUEL_SALT.get(),
+                        Registration.HEU33_FUEL_SALT.get(), Registration.NICKEL_ALLOY_INGOT.get(), Registration.NICKEL_ALLOY_SHEET.get())
+                .addStoryBoard("salt_making", MsrScenes::saltMaking, FUEL_CYCLE);
     }
 
     /** The fuel cycle, from ore to waste. An item with several scenes shows them in this order. */
@@ -145,7 +165,11 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .add(Registration.STEAM_GENERATOR.get())
                 .add(Registration.SIREN.get())
                 .add(Registration.PEBBLE_HOPPER.get())
-                .add(Registration.PEBBLE_OUTLET.get());
+                .add(Registration.PEBBLE_OUTLET.get())
+                .add(Registration.CORE_VESSEL_WALL.get())
+                .add(Registration.SALT_PUMP.get())
+                .add(Registration.FREEZE_PLUG.get())
+                .add(Registration.FEED_PORT.get());
         helper.addToTag(TAG).add(FUEL_ACCEPTOR);
         helper.registerTag(FUEL_CYCLE)
                 .addToIndex()
@@ -167,7 +191,9 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .add(Registration.SPENT_FUEL_RACK.get())
                 .add(Registration.COOLED_LEU2_FUEL_ASSEMBLY.get())
                 .add(Registration.URANIUM_233_OXIDE.get())
-                .add(Registration.VITRIFIED_WASTE_BLOCK.get());
+                .add(Registration.VITRIFIED_WASTE_BLOCK.get())
+                .add(Registration.CALUTRON.get())
+                .add(Registration.U233_FUEL_SALT.get());
     }
 
     private static ResourceLocation id(String path) {

@@ -53,6 +53,8 @@ public final class PonderShots {
             SUBJECTS.add(Registration.PEBBLE_HOPPER.get());
             SUBJECTS.add(Registration.LEU12_COATED_PARTICLES.get());
             SUBJECTS.add(Registration.GAS_CENTRIFUGE.get());
+            for (ItemLike msr : new ItemLike[] {Registration.SALT_PIPE.get(), Registration.FREEZE_PLUG.get(), Registration.FEED_PORT.get(),
+                    Registration.CALUTRON.get(), Registration.BERYL_POWDER.get()}) SUBJECTS.add(msr);
             running = true;
             subject = -1;
             next();
@@ -85,7 +87,8 @@ public final class PonderShots {
                 Registration.SPENT_FUEL_RACK.get(), Registration.YELLOWCAKE.get(), Registration.CLADDING_TUBE.get(),
                 Registration.NATURAL_URANIUM_FUEL_ASSEMBLY.get(), Registration.THORIUM_BLANKET_ASSEMBLY.get(),
                 Registration.COOLED_LEU2_FUEL_ASSEMBLY.get(), Registration.VITRIFIED_WASTE.get(), Registration.PEBBLE_HOPPER.get(),
-                Registration.LEU12_COATED_PARTICLES.get()));
+                Registration.LEU12_COATED_PARTICLES.get(), Registration.SALT_PIPE.get(), Registration.FREEZE_PLUG.get(), Registration.FEED_PORT.get(),
+                Registration.CALUTRON.get(), Registration.BERYL_POWDER.get()));
         running = true;
         subject = -1;
         next();

@@ -24,6 +24,9 @@
     "cnaadditions:helium_bucket",
     "cnaadditions:hot_helium_bucket",
     "cnaadditions:leu12_uranium_hexafluoride_bucket",
-    "cnaadditions:dissolved_leu12_fuel_bucket"
+    "cnaadditions:dissolved_leu12_fuel_bucket",
+    "cnaadditions:coolant_salt_bucket",
+    "cnaadditions:hot_coolant_salt_bucket",
+    "cnaadditions:beryllium_fluoride_solution_bucket"
   ]
 }

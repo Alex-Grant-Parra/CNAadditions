@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "cnaadditions:item/u233_enriching_capsule"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "cnaadditions:block/feed_port_top",
+    "bottom": "cnaadditions:block/salt_pipe_end",
+    "side": "cnaadditions:block/feed_port_side"
+  }
+}

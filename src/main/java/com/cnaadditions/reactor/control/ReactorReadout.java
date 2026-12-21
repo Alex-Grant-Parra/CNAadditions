@@ -16,7 +16,7 @@ public final class ReactorReadout {
         STATUS, POWER, THERMAL_POWER, TARGET_POWER, PERIOD, REACTIVITY, FUEL_TEMPERATURE, ROD_INSERTION, ORM,
         DECAY_HEAT, SHUTDOWN_MARGIN, FUELLED_RODS, REACTOR_TYPE, FUEL_BURNUP, REFUEL, COOLANT_LEVEL, STEAM_VOID, XENON, XENON_RESTART,
         COOLANT_FLOW, COOLANT_OUTLET, OVERRIDES, CONTAINMENT, HYDROGEN, MODERATOR, MODERATOR_TEMPERATURE, TRITIUM,
-        LOOP_PRESSURE, OUTAGE;
+        LOOP_PRESSURE, OUTAGE, SALT_LOOP, SALT_TEMPERATURE;
 
         public String key() {
             return "cnaadditions.display_source.reactor_control." + name().toLowerCase(Locale.ROOT);
@@ -137,6 +137,12 @@ public final class ReactorReadout {
                 if (r.getBoolean("Pressurising")) yield Component.translatable("cnaadditions.outage.pressurising");
                 yield Component.translatable("cnaadditions.outage." + phase.toLowerCase(Locale.ROOT));
             }
+            case SALT_LOOP -> {
+                String phase = r.getString("SaltPhase");
+                yield phase.isEmpty() ? Component.literal("-") : Component.translatable("cnaadditions.salt_phase." + phase.toLowerCase(Locale.ROOT));
+            }
+            case SALT_TEMPERATURE -> r.getString("SaltPhase").isEmpty() ? Component.literal("-")
+                    : Component.literal(String.format(Locale.ROOT, "%.0f / %.0f \u00b0C", r.getDouble("SaltInlet"), r.getDouble("SaltOutlet")));
             case STEAM_VOID -> Component.literal(r.getBoolean("Voids") ? String.format(Locale.ROOT, "%.0f%%", r.getDouble("Void") * 100) : "-");
             case XENON -> {
                 if (!r.getBoolean("XenonOn")) yield Component.literal("-");
@@ -200,6 +206,11 @@ public final class ReactorReadout {
                 lines.add(Component.translatable("cnaadditions.goggles.pressuriser_hint").withStyle(ChatFormatting.GRAY));
             if (s == ReactorControllerBlockEntity.Status.NO_PEBBLE_COLUMN)
                 lines.add(Component.translatable("cnaadditions.goggles.pebble_column_hint").withStyle(ChatFormatting.GRAY));
+            if (!r.getString("MsrProblem").isEmpty()) {
+                String at = r.getString("MsrProblemAt");
+                lines.add(Component.translatable("cnaadditions.msr_problem." + r.getString("MsrProblem").toLowerCase(Locale.ROOT)).withStyle(ChatFormatting.GRAY));
+                if (!at.isEmpty()) lines.add(Component.translatable("cnaadditions.goggles.msr_problem_at", at).withStyle(ChatFormatting.DARK_GRAY));
+            }
             moderationHint(lines);
             lines.add(Component.translatable("cnaadditions.goggles.legacy_mode").withStyle(ChatFormatting.DARK_GRAY));
             return lines;
@@ -221,6 +232,7 @@ public final class ReactorReadout {
         }
         if (type() == ReactorType.PWR) pressureLines(lines);
         if (type() == ReactorType.PEBBLE_BED) pebbleLines(lines);
+        if (type() == ReactorType.MOLTEN_SALT) saltLines(lines, detailed);
         if (type() == ReactorType.CANDU) {
             Component mod = line("moderator", value(Stat.MODERATOR));
             lines.add(r.getDouble("Moderator") < 0.999 ? mod.copy().withStyle(ChatFormatting.GOLD) : mod);
@@ -253,24 +265,78 @@ public final class ReactorReadout {
         else if (xenonWait > 0)
             lines.add(Component.translatable("cnaadditions.goggles.xenon_pit", minutes(xenonWait)).withStyle(ChatFormatting.GOLD));
         if (r.getBoolean("FuelLimited"))
-            lines.add(Component.translatable("cnaadditions.goggles.refuel_needed").withStyle(ChatFormatting.GOLD));
+            lines.add(Component.translatable(type() == ReactorType.MOLTEN_SALT ? "cnaadditions.goggles.makeup_needed" : "cnaadditions.goggles.refuel_needed")
+                    .withStyle(ChatFormatting.GOLD));
         double restart = r.getDouble("Restart");
         if (restart >= 0) lines.add(line("restart_in", Component.literal(String.format(Locale.ROOT, "%.0f s", restart))));
         if (detailed) {
             lines.add(line("thermal_power", value(Stat.THERMAL_POWER)));
             lines.add(line("decay_heat", value(Stat.DECAY_HEAT)));
-            lines.add(line("fuel_temperature", value(Stat.FUEL_TEMPERATURE)));
-            lines.add(line("fuelled_rods", value(Stat.FUELLED_RODS)));
-            lines.add(line("fuel_burnup", value(Stat.FUEL_BURNUP)));
+            boolean salt = type() == ReactorType.MOLTEN_SALT;
+            if (!salt) {
+                // A molten salt core has no fuel channels: its fuel is the salt (see saltLines).
+                lines.add(line("fuel_temperature", value(Stat.FUEL_TEMPERATURE)));
+                lines.add(line("fuelled_rods", value(Stat.FUELLED_RODS)));
+                lines.add(line("fuel_burnup", value(Stat.FUEL_BURNUP)));
+            }
             lines.add(line("control_rods", Component.literal(Integer.toString(r.getInt("ControlRods")))));
             lines.add(line("shutdown_margin", value(Stat.SHUTDOWN_MARGIN)));
-            lines.add(line("cooling", Component.literal(percent(Math.max(0, r.getDouble("Cooling"))))));
+            if (!salt) lines.add(line("cooling", Component.literal(percent(Math.max(0, r.getDouble("Cooling"))))));
             lines.add(Component.translatable(autoRestart ? "cnaadditions.goggles.auto_restart_on" : "cnaadditions.goggles.auto_restart_off")
                     .withStyle(ChatFormatting.DARK_GRAY));
         } else {
             lines.add(Component.translatable("cnaadditions.goggles.sneak_for_more").withStyle(ChatFormatting.DARK_GRAY));
         }
         return lines;
+    }
+
+    /** A molten salt plant: where its salt is, its temperatures and flow, its plug, gas and heaters. */
+    private void saltLines(List<Component> lines, boolean detailed) {
+        var p = com.cnaadditions.CnaConfig.params();
+        String phase = r.getString("SaltPhase");
+        double total = r.getDouble("SaltTotal"), full = r.getDouble("SaltFull");
+        lines.add(line("salt_loop", value(Stat.SALT_LOOP).append(String.format(Locale.ROOT, " (%.0f / %.0f B)", r.getDouble("SaltInLoop") / 1000, full / 1000))));
+        if (total < full)
+            lines.add(Component.translatable("cnaadditions.goggles.salt_short", String.format(Locale.ROOT, "%.0f", total / 1000),
+                    String.format(Locale.ROOT, "%.0f", full / 1000)).withStyle(ChatFormatting.GOLD));
+        if (total > r.getDouble("SaltDrainCapacity"))
+            lines.add(Component.translatable("cnaadditions.goggles.salt_drain_small").withStyle(ChatFormatting.RED));
+        Component temps = line("salt_temperature", value(Stat.SALT_TEMPERATURE));
+        boolean hot = r.getDouble("SaltOutlet") > p.msrTripOutlet - 20, cold = "FILLED".equals(phase) && r.getDouble("SaltInlet") < p.msrTripInlet + 10;
+        lines.add(hot ? temps.copy().withStyle(ChatFormatting.RED) : cold ? temps.copy().withStyle(ChatFormatting.GOLD) : temps);
+        double flow = r.getDouble("PumpFlow"), need = r.getDouble("PumpNeeded");
+        Component pumps = line("salt_flow", Component.literal(String.format(Locale.ROOT, "%.0f / %.0f mB/t", flow, need)));
+        lines.add(flow < need * 0.75 ? pumps.copy().withStyle(ChatFormatting.GOLD) : pumps);
+        if (r.getBoolean("LoopFrozen")) lines.add(Component.translatable("cnaadditions.goggles.salt_frozen").withStyle(ChatFormatting.GOLD));
+        if (r.getBoolean("DrainFrozen")) lines.add(Component.translatable("cnaadditions.goggles.salt_drain_frozen").withStyle(ChatFormatting.GOLD));
+        if (!r.getBoolean("Fan"))
+            lines.add(Component.translatable("FILLED".equals(phase) ? "cnaadditions.goggles.plug_melting" : "cnaadditions.goggles.plug_no_fan")
+                    .withStyle("FILLED".equals(phase) ? ChatFormatting.RED : ChatFormatting.GOLD));
+        if (r.getBoolean("DrainDemand")) lines.add(Component.translatable("cnaadditions.goggles.drain_demand").withStyle(ChatFormatting.RED));
+        if (r.getBoolean("ExchangerForced")) lines.add(Component.translatable("cnaadditions.goggles.exchanger_forced").withStyle(ChatFormatting.GOLD));
+        if (r.getInt("Spargers") == 0) lines.add(Component.translatable("cnaadditions.goggles.no_sparger").withStyle(ChatFormatting.GOLD));
+        else if (!r.getBoolean("Sparging") && "FILLED".equals(phase))
+            lines.add(Component.translatable("cnaadditions.goggles.not_sparging").withStyle(ChatFormatting.GOLD));
+        if ("DRAINED".equals(phase) && r.getDouble("Helium") < p.msrFillHelium * full / 1000)
+            lines.add(Component.translatable("cnaadditions.goggles.salt_helium_low", String.format(Locale.ROOT, "%.0f", p.msrFillHelium * full / 1000))
+                    .withStyle(ChatFormatting.GOLD));
+        if ("DRAINED".equals(phase) && total >= full) {
+            double fillTemp = p.msrFillTemp;
+            if (r.getDouble("SaltDrain") < fillTemp || r.getDouble("SaltInlet") < fillTemp || r.getDouble("SaltGraphite") < fillTemp)
+                lines.add(Component.translatable("cnaadditions.goggles.salt_heating", String.format(Locale.ROOT, "%.0f", fillTemp)).withStyle(ChatFormatting.AQUA));
+        }
+        if (detailed) {
+            lines.add(line("salt_core", Component.literal(r.getString("CoreSize") + ", " + r.getInt("Channels"))));
+            lines.add(line("salt_fissile", Component.literal(String.format(Locale.ROOT, "%.3f (k\u221e %.3f)", r.getDouble("Fissile"), r.getDouble("KInf")))));
+            lines.add(line("salt_graphite", Component.literal(String.format(Locale.ROOT, "%.0f \u00b0C", r.getDouble("SaltGraphite")))));
+            lines.add(line("salt_drain", Component.literal(String.format(Locale.ROOT, "%.0f \u00b0C, %.0f B", r.getDouble("SaltDrain"),
+                    Math.max(0, total - r.getDouble("SaltInLoop")) / 1000))));
+            lines.add(line("salt_heaters", Component.translatable("cnaadditions.goggles.salt_heaters_value", r.getInt("LoopHeaters"), r.getInt("DrainHeaters"),
+                    String.format(Locale.ROOT, "%.0f", r.getDouble("LoopHeat") + r.getDouble("DrainHeat")))));
+            lines.add(line("salt_helium", Component.literal(String.format(Locale.ROOT, "%.0f mB", r.getDouble("Helium")))));
+            lines.add(line("salt_plug", Component.translatable(r.getDouble("Plug") > 0.5 ? "cnaadditions.goggles.plug_open" : "cnaadditions.goggles.plug_frozen")));
+            lines.add(line("salt_exchanged", Component.literal(percent(r.getDouble("Exchanged")))));
+        }
     }
 
     /** A pebble bed's gas, its columns, and the setback when its gas flow or hot gas limits it. */

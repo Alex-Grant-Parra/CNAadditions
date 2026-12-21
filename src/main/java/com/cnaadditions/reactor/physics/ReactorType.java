@@ -29,7 +29,13 @@ public enum ReactorType {
      * reflector, cooled by neon or (better) helium. Gas cannot boil, the fuel's temperature feedback is strong and the
      * graphite sheds decay heat by itself: losing its gas flow only sets its power back. Refuelled continuously.
      */
-    PEBBLE_BED(Coolant.NEON);
+    PEBBLE_BED(Coolant.NEON),
+    /**
+     * Fuel dissolved in molten FLiBe salt, pumped round a Core Vessel of Sealed Graphite and through a Primary Heat
+     * Exchanger, near atmospheric pressure. No CNA fuel channels: the most heat of any core, no water to flash, no xenon
+     * pit while its Sparger runs, and a Freeze Plug that drains the salt into Drain Tanks whenever its fan stops.
+     */
+    MOLTEN_SALT(Coolant.SALT);
 
     /**
      * What a type's Coolant Ports carry. Cold coolant goes in; hot coolant (steam, hot CO2, hot heavy water, hot neon or
@@ -37,6 +43,8 @@ public enum ReactorType {
      */
     public enum Coolant {
         NONE, WATER, CARBON_DIOXIDE, HEAVY_WATER, NEON, HELIUM,
+        /** Coolant salt: FLiBe with natural lithium, carrying a molten salt reactor's heat from its Primary Heat Exchanger. */
+        SALT,
         /** Water heated under pressure without boiling. It goes in as ordinary water: see {@link #cold}. */
         PRESSURISED_WATER;
 
@@ -58,6 +66,7 @@ public enum ReactorType {
                 case PRESSURISED_WATER -> p.pwrHeatPerMb;
                 case NEON -> p.neonHeatPerMb;
                 case HELIUM -> p.heliumHeatPerMb;
+                case SALT -> p.coolantSaltHeatPerMb;
                 case NONE -> 0;
             };
         }
@@ -85,13 +94,20 @@ public enum ReactorType {
             case WATER -> RBMK;
             case CARBON_DIOXIDE -> MAGNOX;
             case NEON, HELIUM -> PEBBLE_BED;
-            case HEAVY_WATER, PRESSURISED_WATER, NONE -> UNCLASSIFIED;
+            case HEAVY_WATER, PRESSURISED_WATER, SALT, NONE -> UNCLASSIFIED;
         };
     }
 
-    /** True when the coolant, not CNA's heat vents, carries the core's heat away. */
+    /**
+     * True when coolant in Coolant Ports, not CNA's heat vents, carries the core's heat away. A molten salt reactor has
+     * neither: its fuel is its coolant (see {@link #moltenSalt}).
+     */
     public boolean coolantCooled() {
-        return coolant != Coolant.NONE;
+        return coolant != Coolant.NONE && this != MOLTEN_SALT;
+    }
+
+    public boolean moltenSalt() {
+        return this == MOLTEN_SALT;
     }
 
     /** Heat per fuelled channel at 100% power, relative to CNA's normal rod heat (a pebble bed: cooled by neon). */
@@ -107,6 +123,7 @@ public enum ReactorType {
             case CANDU -> p.canduHeat;
             case PWR -> p.pwrHeat;
             case PEBBLE_BED -> p.pebbleHeat(cooledBy == Coolant.HELIUM);
+            case MOLTEN_SALT -> p.msrHeat;
             case UNCLASSIFIED -> 1;
         };
     }
@@ -119,7 +136,7 @@ public enum ReactorType {
             case CANDU -> p.canduLife;
             case PWR -> p.pwrLife;
             case PEBBLE_BED -> p.pebbleLife;
-            case UNCLASSIFIED -> 1;
+            case MOLTEN_SALT, UNCLASSIFIED -> 1;
         };
     }
 

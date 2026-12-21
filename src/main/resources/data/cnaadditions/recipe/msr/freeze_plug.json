@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "cnaadditions:salt_pipe"
+    },
+    {
+      "item": "cnaadditions:nickel_alloy_sheet"
+    },
+    {
+      "item": "minecraft:packed_ice"
+    }
+  ],
+  "result": {
+    "id": "cnaadditions:freeze_plug",
+    "count": 1
+  }
+}

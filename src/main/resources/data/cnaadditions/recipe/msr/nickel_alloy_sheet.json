@@ -1,0 +1,13 @@
+{
+  "type": "create:pressing",
+  "ingredients": [
+    {
+      "item": "cnaadditions:nickel_alloy_ingot"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:nickel_alloy_sheet"
+    }
+  ]
+}

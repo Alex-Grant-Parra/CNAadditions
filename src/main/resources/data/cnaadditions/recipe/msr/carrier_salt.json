@@ -1,0 +1,36 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "tfmg"
+    }
+  ],
+  "type": "create:mixing",
+  "heat_requirement": "superheated",
+  "ingredients": [
+    {
+      "item": "cnaadditions:lithium_7_fluoride"
+    },
+    {
+      "item": "cnaadditions:lithium_7_fluoride"
+    },
+    {
+      "item": "cnaadditions:beryllium_fluoride"
+    },
+    {
+      "type": "neoforge:single",
+      "amount": 100,
+      "fluid": "cnaadditions:hydrogen_fluoride"
+    },
+    {
+      "type": "neoforge:tag",
+      "amount": 100,
+      "tag": "c:hydrogen"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:carrier_salt"
+    }
+  ]
+}

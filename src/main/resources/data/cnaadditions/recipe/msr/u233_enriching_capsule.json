@@ -1,0 +1,23 @@
+{
+  "type": "create:mixing",
+  "heat_requirement": "heated",
+  "ingredients": [
+    {
+      "item": "cnaadditions:uranium_233_oxide"
+    },
+    {
+      "item": "cnaadditions:nickel_alloy_sheet"
+    },
+    {
+      "type": "neoforge:single",
+      "amount": 200,
+      "fluid": "cnaadditions:hydrogen_fluoride"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:u233_enriching_capsule",
+      "count": 10
+    }
+  ]
+}

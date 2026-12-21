@@ -1,0 +1,21 @@
+{
+  "type": "create:mixing",
+  "heat_requirement": "superheated",
+  "ingredients": [
+    {
+      "item": "cnaadditions:lithium_fluoride"
+    },
+    {
+      "item": "cnaadditions:lithium_fluoride"
+    },
+    {
+      "item": "cnaadditions:beryllium_fluoride"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:coolant_salt",
+      "amount": 1000
+    }
+  ]
+}

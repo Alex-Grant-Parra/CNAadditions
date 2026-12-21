@@ -1,0 +1,22 @@
+{
+  "type": "create:mixing",
+  "heat_requirement": "heated",
+  "ingredients": [
+    {
+      "item": "cnaadditions:lithium_7"
+    },
+    {
+      "item": "cnaadditions:lithium_7"
+    },
+    {
+      "type": "neoforge:single",
+      "amount": 250,
+      "fluid": "cnaadditions:hydrogen_fluoride"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:lithium_7_fluoride"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "type": "create:mixing",
+  "heat_requirement": "heated",
+  "ingredients": [
+    {
+      "item": "cnaadditions:leu12_uranium_dioxide"
+    },
+    {
+      "type": "neoforge:single",
+      "amount": 200,
+      "fluid": "cnaadditions:hydrogen_fluoride"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:leu12_uranium_tetrafluoride"
+    }
+  ]
+}

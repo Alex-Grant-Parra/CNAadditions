@@ -50,7 +50,7 @@ final class FluidContainerSelfTest {
             check.accept(filled + " empties into 1000 mB and a bucket", emptied != null && emptied.getSecond().is(Items.BUCKET)
                     && emptied.getFirst().getFluid() == fluid && emptied.getFirst().getAmount() == 1000);
         }
-        check.accept("all " + fluids + " fluids have a container (" + FluidContainers.ALL.size() + ")", fluids == 25 && FluidContainers.ALL.size() == 25);
+        check.accept("all " + fluids + " fluids have a container (" + FluidContainers.ALL.size() + ")", fluids == 28 && FluidContainers.ALL.size() == 28);
 
         // Used on the ground, it keeps its contents and leaves the plant there alone.
         BlockState grass = Blocks.SHORT_GRASS.defaultBlockState();
