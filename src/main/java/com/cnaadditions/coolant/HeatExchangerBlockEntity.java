@@ -47,8 +47,11 @@ import org.antarcticgardens.cna.content.heat.pump.HeatPumpBlockEntity;
  */
 public class HeatExchangerBlockEntity extends SmartBlockEntity implements HeatBlockEntity, IHaveGoggleInformation {
     public static final int CAPACITY = 8000;
-    /** The exchanger stops taking hot coolant once its heat store passes this, well below CNA's overheat limit. */
-    public static final float HEAT_LIMIT = 8000;
+    /**
+     * The exchanger stops taking hot coolant once its heat store reaches this: CNA's full 10,000. CNA's pipes, heaters
+     * and engines overheat only above it, never at it.
+     */
+    public static final float HEAT_LIMIT = 10_000;
     /** Most hot coolant converted per tick. */
     public static final int RATE = 500;
     /** Ticks over which the conversion rate is counted. */
@@ -136,7 +139,7 @@ public class HeatExchangerBlockEntity extends SmartBlockEntity implements HeatBl
         if (out == null || (!cold.isEmpty() && !cold.getFluid().is(out))) return;
         double perMb = kind.heatPerMb(CnaConfig.params());
         int n = Math.min(Math.min(hot.getFluidAmount(), cold.getSpace()), RATE);
-        n = Math.min(n, (int) Math.floor((HEAT_LIMIT - heat) / perMb));
+        n = Math.min(n, (int) Math.floor((heatLimit() - heat) / perMb));
         if (n <= 0) return;
         hot.drain(n, IFluidHandler.FluidAction.EXECUTE);
         cold.fill(new FluidStack(out, n), IFluidHandler.FluidAction.EXECUTE);
@@ -144,6 +147,12 @@ public class HeatExchangerBlockEntity extends SmartBlockEntity implements HeatBl
         windowMb += n;
         windowHeat += n * perMb;
         changed();
+    }
+
+    /** {@link #HEAT_LIMIT}, or lower when CNA's overheating multiplier makes its blocks break sooner. */
+    private static float heatLimit() {
+        double multiplier = CNAConfig.getServer().overheatingMultiplier.get();
+        return multiplier > 0 ? (float) Math.min(HEAT_LIMIT, HEAT_LIMIT * multiplier) : HEAT_LIMIT;
     }
 
     /**

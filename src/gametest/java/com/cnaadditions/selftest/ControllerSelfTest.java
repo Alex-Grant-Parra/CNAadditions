@@ -168,6 +168,10 @@ final class ControllerSelfTest {
         ReactorControllerBlockEntity found = ReactorStructure.findController(level, fuelRods.get(3));
         check.accept("a Display Link on any reactor block finds the controller", found == primary);
         List<DisplaySource> sources = DisplaySource.getAll(level, fuelRods.get(3));
+        check.accept("every reactor part offers all three reactor display sources", BuiltInRegistries.BLOCK.stream()
+                .filter(ReactorStructure::isPart)
+                .allMatch(part -> DisplaySource.BY_BLOCK.get(part).containsAll(List.of(ReactorDisplaySources.MAP.get(),
+                        ReactorDisplaySources.STATUS.get(), ReactorDisplaySources.CONTROL.get()))));
         check.accept("reactor blocks offer the controller display source", sources.contains(ReactorDisplaySources.CONTROL.get()));
         check.accept("controller offers all three reactor sources",
                 DisplaySource.getAll(level, primary.getBlockPos()).containsAll(List.of(ReactorDisplaySources.MAP.get(),
