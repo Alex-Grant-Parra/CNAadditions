@@ -16,7 +16,7 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** An electromagnetic isotope separator, driven by a vertical shaft. See {@link CalutronBlockEntity}. */
+/** An electromagnetic isotope separator, turned by a cogwheel. See {@link CalutronBlockEntity}. */
 public class CalutronBlock extends KineticBlock implements IBE<CalutronBlockEntity> {
     public CalutronBlock(Properties properties) {
         super(properties);

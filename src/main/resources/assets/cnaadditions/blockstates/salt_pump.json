@@ -1,7 +1,30 @@
 {
   "variants": {
-    "": {
+    "facing=up": {
       "model": "cnaadditions:block/salt_pump"
+    },
+    "facing=down": {
+      "model": "cnaadditions:block/salt_pump",
+      "x": 180
+    },
+    "facing=north": {
+      "model": "cnaadditions:block/salt_pump",
+      "x": 90
+    },
+    "facing=south": {
+      "model": "cnaadditions:block/salt_pump",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east": {
+      "model": "cnaadditions:block/salt_pump",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west": {
+      "model": "cnaadditions:block/salt_pump",
+      "x": 90,
+      "y": 270
     }
   }
 }

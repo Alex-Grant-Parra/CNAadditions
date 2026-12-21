@@ -27,7 +27,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * One molten salt plant as its controller sees it: the Core Vessel (a hollow box of Core Vessel Walls, Salt Ports and
- * Control Rod Thimbles, filled with Sealed Graphite), the loop the fuel salt flows round outside it (Salt Pipes, Salt
+ * Control Rod Thimbles, filled with Sealed Graphite), the loop the fuel salt flows round outside it (High-Temperature Pipes, Salt
  * Pumps, Primary Heat Exchangers, Spargers, Salt Feed Ports and a Freeze Plug at its lowest point), the Drain Tanks
  * under the plug, and the Salt Heaters, Off-gas Tanks and the plug's fan that serve them.
  * <p>
@@ -164,6 +164,8 @@ public final class MsrPlant {
             BlockPos at = queue.poll();
             for (Direction d : Direction.values()) {
                 BlockPos next = at.relative(d);
+                // Salt passes a pump only from end to end.
+                if (!open(level, at, d) || !open(level, next, d)) continue;
                 if (loopKinds.contains(next) && reached.add(next)) queue.add(next);
                 else if (ports.contains(next) && !ports.contains(at) && portsReached.add(next)) queue.add(next);
             }
@@ -235,6 +237,12 @@ public final class MsrPlant {
             else if (onLoop) loopHeaters.add(h);
         }
         offGas.addAll(s.salt(SaltPart.Kind.OFF_GAS_TANK));
+    }
+
+    /** False when the block at {@code pos} is a pump turned across the direction {@code d}. */
+    private static boolean open(Level level, BlockPos pos, Direction d) {
+        BlockState state = level.getBlockState(pos);
+        return !(state.getBlock() instanceof SaltPumpBlock) || SaltPumpBlock.carries(state, d);
     }
 
     /** Salt the loop holds when full: the core and the rest. */

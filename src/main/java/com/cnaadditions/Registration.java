@@ -44,6 +44,7 @@ import com.cnaadditions.msr.SaltFeedPortBlock;
 import com.cnaadditions.msr.SaltFeedPortBlockEntity;
 import com.cnaadditions.msr.SaltPart;
 import com.cnaadditions.msr.SaltPartBlock;
+import com.cnaadditions.msr.SaltPipeBlock;
 import com.cnaadditions.msr.SaltPumpBlock;
 import com.cnaadditions.msr.SaltPumpBlockEntity;
 import com.simibubi.create.content.processing.sequenced.SequencedAssemblyItem;
@@ -159,7 +160,7 @@ public final class Registration {
             BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(3f, 6f).requiresCorrectToolForDrops().sound(SoundType.STONE));
     public static final DeferredBlock<SaltPartBlock> SALT_PORT = block("salt_port", p -> new SaltPartBlock(SaltPart.Kind.SALT_PORT, 2, p), nickelAlloy());
     public static final DeferredBlock<SaltPartBlock> ROD_THIMBLE = block("rod_thimble", p -> new SaltPartBlock(SaltPart.Kind.ROD_THIMBLE, 2, p), nickelAlloy());
-    public static final DeferredBlock<SaltPartBlock> SALT_PIPE = block("salt_pipe", p -> new SaltPartBlock(SaltPart.Kind.SALT_PIPE, 2, p), nickelAlloy());
+    public static final DeferredBlock<SaltPipeBlock> SALT_PIPE = block("salt_pipe", SaltPipeBlock::new, nickelAlloy().noOcclusion());
     public static final DeferredBlock<SaltPumpBlock> SALT_PUMP = block("salt_pump", SaltPumpBlock::new, nickelAlloy().noOcclusion());
     public static final DeferredBlock<PrimaryExchangerBlock> PRIMARY_EXCHANGER = block("primary_exchanger", PrimaryExchangerBlock::new, nickelAlloy());
     public static final DeferredBlock<FreezePlugBlock> FREEZE_PLUG = block("freeze_plug", FreezePlugBlock::new, nickelAlloy());

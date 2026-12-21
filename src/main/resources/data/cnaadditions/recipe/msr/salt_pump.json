@@ -1,24 +1,19 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "minecraft:crafting_shapeless",
   "category": "building",
-  "key": {
-    "H": {
-      "item": "create:shaft"
+  "ingredients": [
+    {
+      "item": "create:cogwheel"
     },
-    "P": {
+    {
       "item": "cnaadditions:salt_pipe"
     },
-    "M": {
-      "item": "create:precision_mechanism"
+    {
+      "item": "create:sturdy_sheet"
     },
-    "C": {
-      "item": "create:cogwheel"
+    {
+      "item": "create:precision_mechanism"
     }
-  },
-  "pattern": [
-    " H ",
-    "PMP",
-    " C "
   ],
   "result": {
     "id": "cnaadditions:salt_pump",

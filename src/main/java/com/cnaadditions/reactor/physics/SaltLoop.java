@@ -45,7 +45,7 @@ public final class SaltLoop {
         public double ratedHeat;
         /** Fission plus decay heat, and fission alone, share of full power (from the last core step). */
         public double thermalPower, fissionPower;
-        /** Salt Pumps' flow, mB/t. */
+        /** High-Temperature Pumps' flow, mB/t. */
         public double pumpFlow;
         /** Heat the Primary Heat Exchangers' coolant salt can take this tick; and whether redstone sets them to full cooling. */
         public double exchangerCapacity;

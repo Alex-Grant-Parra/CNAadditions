@@ -277,7 +277,7 @@ public final class CnaConfig {
                 "Primary Heat Exchanger, a Freeze Plug over Drain Tanks. Temperatures in degrees C.").push("moltenSalt");
         MSR_HEAT = b.comment("Heat per channel (every 4 Sealed Graphite Blocks) at 100% power, relative to Create: New Age's rod heat.")
                 .defineInRange("heat", d.msrHeat, 0.01, 100.0);
-        MSR_FLOW = b.comment("Salt Pump flow one channel needs at 100% power, mB per tick (a Salt Pump moves |RPM| / 2).")
+        MSR_FLOW = b.comment("High-Temperature Pump flow one channel needs at 100% power, mB per tick (a High-Temperature Pump moves |RPM| / 2).")
                 .defineInRange("saltCirculation", d.msrCirculation, 0.1, 1000.0);
         MSR_TRIP_OUTLET = b.comment("High core outlet temperature trip (700 at full power and flow).").defineInRange("tripOutlet", d.msrTripOutlet, 701.0, 3000.0);
         MSR_TRIP_INLET = b.comment("Low core inlet temperature trip, against cold slugs (565 at full power; the salt freezes at 500).")

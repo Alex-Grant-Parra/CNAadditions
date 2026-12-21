@@ -304,11 +304,11 @@ public final class Params {
     public double msrHeat = 2.5;
     /** Sealed Graphite Blocks that count as one channel, and the fuel salt each block holds in its channels, mB. */
     public int msrGraphitePerChannel = 4, msrSaltPerGraphite = 250;
-    /** Fuel salt each loop block holds, mB: Salt Pipe, Salt Pump, Primary Heat Exchanger, other loop parts (ports, plug, sparger, feed). */
+    /** Fuel salt each loop block holds, mB: High-Temperature Pipe, High-Temperature Pump, Primary Heat Exchanger, other loop parts (ports, plug, sparger, feed). */
     public int msrSaltPerPipe = 100, msrSaltPerPump = 250, msrSaltPerExchanger = 500, msrSaltPerPart = 100;
     /** Fuel salt one Drain Tank holds, mB. The tanks together must hold the whole inventory. */
     public int msrDrainTankCapacity = 8000;
-    /** Pump flow one channel needs at 100% power, mB/t: a Salt Pump moves |RPM| / 2 mB/t, as a Create pump does. */
+    /** Pump flow one channel needs at 100% power, mB/t: a High-Temperature Pump moves |RPM| / 2 mB/t, as a Create pump does. */
     public double msrCirculation = 2;
     /** Coolant salt one channel heats at 100% power, mB/t, and the heat each mB carries (2 x 37.5 = 2.5 x CNA's 30). */
     public double msrCoolantCirculation = 2, coolantSaltHeatPerMb = 37.5;

@@ -17,7 +17,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Takes tritium out of a CANDU moderator: placed against Calandria Tanks and driven by a vertical shaft. See
+ * Takes tritium out of a CANDU moderator: placed against Calandria Tanks and turned by a cogwheel. See
  * {@link TritiumRemovalUnitBlockEntity}.
  */
 public class TritiumRemovalUnitBlock extends KineticBlock implements IBE<TritiumRemovalUnitBlockEntity> {

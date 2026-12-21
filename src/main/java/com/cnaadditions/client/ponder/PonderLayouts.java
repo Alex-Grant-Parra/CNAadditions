@@ -1,5 +1,6 @@
 package com.cnaadditions.client.ponder;
 
+import com.cnaadditions.msr.SaltPipeBlock;
 import com.cnaadditions.Registration;
 import com.cnaadditions.reactor.control.ReactorControllerBlock;
 import com.simibubi.create.content.kinetics.base.DirectionalAxisKineticBlock;
@@ -191,7 +192,7 @@ public final class PonderLayouts {
     /*
      * msr: a molten salt reactor. The Core Vessel is x 3..9, y 5..11, z 2..8 (5x5x5 Sealed Graphite inside), with Salt
      * Ports in the middle of its bottom and top, four thimbles with control rods on top and the controller north. The loop
-     * stands west of it: up out of the top port, west along y 13 through the Salt Pump, down x 1 (Salt Feed Port,
+     * stands west of it: up out of the top port, west along y 13 through the High-Temperature Pump, down x 1 (Salt Feed Port,
      * Sparger, Primary Heat Exchanger) and back along y 4 into the bottom port. The Freeze Plug hangs under that run
      * with its fan north of it, over five Drain Tanks, each set with a Salt Heater on a blaze burner.
      */
@@ -488,7 +489,15 @@ public final class PonderLayouts {
         }
     }
 
-    private static void moltenSalt(BiConsumer<BlockPos, BlockState> set) {
+    private static void moltenSalt(BiConsumer<BlockPos, BlockState> out) {
+        // Collected first: each pipe's shape depends on the blocks round it.
+        Map<BlockPos, BlockState> blocks = new LinkedHashMap<>();
+        moltenSaltPlant(blocks::put);
+        blocks.forEach((pos, state) -> out.accept(pos, state.getBlock() instanceof SaltPipeBlock
+                ? SaltPipeBlock.connect(state, d -> blocks.getOrDefault(pos.relative(d), Blocks.AIR.defaultBlockState())) : state));
+    }
+
+    private static void moltenSaltPlant(BiConsumer<BlockPos, BlockState> set) {
         for (BlockPos p : BlockPos.betweenClosed(MSR_MIN, MSR_MAX)) {
             boolean shell = p.getX() == MSR_MIN.getX() || p.getX() == MSR_MAX.getX() || p.getY() == MSR_MIN.getY() || p.getY() == MSR_MAX.getY()
                     || p.getZ() == MSR_MIN.getZ() || p.getZ() == MSR_MAX.getZ();
@@ -506,8 +515,9 @@ public final class PonderLayouts {
         for (int x = 1; x <= 5; x++) set.accept(new BlockPos(x, 13, 5), pipe);
         for (int y = 4; y <= 12; y++) set.accept(new BlockPos(1, y, 5), pipe);
         for (int x = 2; x <= 6; x++) set.accept(new BlockPos(x, 4, 5), pipe);
-        set.accept(MSR_PUMP, Registration.SALT_PUMP.get().defaultBlockState());
-        set.accept(MSR_PUMP.above(), block("create", "creative_motor").setValue(BlockStateProperties.FACING, Direction.DOWN));
+        set.accept(MSR_PUMP, Registration.SALT_PUMP.get().defaultBlockState().setValue(BlockStateProperties.FACING, Direction.WEST));
+        cog(set, MSR_PUMP.south(), Direction.Axis.X);
+        motor(set, MSR_PUMP.south().east(), Direction.WEST);
         set.accept(MSR_FEED, Registration.FEED_PORT.get().defaultBlockState());
         set.accept(MSR_HOPPER, Blocks.HOPPER.defaultBlockState().setValue(BlockStateProperties.FACING_HOPPER, Direction.SOUTH));
         set.accept(MSR_SPARGER, Registration.SPARGER.get().defaultBlockState());

@@ -10,10 +10,12 @@ import com.cnaadditions.msr.FreezePlugBlock;
 import com.cnaadditions.msr.MsrPlant;
 import com.cnaadditions.msr.OffGasTankBlockEntity;
 import com.cnaadditions.msr.PrimaryExchangerBlockEntity;
+import com.cnaadditions.msr.SaltPipeBlock;
 import com.cnaadditions.reactor.control.ControlRodBlockEntity;
 import com.cnaadditions.reactor.control.ReactorControllerBlock;
 import com.cnaadditions.reactor.control.ReactorControllerBlockEntity;
 import com.cnaadditions.reactor.control.ReactorReadout;
+import com.cnaadditions.reactor.control.ReactorStructure;
 import com.cnaadditions.reactor.physics.ControlRod;
 import com.cnaadditions.reactor.physics.Params;
 import com.cnaadditions.reactor.physics.ReactorCore;
@@ -48,7 +50,7 @@ import net.neoforged.neoforge.items.IItemHandler;
  * <pre>
  *   Core Vessel x 0..6, y 0..6, z 0..6 (5x5x5 Sealed Graphite inside); Salt Ports at (3,0,3) and (3,6,3);
  *   Control Rod Thimbles at (2|4, 6, 2|4) with boron carbide rods on them; controller at (-1,3,3).
- *   Loop: up from the top port to y 8, east to x 8 (Salt Pump at (6,8,3), motor above), down x 8 (Salt Feed Port
+ *   Loop: up from the top port to y 8, east to x 8 (High-Temperature Pump at (6,8,3), cogwheel and motor beside it), down x 8 (Salt Feed Port
  *   y 6, Sparger y 4 with an Off-gas Tank east of it, Primary Heat Exchanger y 2) to y -2, west to x 3, up into the
  *   bottom port. Freeze Plug at (5,-3,3) with an Encased Fan north of it; five Drain Tanks under it, a Salt Heater on a
  *   superheated blaze burner beside them and another beside the loop.
@@ -263,9 +265,12 @@ final class MsrSelfTest {
         pipe(level, o.offset(8, -2, 3), o.offset(8, 7, 3));
         pipe(level, o.offset(3, -2, 3), o.offset(7, -2, 3));
         pipe(level, o.offset(3, -1, 3), o.offset(3, -1, 3));
-        level.setBlock(o.offset(6, 8, 3), Registration.SALT_PUMP.get().defaultBlockState(), 3);
-        pumpMotor = o.offset(6, 9, 3);
-        level.setBlock(pumpMotor, block("create", "creative_motor").defaultBlockState().setValue(BlockStateProperties.FACING, Direction.DOWN), 3);
+        BlockState pumpState = Registration.SALT_PUMP.get().defaultBlockState().setValue(BlockStateProperties.FACING, Direction.EAST);
+        level.setBlock(o.offset(6, 8, 3), pumpState, 3);
+        // Turned by a cogwheel beside it, as a Mechanical Pump is.
+        level.setBlock(o.offset(6, 8, 4), block("create", "cogwheel").defaultBlockState().setValue(BlockStateProperties.AXIS, Direction.Axis.X), 3);
+        pumpMotor = o.offset(7, 8, 4);
+        level.setBlock(pumpMotor, block("create", "creative_motor").defaultBlockState().setValue(BlockStateProperties.FACING, Direction.WEST), 3);
         feed = o.offset(8, 6, 3);
         level.setBlock(feed, Registration.FEED_PORT.get().defaultBlockState(), 3);
         level.setBlock(o.offset(8, 4, 3), Registration.SPARGER.get().defaultBlockState(), 3);
@@ -289,6 +294,17 @@ final class MsrSelfTest {
         motor(level, fanMotor, 64);
         circulating = true;
 
+        BlockState straight = level.getBlockState(o.offset(5, 8, 3)), bend = level.getBlockState(o.offset(8, 8, 3));
+        check.accept("a High-Temperature Pipe joins its neighbours: straight along the run, a joint at the bend, a flange at the pump",
+                straight.getValue(SaltPipeBlock.RUN) == SaltPipeBlock.Run.X && straight.getValue(SaltPipeBlock.end(Direction.EAST)) == SaltPipeBlock.End.RIM
+                        && straight.getValue(SaltPipeBlock.end(Direction.WEST)) == SaltPipeBlock.End.PIPE && bend.getValue(SaltPipeBlock.RUN) == SaltPipeBlock.Run.JOINT
+                        && bend.getValue(SaltPipeBlock.end(Direction.DOWN)) == SaltPipeBlock.End.PIPE);
+        level.setBlock(o.offset(6, 8, 3), pumpState.setValue(BlockStateProperties.FACING, Direction.UP), 3);
+        MsrPlant across = MsrPlant.scan(level, ReactorStructure.scan(level, controller), CnaConfig.params());
+        level.setBlock(o.offset(6, 8, 3), pumpState, 3);
+        MsrPlant inline = MsrPlant.scan(level, ReactorStructure.scan(level, controller), CnaConfig.params());
+        check.accept("a pump across the pipe breaks the loop (" + across.problem + "), in line it closes it (" + inline.problem + ")",
+                across.problem == MsrPlant.Problem.LOOP_OPEN && inline.problem == MsrPlant.Problem.NONE);
         // Two plants that must be refused, and two Calutrons.
         BlockPos small = o.offset(14, 0, 0);
         vessel(level, small, 4, true, true);

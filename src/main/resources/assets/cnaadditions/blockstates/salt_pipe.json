@@ -1,7 +1,144 @@
 {
-  "variants": {
-    "": {
-      "model": "cnaadditions:block/salt_pipe"
+  "multipart": [
+    {
+      "when": {
+        "run": "joint"
+      },
+      "apply": {
+        "model": "cnaadditions:block/salt_pipe_joint"
+      }
+    },
+    {
+      "when": {
+        "run": "z"
+      },
+      "apply": {
+        "model": "cnaadditions:block/salt_pipe_straight"
+      }
+    },
+    {
+      "when": {
+        "run": "x"
+      },
+      "apply": {
+        "model": "cnaadditions:block/salt_pipe_straight",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "run": "y"
+      },
+      "apply": {
+        "model": "cnaadditions:block/salt_pipe_straight",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "north": "pipe|rim"
+      },
+      "apply": {
+        "model": "cnaadditions:block/salt_pipe_arm"
+      }
+    },
+    {
+      "when": {
+        "north": "rim"
+      },
+      "apply": {
+        "model": "cnaadditions:block/salt_pipe_flange"
+      }
+    },
+    {
+      "when": {
+        "east": "pipe|rim"
+      },
+      "apply": {
+        "model": "cnaadditions:block/salt_pipe_arm",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "east": "rim"
+      },
+      "apply": {
+        "model": "cnaadditions:block/salt_pipe_flange",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "south": "pipe|rim"
+      },
+      "apply": {
+        "model": "cnaadditions:block/salt_pipe_arm",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "south": "rim"
+      },
+      "apply": {
+        "model": "cnaadditions:block/salt_pipe_flange",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "west": "pipe|rim"
+      },
+      "apply": {
+        "model": "cnaadditions:block/salt_pipe_arm",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "west": "rim"
+      },
+      "apply": {
+        "model": "cnaadditions:block/salt_pipe_flange",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "up": "pipe|rim"
+      },
+      "apply": {
+        "model": "cnaadditions:block/salt_pipe_arm",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "up": "rim"
+      },
+      "apply": {
+        "model": "cnaadditions:block/salt_pipe_flange",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "pipe|rim"
+      },
+      "apply": {
+        "model": "cnaadditions:block/salt_pipe_arm",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "down": "rim"
+      },
+      "apply": {
+        "model": "cnaadditions:block/salt_pipe_flange",
+        "x": 90
+      }
     }
-  }
+  ]
 }

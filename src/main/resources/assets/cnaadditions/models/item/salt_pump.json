@@ -1,3 +1,7 @@
 {
-  "parent": "cnaadditions:block/salt_pump"
+  "parent": "create:block/mechanical_pump/item",
+  "textures": {
+    "4": "cnaadditions:block/high_temp_pump",
+    "particle": "cnaadditions:block/high_temp_pump"
+  }
 }

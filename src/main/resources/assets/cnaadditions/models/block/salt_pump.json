@@ -1,7 +1,7 @@
 {
-  "parent": "minecraft:block/cube_column",
+  "parent": "create:block/mechanical_pump/block",
   "textures": {
-    "end": "cnaadditions:block/salt_pump_top",
-    "side": "cnaadditions:block/salt_pump_side"
+    "4": "cnaadditions:block/high_temp_pump",
+    "particle": "cnaadditions:block/high_temp_pump"
   }
 }

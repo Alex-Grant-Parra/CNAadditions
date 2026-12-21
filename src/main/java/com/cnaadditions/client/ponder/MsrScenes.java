@@ -43,11 +43,11 @@ final class MsrScenes {
 
         scene.world().showSection(loop(util), Direction.EAST);
         scene.idle(20);
-        say(scene, "Salt Pipes join a Salt Port in the bottom face to one in the top face. That loop carries the fuel salt round",
+        say(scene, "High-Temperature Pipes join a Salt Port in the bottom face to one in the top face. That loop carries the fuel salt round",
                 util.vector().blockSurface(new BlockPos(1, 12, 5), Direction.WEST), PonderPalette.GREEN, true);
-        scene.world().showSection(util.select().position(MSR_PUMP.above()), Direction.DOWN);
+        scene.world().showSection(util.select().fromTo(MSR_PUMP.south(), MSR_PUMP.south().east()), Direction.NORTH);
         scene.overlay().showOutline(PonderPalette.GREEN, "pump", util.select().position(MSR_PUMP), 80);
-        say(scene, "A Salt Pump, driven by a vertical shaft, moves it: a core needs 2 mB a tick for each channel",
+        say(scene, "A High-Temperature Pump, set in line with the pipe and turned by a cogwheel, moves it: a core needs 2 mB a tick for each channel",
                 util.vector().blockSurface(MSR_PUMP, Direction.NORTH), PonderPalette.GREEN, false);
 
         scene.world().showSection(util.select().fromTo(MSR_EXCHANGER.north(2), MSR_EXCHANGER.north()), Direction.SOUTH);
