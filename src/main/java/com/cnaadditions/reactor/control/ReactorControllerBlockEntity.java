@@ -114,7 +114,11 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
     private int verticalInCalandria;
     /** Each fuel channel's Calandria Tanks (CANDU only), whose heavy water level moderates it. */
     private List<List<CalandriaBlockEntity>> channelTanks = List.of();
+    /** Most Calandria Tanks counted as one vessel. */
+    private static final int MAX_VESSEL_TANKS = 4096;
     private double moderatorLevel = 1;
+    /** Each fuel channel's whole calandria (CANDU only): every tank joined to the ones it touches. */
+    private List<List<CalandriaBlockEntity>> channelVessels = List.of();
     /** CANDU: the hottest Calandria Tank's temperature, the setback it causes (1 = none), and mean tritium, Ci/kg. */
     private double moderatorTemp = Double.NaN, setback = 1, tritium;
     private final List<CoolantPortBlockEntity> coolantPorts = new ArrayList<>();
@@ -397,6 +401,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         fuelNeighbours = new int[0][];
         coolantPorts.clear();
         channelTanks = List.of();
+        channelVessels = List.of();
         pebbleColumns = 0;
         moderation = m.valid() ? 1 : 0;
         if (m.valid()) {
@@ -696,6 +701,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
             }
         }
         channelTanks = tanks;
+        channelVessels = tanks.stream().map(this::vessel).toList();
         if (newType != type) {
             if (status.operating && !core.tripped() && core.power() > 1e-3) core.forceTrip(TripReason.CORE_CHANGED);
             type = newType;
@@ -917,7 +923,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
             ReactorRodBlockEntity rod = fuelRods.get(i);
             sum += rod.heat;
             hottest = Math.max(hottest, rod.heat);
-            double level = candu ? moderatorLevel(channelTanks.get(i)) : 1;
+            double level = candu ? moderatorLevel(channelVessels.get(i)) : 1;
             levels += level;
             FuelChannel ch = (FuelChannel) rod;
             if (ch.cnaadditions$remaining() > 0) {
@@ -1078,12 +1084,27 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         }
     }
 
-    /** Heavy water level of a channel's Calandria Tanks, 0 to 1; a tank that counts as full counts as 1. */
-    private static double moderatorLevel(List<CalandriaBlockEntity> tanks) {
-        if (tanks.isEmpty()) return 0;
+    /** All the tanks joined to a channel's own: the heavy water in them is one body, as it flows between them. */
+    private List<CalandriaBlockEntity> vessel(List<CalandriaBlockEntity> mine) {
+        Set<CalandriaBlockEntity> found = new LinkedHashSet<>(mine);
+        List<CalandriaBlockEntity> queue = new ArrayList<>(found);
+        for (int i = 0; i < queue.size() && found.size() < MAX_VESSEL_TANKS; i++)
+            for (Direction d : Direction.values())
+                if (level.getBlockEntity(queue.get(i).getBlockPos().relative(d)) instanceof CalandriaBlockEntity next && found.add(next))
+                    queue.add(next);
+        return List.copyOf(found);
+    }
+
+    /**
+     * Heavy water level of a channel's calandria, 0 to 1: everything in it against the share that counts as full. It is
+     * measured over the whole vessel, not the tanks beside the channel, so water circulating through a cooling loop
+     * (lower where it is drawn out than where it comes back) does not read as lost moderator.
+     */
+    private static double moderatorLevel(List<CalandriaBlockEntity> vessel) {
+        if (vessel.isEmpty()) return 0;
         double total = 0;
-        for (CalandriaBlockEntity t : tanks) total += t.isRemoved() ? 0 : t.full() ? 1 : t.level();
-        return total / tanks.size();
+        for (CalandriaBlockEntity t : vessel) total += t.isRemoved() ? 0 : t.level();
+        return Math.min(1, total / (vessel.size() * CnaConfig.params().calandriaFullShare));
     }
 
     /** Fuel damage of an assembly, in hundredths of a tick at 150%. */

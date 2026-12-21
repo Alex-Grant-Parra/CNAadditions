@@ -594,7 +594,7 @@
   "block.cnaadditions.calandria_tank": "Calandria Tank",
   "cnaadditions.tooltip.calandria_tank": "Reactor part: a section of a CANDU calandria, holding 1000 mB of heavy water moderator. Pipe heavy water into any face.",
   "cnaadditions.tooltip.calandria_tank.1": "Horizontal fuel channels touching tanks on two faces are moderated. Half the channels moderated, with heavy water in the Coolant Ports, makes a CANDU-style core. Its channels take only CANDU bundles.",
-  "cnaadditions.tooltip.calandria_tank.2": "Tanks side by side share their heavy water, which settles to the bottom. A part-drained calandria moderates less: draining it shuts the reactor down. Comparator: fill level.",
+  "cnaadditions.tooltip.calandria_tank.2": "Tanks side by side share their heavy water, which settles to the bottom. A part-drained calandria moderates less: draining it shuts the reactor down. A tank gives pipes at most 8 mB of hot heavy water a tick. Comparator: fill level.",
   "cnaadditions.goggles.calandria_heavy_water": "Moderator: %s %s / %s mB",
   "cnaadditions.goggles.moderator_low": "Not full: its channels are only partly moderated",
   "cnaadditions.goggles.moderator": "Moderator level",

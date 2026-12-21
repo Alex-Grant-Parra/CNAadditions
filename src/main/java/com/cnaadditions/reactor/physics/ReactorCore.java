@@ -23,6 +23,13 @@ import net.minecraft.nbt.CompoundTag;
 public final class ReactorCore {
     public static final double DT = 0.05;
     private static final double MAX_POWER = 1.0e4;
+    /** Power below which the short period trip is not armed. */
+    private static final double PERIOD_TRIP_POWER = 1.0e-4;
+    /**
+     * Power below which the regulator drives the rods out at full speed. Kept under {@link #PERIOD_TRIP_POWER}: that
+     * fast a withdrawal gives a period of a few seconds, and must have stopped before the power reaches the trip.
+     */
+    private static final double FAST_WITHDRAW_POWER = PERIOD_TRIP_POWER / 2;
     /** Ticks of power history kept for the steam explosion check (10 s). */
     private static final int HISTORY = 200;
 
@@ -550,7 +557,7 @@ public final class ReactorCore {
         // regulator's minimum, take off the reactivity difference between the two periods. The 5% allowance keeps
         // this out of an ordinary climb at exactly the minimum period, where rounding alone would make it chatter.
         double fastest = 1 / minPeriod;
-        if (power > 1e-4 && omega > 1.05 * fastest) rhoNeed = Math.min(rhoNeed, rhoNow + inhour(fastest, p) - inhour(omega, p));
+        if (power > PERIOD_TRIP_POWER && omega > 1.05 * fastest) rhoNeed = Math.min(rhoNeed, rhoNow + inhour(fastest, p) - inhour(omega, p));
         // Adding reactivity makes power jump promptly by about (beta - rho_before)/(beta - rho_after), so the
         // withdrawal rate is limited to keep that prompt rise at half the regulator's allowed rate, plus a floor
         // rate near critical. Inserting rods is never limited beyond drive speed.
@@ -562,7 +569,7 @@ public final class ReactorCore {
         // A runback only ever drives rods in: if Doppler is already bringing the power down faster, let it.
         else if (runback) rhoCommand = rhoNow;
         // (The 1% band hands over cleanly to the rate limit: burnup lowers reactivity a hair every tick.)
-        else if (power < 1e-4 && rhoNow < -1.01 * p.beta) rhoCommand = Math.min(rhoNeed, -p.beta);
+        else if (power < FAST_WITHDRAW_POWER && rhoNow < -1.01 * p.beta) rhoCommand = Math.min(rhoNeed, -p.beta);
         else rhoCommand = Math.min(rhoNeed, rhoNow + rateUp * DT);
 
         double fixed = rhoOther + manualRho;
@@ -684,7 +691,7 @@ public final class ReactorCore {
     private TripReason checkLimits(Inputs in, Params p) {
         Set<OverrideMode> o = in.overrides;
         if (!o.contains(OverrideMode.OVERPOWER) && power > p.tripPower) return TripReason.HIGH_POWER;
-        if (!o.contains(OverrideMode.FAST_START) && power > 1e-4 && omega > 1 / p.tripPeriod) return TripReason.SHORT_PERIOD;
+        if (!o.contains(OverrideMode.FAST_START) && power > PERIOD_TRIP_POWER && omega > 1 / p.tripPeriod) return TripReason.SHORT_PERIOD;
         if (in.hottestFraction > p.tripFuelTemp) return TripReason.HIGH_FUEL_TEMP;
         if (in.moderatorRho < -p.tripModeratorDollars * p.beta) return TripReason.LOW_MODERATOR;
         // At power only: an outage takes the pressure off a shut-down core on purpose.

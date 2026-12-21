@@ -174,6 +174,7 @@ final class PhysicsSelfTest {
 
         fuelCycle(check);
         naturalUranium(check);
+        restartWhilePowerDecays(check);
         thorium(check);
         fluxSplit(check);
         rackHeat(check);
@@ -934,6 +935,32 @@ final class PhysicsSelfTest {
                 restarted >= 0 && restarted < predicted / 2);
         in.autoRestart = false;
         type = ReactorType.UNCLASSIFIED;
+    }
+
+    /**
+     * An automatic restart can come while the power is still dying away, above the level where the short period trip is
+     * armed. As it then drops below that level the rods must not be driven out so fast that it shoots back up and trips.
+     * Restart delays from 5 s to 5 min meet the crossing at different points.
+     */
+    private void restartWhilePowerDecays(BiConsumer<String, Boolean> check) {
+        double delay = p.restartDelay;
+        List<String> failed = new ArrayList<>();
+        for (int rodCount : new int[] {2, 4, 8})
+            for (int wait = 5; wait <= 300; wait += 5) {
+                p.restartDelay = wait;
+                build(16, RodType.BORON_CARBIDE, rodCount);
+                core.setSteadyState(1, 16, in.fuelKSum, p);
+                runFor(60);
+                in.autoRestart = true;
+                core.forceTrip(TripReason.LOW_MODERATOR);
+                runUntil(60 * 60, () -> !core.tripped());
+                runUntil(15 * 60, () -> core.tripped() || core.power() > 0.5);
+                if (core.tripped()) failed.add(rodCount + " rods/" + wait + " s: " + core.tripReason());
+            }
+        p.restartDelay = delay;
+        in.autoRestart = false;
+        check.accept("an automatic restart while the power is still dying away never trips again: " + failed.size() + " did " + failed.stream().limit(5).toList(),
+                failed.isEmpty());
     }
 
     private double nominalFlow() {

@@ -72,6 +72,7 @@ final class CanduSelfTest {
             circulate(level, light.port, Fluids.WATER);
             circulate(level, upright.port, CoolantFluids.HEAVY_WATER.get());
         }
+        if (tick >= 150 && tick < 250 && candu.port != null) moderatorLoop(level);
         switch (tick) {
             case 20 -> setUp(level, origin, check);
             case 60 -> {
@@ -152,8 +153,33 @@ final class CanduSelfTest {
                 check.accept(String.format("... cooled again (%.1f C), the setback lifts by itself: %.2f", c.readout().getDouble("ModTemp"),
                         c.readout().getDouble("Setback")), c.readout().getDouble("Setback") > 0.999);
             }
+            case 250 -> {
+                double dollars = worstLoopRho / CnaConfig.params().beta;
+                check.accept(String.format("a moderator cooling loop drawing from one side of the calandria and returning to the other stays clear of the "
+                        + "low moderator trip: worst %.2f $, lowest tank %d mB", dollars, lowestLoopTank),
+                        dollars > -0.5 * CnaConfig.params().tripModeratorDollars);
+            }
             default -> {}
         }
+    }
+
+    private static double worstLoopRho;
+    private static int lowestLoopTank = CalandriaBlockEntity.CAPACITY;
+
+    private static final int[] inPipe = new int[2];
+
+    /** 64 mB a tick out of each end tank on one side, above and below, and back into the far side, as a pumped loop does. */
+    private static void moderatorLoop(ServerLevel level) {
+        for (int y : new int[] {-1, 1}) {
+            CalandriaBlockEntity from = tank(level, candu.o.offset(0, y, 0)), to = tank(level, candu.o.offset(0, y, 2));
+            // What the far side cannot take yet stays in the pipe: a loop moves water, it never loses it.
+            int i = y < 0 ? 0 : 1;
+            if (inPipe[i] < 256) inPipe[i] += from.fluidHandler().drain(64, FluidAction.EXECUTE).getAmount();
+            if (inPipe[i] > 0) inPipe[i] -= to.fluidHandler().fill(new FluidStack(CoolantFluids.HEAVY_WATER.get(), inPipe[i]), FluidAction.EXECUTE);
+        }
+        for (BlockPos pos : candu.tanks) lowestLoopTank = Math.min(lowestLoopTank, tank(level, pos).amount());
+        ReactorControllerBlockEntity c = controller(level, candu);
+        if (c.lastInputs() != null) worstLoopRho = Math.min(worstLoopRho, c.lastInputs().moderatorRho);
     }
 
     private static void moderatorSetUp(ServerLevel level, BiConsumer<String, Boolean> check) {
@@ -199,11 +225,15 @@ final class CanduSelfTest {
                 shown.getFluid().isSame(CoolantFluids.HOT_HEAVY_WATER.get()));
         double ci = hot.tritium();
         FluidStack out = hot.fluidHandler().drain(100, FluidAction.EXECUTE);
-        hot.fluidHandler().fill(new FluidStack(CoolantFluids.HEAVY_WATER.get(), 100), FluidAction.EXECUTE);
+        int cap = CalandriaBlockEntity.HOT_OUT_PER_TICK;
+        check.accept("a tank gives a cooling loop only " + cap + " mB of hot heavy water a tick, so it cannot run the calandria low: " + out.getAmount()
+                + " mB, then " + hot.fluidHandler().drain(100, FluidAction.SIMULATE).getAmount(),
+                out.getAmount() == cap && hot.fluidHandler().drain(100, FluidAction.SIMULATE).isEmpty());
+        hot.fluidHandler().fill(new FluidStack(CoolantFluids.HEAVY_WATER.get(), out.getAmount()), FluidAction.EXECUTE);
         double cooled = hot.temperature();
         check.accept(String.format("a cooling loop takes hot heavy water out (%d mB %s) and cold back: %.1f C -> %.1f C, tritium kept (%.4f -> %.4f Ci)",
                 out.getAmount(), BuiltInRegistries.FLUID.getKey(out.getFluid()), t, cooled, ci, hot.tritium()),
-                out.getFluid().isSame(CoolantFluids.HOT_HEAVY_WATER.get()) && out.getAmount() == 100 && Math.abs((t - cooled) - (t - p.moderatorColdTemp) * 0.1) < 0.3
+                out.getFluid().isSame(CoolantFluids.HOT_HEAVY_WATER.get()) && Math.abs((t - cooled) - (t - p.moderatorColdTemp) * cap / 1000) < 0.05
                         && Math.abs(hot.tritium() - ci) < 1e-9);
         check.accept("... it takes hot heavy water back in too, but no light water",
                 hot.fluidHandler().isFluidValid(0, new FluidStack(CoolantFluids.HOT_HEAVY_WATER.get(), 1))
@@ -259,14 +289,14 @@ final class CanduSelfTest {
         level.setBlock(hotTank, Blocks.AIR.defaultBlockState(), 3);
         double after = f.level(level, hotTank);
         check.accept(String.format("breaking a Calandria Tank lets its tritium out: fallout %.2e -> %.2e mSv/s", before, after), after > before);
-        f.clear(); // the radiation tests nearby must not see it
 
-        // The controller's tanks cooled by draining and refilling: the setback lifts by itself.
+        // The controller's tanks swapped for cold ones: the setback lifts by itself.
         for (BlockPos pos : candu.tanks) {
-            CalandriaBlockEntity t = tank(level, pos);
-            t.fluidHandler().drain(1000, FluidAction.EXECUTE);
-            t.fluidHandler().fill(new FluidStack(CoolantFluids.HEAVY_WATER.get(), 1000), FluidAction.EXECUTE);
+            level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+            level.setBlock(pos, Registration.CALANDRIA_TANK.get().defaultBlockState(), 3);
+            tank(level, pos).fluidHandler().fill(new FluidStack(CoolantFluids.HEAVY_WATER.get(), 1000), FluidAction.EXECUTE);
         }
+        f.clear(); // the radiation tests nearby must not see it
     }
 
     private static void setUp(ServerLevel level, BlockPos origin, BiConsumer<String, Boolean> check) {

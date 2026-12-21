@@ -25,7 +25,7 @@ import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 /**
  * One Calandria Tank's heavy water. Pipes fill and drain it from any face. Each tick it pours into a tank below it with
  * room, and evens out with the tanks beside it, so a vessel of many tanks fills from the bottom and holds one level. A
- * fuel channel is moderated in proportion to the heavy water in the tanks it touches.
+ * fuel channel that touches the vessel is moderated in proportion to the heavy water in the whole of it.
  * <p>
  * The moderator also takes in a share of the channels' heat ({@link #addHeat}) and so warms up. From
  * {@link Params#moderatorHotTemp} the tank gives its heavy water to pipes as hot heavy water: a pump sending it through
@@ -44,6 +44,14 @@ public class CalandriaBlockEntity extends SmartBlockEntity implements IHaveGoggl
     /** Share of the difference in temperature and tritium concentration two touching tanks even out each tick. */
     private static final double MIXING = 0.05;
     private static final double TICKS_PER_HOUR = 72000;
+    /**
+     * Most hot heavy water one tank gives to pipes in a tick, mB. A cooling loop needs very little (a channel warms well
+     * under 1 mB a tick); without a limit a fast pump takes it out quicker than it comes back and the calandria runs low.
+     */
+    public static final int HOT_OUT_PER_TICK = 8;
+    /** Hot heavy water given out in the tick {@link #hotOutTick}. */
+    private int hotOut;
+    private long hotOutTick = -1;
 
     private final FluidTank tank = new FluidTank(CAPACITY, CoolantFluids::isHeavyWater) {
         @Override
@@ -333,7 +341,17 @@ public class CalandriaBlockEntity extends SmartBlockEntity implements IHaveGoggl
             if (tank.isEmpty() || maxDrain <= 0) return FluidStack.EMPTY;
             boolean hot = hot();
             int n = Math.min(maxDrain, tank.getFluidAmount());
+            if (hot) {
+                long now = level == null ? 0 : level.getGameTime();
+                if (now != hotOutTick) {
+                    hotOutTick = now;
+                    hotOut = 0;
+                }
+                n = Math.min(n, HOT_OUT_PER_TICK - hotOut);
+                if (n <= 0) return FluidStack.EMPTY;
+            }
             if (action.execute()) {
+                if (hot) hotOut += n;
                 // The cooling loop is closed: its water comes back with the tritium. Cold heavy water taken away takes its share.
                 if (!hot) tritium -= tritium * n / tank.getFluidAmount();
                 tank.drain(n, FluidAction.EXECUTE);
