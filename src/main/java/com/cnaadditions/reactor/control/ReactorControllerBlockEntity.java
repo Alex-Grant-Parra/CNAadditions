@@ -277,6 +277,11 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         }
         if (structure == null || --rescanIn <= 0 || partsRemoved()) rescan(p);
         frozen = structure == null || structure.incomplete || !chunksTicking();
+        // Read even while the reactor is not running, so the front panel follows the Override Panels at all times.
+        if (!frozen) {
+            overrides = activeOverrides(p);
+            limitTargetSetting(p);
+        }
         if (!frozen && status.operating) run(p);
         if (--syncIn <= 0) {
             syncIn = 10;
@@ -349,9 +354,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         shutdownMargin = -ReactorCore.shutdownReactivity(fuelRods.size(), worstK, allIn, p);
         Status typeProblem = classify(s, p);
         panels.clear();
-        for (BlockPos c : s.controllers) for (Direction d : Direction.values()) {
-            if (level.getBlockEntity(c.relative(d)) instanceof OverridePanelBlockEntity) panels.add(c.relative(d));
-        }
+        panels.addAll(s.overridePanels);
         containment = fuelRods.isEmpty() ? Containment.NONE : Containment.scan(level, worldPosition, p);
 
         Status before = status;
@@ -421,9 +424,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
             setChanged();
         }
         panels.clear();
-        for (BlockPos c : s.controllers) for (Direction d : Direction.values()) {
-            if (level.getBlockEntity(c.relative(d)) instanceof OverridePanelBlockEntity) panels.add(c.relative(d));
-        }
+        panels.addAll(s.overridePanels);
         containment = m.valid() ? Containment.scan(level, worldPosition, p) : Containment.NONE;
 
         Status before = status;
@@ -450,7 +451,6 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         ReactorCore.Inputs in = new ReactorCore.Inputs();
         List<ControlRod> rods = readRods();
         in.rods = rods;
-        overrides = activeOverrides(p);
         in.overrides.addAll(overrides);
         in.targetPower = readTarget(p);
         in.scramSignal = scramSignal();
@@ -590,6 +590,17 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
             rods.add(rod);
         }
         return rods;
+    }
+
+    /** The front panel goes to 100 percent, and past it only while an Overpower panel is on. */
+    private void limitTargetSetting(Params p) {
+        int max = targetMax(overrides.contains(OverrideMode.OVERPOWER), p);
+        targetSetting.between(0, max);
+        if (targetSetting.getValue() > max) targetSetting.setValue(max);
+    }
+
+    private static int targetMax(boolean overpower, Params p) {
+        return overpower ? (int) Math.round(p.overpowerLimit * 100) : 100;
     }
 
     /** Redstone on top: strength / 15 of full power, or of the Overpower limit while that override is on; else the setting. */
@@ -946,7 +957,6 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         List<ControlRod> rods = readRods();
         in.rods = rods;
 
-        overrides = activeOverrides(p);
         in.overrides.addAll(overrides);
         in.targetPower = readTarget(p);
         // CANDU setback: a hot moderator lowers the target, never trips. Power comes back by itself as it cools.
@@ -1228,7 +1238,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         structure = null; // rescan what is left next tick
     }
 
-    /** Overrides switched on by redstone-powered Operator Override Panels touching any of the reactor's controllers. */
+    /** Overrides switched on by redstone-powered Operator Override Panels standing against any part of the reactor. */
     private Set<OverrideMode> activeOverrides(Params p) {
         Set<OverrideMode> on = EnumSet.noneOf(OverrideMode.class);
         if (!p.overridesAllowed) return on;
@@ -1355,6 +1365,9 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         if (clientPacket && tag.contains("Readout")) {
             CompoundTag r = tag.getCompound("Readout");
             for (String key : r.getAllKeys()) readout.put(key, r.get(key).copy());
+            // The client draws the front panel's scroll screen, so it needs the same limit.
+            boolean overpower = readout.getString("Overrides").contains(OverrideMode.OVERPOWER.name());
+            targetSetting.between(0, targetMax(overpower, CnaConfig.params()));
         }
     }
 

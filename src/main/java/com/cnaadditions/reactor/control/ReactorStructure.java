@@ -45,6 +45,8 @@ public final class ReactorStructure {
     public final List<BlockPos> refuellingPorts = new ArrayList<>();
     public final List<BlockPos> pebbleHoppers = new ArrayList<>();
     public final List<BlockPos> pebbleOutlets = new ArrayList<>();
+    /** Operator Override Panels standing against any part. Not parts themselves, so a panel never joins two reactors. */
+    public final Set<BlockPos> overridePanels = new HashSet<>();
     /** Molten salt plant blocks, by kind. */
     public final Map<SaltPart.Kind, List<BlockPos>> salt = new EnumMap<>(SaltPart.Kind.class);
     /** Every block that can hold pressure, and whether any of them is a Pressure Vessel block. */
@@ -101,7 +103,9 @@ public final class ReactorStructure {
                     s.incomplete = true;
                     continue;
                 }
-                if (!isPart(level.getBlockState(next).getBlock())) continue;
+                Block neighbour = level.getBlockState(next).getBlock();
+                if (neighbour instanceof OverridePanelBlock) s.overridePanels.add(next);
+                if (!isPart(neighbour)) continue;
                 if (seen.size() >= MAX_BLOCKS) {
                     s.truncated = true;
                     continue;

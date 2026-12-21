@@ -550,7 +550,7 @@
   "fluid.cnaadditions.contaminated_steam": "Contaminated Steam",
   "item.cnaadditions.contaminated_steam_bucket": "Contaminated Steam Tank",
   "fluid_type.cnaadditions.contaminated_steam": "Contaminated Steam",
-  "cnaadditions.tooltip.operator_override_panel": "Place against a Reactor Controller. Redstone switches on the override picked on its panel,",
+  "cnaadditions.tooltip.operator_override_panel": "Place against any reactor block. Redstone switches on the override picked on its panel,",
   "cnaadditions.tooltip.operator_override_panel.2": "turning off the trips that guard it. High reward, high risk. Manual SCRAM and fuel temperature trips stay on.",
   "cnaadditions.override.mode": "Override",
   "cnaadditions.override.overpower": "Overpower",

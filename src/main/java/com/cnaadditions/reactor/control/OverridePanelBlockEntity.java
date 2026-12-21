@@ -18,7 +18,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Operator Override Panel: placed against a Reactor Controller, it switches off the trips guarding one override mode
+ * Operator Override Panel: placed against any block of a reactor, it switches off the trips guarding one override mode
  * (picked with its scroll value) while it gets a redstone signal. Several panels stack.
  */
 public class OverridePanelBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {

@@ -12,6 +12,7 @@ import com.cnaadditions.reactor.control.ReactorControllerBlock;
 import com.cnaadditions.reactor.control.ReactorControllerBlockEntity;
 import com.cnaadditions.reactor.control.ReactorReadout;
 import com.cnaadditions.reactor.control.ReactorStructure;
+import com.cnaadditions.reactor.physics.OverrideMode;
 import com.cnaadditions.reactor.physics.Params;
 import com.cnaadditions.reactor.physics.ReactorCore;
 import com.cnaadditions.reactor.physics.TripReason;
@@ -64,6 +65,26 @@ final class ControllerSelfTest {
             case 106 -> {
                 ControlRodBlockEntity rod = controlRod(level, 0);
                 check.accept("control rods are dropping in: " + rod.drive(), rod.drive() == ControlRodBlockEntity.Drive.SCRAM);
+            }
+            case 110 -> {
+                // An Override Panel on top of a fuel channel, nowhere near a controller.
+                level.setBlock(panelPos(), Registration.OPERATOR_OVERRIDE_PANEL.get().defaultBlockState(), 3);
+                level.setBlock(panelPos().above(), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+            }
+            case 160 -> {
+                ScrollValueBehaviour target = primary.getBehaviour(ScrollValueBehaviour.TYPE);
+                target.setValue(130);
+                check.accept("a panel against any reactor block switches its override on: " + primary.overrides() + ", target " + target.getValue(),
+                        primary.overrides().contains(OverrideMode.OVERPOWER) && target.getValue() == 130);
+                level.setBlock(panelPos().above(), Blocks.AIR.defaultBlockState(), 3);
+            }
+            case 163 -> {
+                ScrollValueBehaviour target = primary.getBehaviour(ScrollValueBehaviour.TYPE);
+                int after = target.getValue();
+                target.setValue(130);
+                check.accept("with Overpower off the front panel drops to 100 and stops there: " + after + ", then " + target.getValue(),
+                        primary.overrides().isEmpty() && after == 100 && target.getValue() == 100);
+                level.setBlock(panelPos(), Blocks.AIR.defaultBlockState(), 3);
             }
             case 175 -> {
                 double in = Math.min(controlRod(level, 0).insertion(), controlRod(level, 1).insertion());
@@ -184,6 +205,10 @@ final class ControllerSelfTest {
                 primary.reactorType() == com.cnaadditions.reactor.physics.ReactorType.UNCLASSIFIED);
         String status = new ReactorReadout(primary.readout(), primary.autoRestart()).value(ReactorReadout.Stat.STATUS).getString();
         check.accept("status readout: " + status, status.equals("cnaadditions.status.starting") || status.contains("Raising"));
+    }
+
+    private static BlockPos panelPos() {
+        return o.offset(0, 2, 0);
     }
 
     private static BlockPos scramPos() {
