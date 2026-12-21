@@ -69,7 +69,7 @@ import org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntit
 public class ReactorControllerBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {
     public enum Status {
         NO_REACTOR(false), NO_CONTROL_RODS(false), LOW_SHUTDOWN_MARGIN(false), SECONDARY(false), NO_COOLANT(false), MIXED_COOLANT(false), WRONG_COOLANT(false),
-        VESSEL_OPEN(false), NO_PRESSURISER(false),
+        VESSEL_OPEN(false), NO_PRESSURISER(false), NO_PEBBLE_COLUMN(false),
         SHUT_DOWN(true), STARTING(true), RUNNING(true), TRIPPED(true);
 
         public final boolean operating;
@@ -120,6 +120,8 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
     private Outage outage = new Outage();
     private final List<PressuriserBlockEntity> pressurisers = new ArrayList<>();
     private final List<ReliefValveBlockEntity> reliefValves = new ArrayList<>();
+    /** Pebble bed: columns with a hopper over them and an outlet under them, and the channels in them. */
+    private int pebbleColumns, pebbleChannels;
     /** Channels the automatic refuelling ports reach. */
     private final List<ReactorRodBlockEntity> refuellable = new ArrayList<>();
     /** Assemblies the outage under way replaces: channel and burnup when chosen. */
@@ -211,6 +213,11 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
 
     public ReactorType reactorType() {
         return type;
+    }
+
+    /** Complete hopper-to-outlet columns a pebble bed's fuel flows through. */
+    public int pebbleColumns() {
+        return pebbleColumns;
     }
 
     /** Share of the channels touching graphite on enough faces. */
@@ -398,6 +405,22 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
                 if (newType == ReactorType.UNCLASSIFIED) problem = Status.WRONG_COOLANT;
             }
         }
+        // A gas-cooled graphite core is a pebble bed: its fuel must be able to flow through it.
+        pebbleColumns = 0;
+        pebbleChannels = 0;
+        for (BlockPos hopper : s.pebbleHoppers) {
+            if (!com.cnaadditions.pebble.PebbleColumn.complete(level, hopper)) continue;
+            pebbleColumns++;
+            pebbleChannels += com.cnaadditions.pebble.PebbleColumn.below(level, hopper).size();
+        }
+        if (newType == ReactorType.PEBBLE_BED && pebbleColumns == 0) {
+            if (type == ReactorType.PEBBLE_BED && core.thermalPower() > 0.005) {
+                // Still hot: it stays a pebble bed (its decay heat needs its gas) until it has cooled.
+            } else {
+                newType = ReactorType.UNCLASSIFIED;
+                problem = Status.NO_PEBBLE_COLUMN;
+            }
+        }
         gap = null;
         pressurisers.clear();
         reliefValves.clear();
@@ -477,6 +500,11 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         for (CoolantPortBlockEntity port : coolantPorts) port.takeCold(CoolantPortBlockEntity.CAPACITY);
         if (failedAssemblies > 0 && p.explosionFallout) ReactorAccident.release(server, hole, 10, p);
         core.forceTrip(TripReason.LOW_PRESSURE);
+    }
+
+    /** What the Coolant Ports carry: for a pebble bed the gas in them (neon or helium), else the type's own coolant. */
+    private Coolant loopCoolant() {
+        return type == ReactorType.PEBBLE_BED && rememberedCoolant.isNobleGas() ? rememberedCoolant : type.coolant;
     }
 
     /** The controller itself was broken. */
@@ -722,7 +750,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
      * channel's heat, and the core's total is that much lower, so they never push its fuel past full power.
      */
     private void addHeatAndBurnFuel(List<ControlRod> rods, int fuelled, Params p) {
-        double perChannel = baseRodHeat() * type.heatMultiplier(p) * core.thermalPower();
+        double perChannel = baseRodHeat() * type.heatMultiplier(p, loopCoolant()) * core.thermalPower();
         double life = type.lifeMultiplier(p);
         double[] shape = new double[fuelRods.size()], share = new double[fuelRods.size()];
         double channels = fuelRods.size(), burning = 0;
@@ -853,7 +881,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
      * coolant (steam or hot CO2); the rest of the flow stays in the cold tanks. Failed fuel contaminates the steam.
      */
     private void coolWithCoolant(Params p) {
-        double perRodFull = baseRodHeat() * type.heatMultiplier(p);
+        double perRodFull = baseRodHeat() * type.heatMultiplier(p, loopCoolant());
         double meltdown = meltdownHeat(p);
         int channels = Math.max(1, fuelRods.size());
         CoolantLoop.State s = core.coolant();
@@ -862,7 +890,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         for (ReactorRodBlockEntity rod : fuelRods) {
             double want = CoolantLoop.rodRemoval(rod.heat, perRodFull, meltdown, s);
             double removed = want < 0 ? (cap > 0 ? want : 0) : Math.min(want, cap);
-            double passive = CoolantLoop.passiveRemoval(rod.heat, perRodFull, meltdown, p);
+            double passive = CoolantLoop.passiveRemoval(type, rod.heat, perRodFull, meltdown, p);
             float next = (float) Math.max(0, rod.heat - removed - passive);
             if (next != rod.heat) {
                 rod.heat = next;
@@ -892,7 +920,8 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         int moved = 0;
         for (CoolantPortBlockEntity port : order) if (left - moved > 0) moved += port.takeCold(left - moved).getAmount();
         order.sort(Comparator.comparingInt(CoolantPortBlockEntity::hotRoom).reversed());
-        for (CoolantPortBlockEntity port : order) if (moved > 0) moved -= port.putHot(type.coolant, moved, contaminated);
+        Coolant hot = loopCoolant();
+        for (CoolantPortBlockEntity port : order) if (moved > 0) moved -= port.putHot(hot, moved, contaminated);
         flowMb = 0;
     }
 
@@ -1102,6 +1131,11 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         readout.putDouble("Setback", canduNow ? setback : 1);
         readout.putDouble("Tritium", canduNow ? tritium : -1);
         readout.putString("Coolant", type == ReactorType.PWR ? type.coolant.name() : rememberedCoolant.name());
+        boolean pebbles = type == ReactorType.PEBBLE_BED;
+        readout.putInt("PebbleColumns", pebbleColumns);
+        readout.putInt("LooseChannels", pebbles ? Math.max(0, fuelRods.size() - pebbleChannels) : 0);
+        readout.putDouble("GasSetback", pebbles ? core.gasSetback() : 1);
+        readout.putBoolean("Runback", pebbles && core.runningBack());
         boolean pwr = type == ReactorType.PWR;
         readout.putDouble("Pressure", pwr ? loop.pressure() : -1);
         readout.putString("Outage", pwr ? outage.phase().name() : "");

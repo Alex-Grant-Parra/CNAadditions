@@ -12,6 +12,7 @@ package com.cnaadditions.reactor.physics;
  *       (homogeneous model). With full flow at low power it never reaches boiling; when flow drops, the whole core
  *       starts boiling at once.</li>
  *   <li><b>Magnox-style (CO2).</b> The gas only gets hotter: its outlet temperature rises as flow falls.</li>
+ *   <li><b>Pebble bed (neon or helium).</b> The same, much hotter: {@link Params#pebbleInlet} to {@link Params#pebbleOutlet}.</li>
  *   <li><b>CANDU-style (pressurised heavy water).</b> The coolant is kept under pressure, so at full flow it only gets
  *       hotter ({@link Params#canduInlet} to {@link Params#canduOutlet}). With too little flow for the power it reaches
  *       its boiling point inside the channel and starts to boil: the void that follows is what raises a CANDU's power
@@ -49,6 +50,7 @@ public final class CoolantLoop {
             case MAGNOX -> p.magnoxCirculation;
             case CANDU -> p.canduCirculation;
             case PWR -> p.pwrCirculation;
+            case PEBBLE_BED -> p.pebbleCirculation;
             case UNCLASSIFIED -> 0;
         };
     }
@@ -69,7 +71,7 @@ public final class CoolantLoop {
         flow = Math.max(0, flow);
         return switch (type) {
             case RBMK -> boiling(power, flow, p);
-            case MAGNOX -> gas(power, flow, p);
+            case MAGNOX -> gas(power, flow, p.magnoxInlet, p.magnoxOutlet, p);
             case CANDU -> pressurised(power, flow, new Channel(p.canduInlet, p.canduOutlet, p.canduSaturation, p.canduLatent, p.canduSteamDensityRatio), p);
             case PWR -> {
                 // Off pressure, the loop runs cooler: its water always comes in below boiling.
@@ -77,6 +79,7 @@ public final class CoolantLoop {
                 double inlet = Math.min(p.pwrInlet, boils - p.pwrSubcooling);
                 yield pressurised(power, flow, new Channel(inlet, inlet + p.pwrOutlet - p.pwrInlet, boils, p.pwrLatent, p.pwrSteamDensityRatio), p);
             }
+            case PEBBLE_BED -> gas(power, flow, p.pebbleInlet, p.pebbleOutlet, p);
             case UNCLASSIFIED -> new State(0, 0, 0, 0, 0, 0);
         };
     }
@@ -119,12 +122,13 @@ public final class CoolantLoop {
         return new State(voidFraction, quality, p.rbmkSaturation, base, film * (1 + p.dryoutFilmGain * dry), base);
     }
 
-    private static State gas(double power, double flow, Params p) {
-        double base0 = p.magnoxOutlet / p.meltingTemp;
+    /** A gas that only gets hotter, in at {@code inlet} and out at {@code outlet} degrees C at full power and flow. */
+    private static State gas(double power, double flow, double inlet, double outlet, Params p) {
+        double base0 = outlet / p.meltingTemp;
         double film = Math.max(0.01, p.coolantRatedHeat - base0);
-        double rise = (p.magnoxOutlet - p.magnoxInlet) * power / Math.max(flow, 1e-3);
-        double outlet = Math.min(p.magnoxInlet + rise, p.meltingTemp);
-        return new State(0, 0, outlet, outlet / p.meltingTemp, film, p.magnoxInlet / p.meltingTemp);
+        double rise = (outlet - inlet) * power / Math.max(flow, 1e-3);
+        double out = Math.min(inlet + rise, p.meltingTemp);
+        return new State(0, 0, out, out / p.meltingTemp, film, inlet / p.meltingTemp);
     }
 
     /** Steam quality leaving the channel. */
@@ -151,8 +155,8 @@ public final class CoolantLoop {
 
     /**
      * Hot coolant leaving per tick, mB, for heat carried out of the core (in units of one channel's heat at 100%) and
-     * the flow through it (mB/t): RBMK steam, one mB per unit of heat; Magnox hot CO2 and CANDU hot heavy water for the
-     * heat-equivalent amount.
+     * the flow through it (mB/t): RBMK steam, one mB per unit of heat; Magnox hot CO2, CANDU hot heavy water and pebble
+     * bed hot neon or helium for the heat-equivalent amount.
      * Never more than the flow.
      */
     public static double hotOut(ReactorType type, double heatUnits, double flowMb, Params p) {
@@ -161,6 +165,7 @@ public final class CoolantLoop {
             case MAGNOX -> p.magnoxCirculation;
             case CANDU -> p.canduCirculation;
             case PWR -> p.pwrCirculation;
+            case PEBBLE_BED -> p.pebbleCirculation;
             case UNCLASSIFIED -> 0;
         };
         return Math.clamp(heatUnits * perUnit, 0, Math.max(0, flowMb));
@@ -184,7 +189,13 @@ public final class CoolantLoop {
      * this low.
      */
     public static double passiveRemoval(double heat, double perRodFull, double meltdownHeat, Params p) {
-        return p.passiveLoss * perRodFull * Math.max(0, heat) / (p.coolantRatedHeat * meltdownHeat);
+        return passiveRemoval(ReactorType.UNCLASSIFIED, heat, perRodFull, meltdownHeat, p);
+    }
+
+    /** As above for a core of the given type: a pebble bed sheds {@link Params#pebblePassiveLoss} instead. */
+    public static double passiveRemoval(ReactorType type, double heat, double perRodFull, double meltdownHeat, Params p) {
+        double loss = type == ReactorType.PEBBLE_BED ? p.pebblePassiveLoss : p.passiveLoss;
+        return loss * perRodFull * Math.max(0, heat) / (p.coolantRatedHeat * meltdownHeat);
     }
 
     /**
@@ -197,6 +208,7 @@ public final class CoolantLoop {
             case MAGNOX -> 3 * flowMb / p.magnoxCirculation;
             case CANDU -> flowMb / p.canduCirculation * (p.canduSaturation - p.canduInlet + p.canduLatent) / Math.max(1e-6, p.canduOutlet - p.canduInlet);
             case PWR -> flowMb / p.pwrCirculation * (PrimaryLoop.saturation(p.nominalPressure) - p.pwrInlet + p.pwrLatent) / Math.max(1e-6, p.pwrOutlet - p.pwrInlet);
+            case PEBBLE_BED -> 3 * flowMb / p.pebbleCirculation;
             case UNCLASSIFIED -> 0;
         };
     }

@@ -38,6 +38,9 @@ public final class CnaConfig {
     private static final DoubleValue PWR_HEAT, PWR_LIFE, LEU45_K_FRESH, LEU45_K_END, PWR_VOID, PWR_FLOW, PWR_WATER_HEAT, PRESSURISER_RATE, PRESSURE_LOSS,
             TRIP_PRESSURE, RELIEF_OPEN, BURST_PRESSURE, BURST_MAX, SG_BURST_RADIUS, PRESSURE_DAMAGE, STEAM_DAMAGE, OUTAGE_DECAY;
     private static final IntValue LEU45_LIFE, SG_RATE;
+    private static final DoubleValue PEBBLE_NEON_HEAT, PEBBLE_HELIUM_HEAT, PEBBLE_LIFE, PEBBLE_FLOW, NEON_HEAT, HELIUM_HEAT, PEBBLE_LEU_K_FRESH, PEBBLE_LEU_K_END,
+            PEBBLE_TH_K_FRESH, PEBBLE_TH_K_END, PEBBLE_DOPPLER, PEBBLE_PASSIVE, PEBBLE_RUNBACK, PEBBLE_PASSES, TRIP_PEBBLE_OUTLET;
+    private static final IntValue PEBBLE_LEU_LIFE, PEBBLE_TH_LIFE;
     private static final IntValue CANDU_NAT_LIFE, CANDU_TH_LIFE, CANDU_BLANKET_LIFE;
     private static final BooleanValue RAD_ENABLED, RAD_MOBS;
     private static final ModConfigSpec.EnumValue<RadiationParams.Units> RAD_UNITS;
@@ -231,6 +234,40 @@ public final class CnaConfig {
                 .defineInRange("leu45LifeTicks", d.leu45LifeTicks, 20, Integer.MAX_VALUE);
         SG_RATE = b.comment("Pressurised water one Steam Generator cools, mB per tick (64 is eight channels at full power).")
                 .defineInRange("steamGeneratorRate", d.steamGeneratorRate, 1, 8000);
+        b.pop();
+
+        b.comment("Pebble beds: columns of fuel channels between a Pebble Hopper and a Pebble Outlet, in graphite, cooled by neon or helium.").push("pebbleBed");
+        PEBBLE_NEON_HEAT = b.comment("Heat per fuel channel at 100% power in a neon-cooled pebble bed, relative to Create: New Age's rod heat.")
+                .defineInRange("neonHeat", d.pebbleNeonHeat, 0.01, 100.0);
+        PEBBLE_HELIUM_HEAT = b.comment("... and in a helium-cooled one. Helium carries heat better, so it raises the power limit.")
+                .defineInRange("heliumHeat", d.pebbleHeliumHeat, 0.01, 100.0);
+        PEBBLE_LIFE = b.comment("Fuel life in a pebble bed, relative to the pebbles' rated life.")
+                .defineInRange("pebbleFuelLife", d.pebbleLife, 0.01, 100.0);
+        PEBBLE_FLOW = b.comment("Gas circulation one pebble-bed channel needs at 100% power, mB per tick (the same for neon and helium).")
+                .defineInRange("pebbleCirculation", d.pebbleCirculation, 0.1, 1000.0);
+        NEON_HEAT = b.comment("Heat carried by 1 mB of hot neon.").defineInRange("neonHeatPerMb", d.neonHeatPerMb, 0.1, 100000.0);
+        HELIUM_HEAT = b.comment("Heat carried by 1 mB of hot helium.").defineInRange("heliumHeatPerMb", d.heliumHeatPerMb, 0.1, 100000.0);
+        PEBBLE_LEU_K_FRESH = b.comment("Infinite multiplication factor of fresh LEU 12% fuel pebbles in a pebble bed.")
+                .defineInRange("leu12PebbleKFresh", d.pebbleLeuKFresh, 0.5, 2.0);
+        PEBBLE_LEU_K_END = b.comment("... and at the end of their life.").defineInRange("leu12PebbleKEnd", d.pebbleLeuKEnd, 0.5, 2.0);
+        PEBBLE_TH_K_FRESH = b.comment("Infinite multiplication factor of fresh thorium + U-233 fuel pebbles in a pebble bed.")
+                .defineInRange("thoriumPebbleKFresh", d.pebbleThoriumKFresh, 0.5, 2.0);
+        PEBBLE_TH_K_END = b.comment("... and at the end of their life.").defineInRange("thoriumPebbleKEnd", d.pebbleThoriumKEnd, 0.5, 2.0);
+        PEBBLE_LEU_LIFE = b.comment("Life of a channel's LEU 12% fuel pebbles in ticks at 100% power.")
+                .defineInRange("leu12PebbleLifeTicks", d.pebbleLeuLifeTicks, 20, Integer.MAX_VALUE);
+        PEBBLE_TH_LIFE = b.comment("Life of a channel's thorium + U-233 fuel pebbles in ticks at 100% power.")
+                .defineInRange("thoriumPebbleLifeTicks", d.pebbleThoriumLifeTicks, 20, Integer.MAX_VALUE);
+        PEBBLE_DOPPLER = b.comment("Strength of a pebble bed's fuel temperature feedback, as a multiple of dopplerPerHeat.")
+                .defineInRange("dopplerGain", d.pebbleDopplerGain, 0.0, 100.0);
+        PEBBLE_PASSIVE = b.comment("Heat a pebble-bed channel sheds by itself through its graphite, as a share of its rated heat at its rated fuel heat.",
+                        "It must stay above the decay heat (6.5% just after shutdown, less at the fuel's rated heat) for a dry core never to melt.")
+                .defineInRange("passiveLoss", d.pebblePassiveLoss, 0.0, 1.0);
+        PEBBLE_RUNBACK = b.comment("Fastest power reduction, per second, as a pebble bed's power follows its falling gas flow down.")
+                .defineInRange("runbackRate", d.pebbleRunbackRate, 0.01, 10.0);
+        PEBBLE_PASSES = b.comment("Times a pebble passes through its column before it is spent; sets how often a Pebble Outlet takes one out.")
+                .defineInRange("pebblePasses", d.pebblePasses, 1.0, 1000.0);
+        TRIP_PEBBLE_OUTLET = b.comment("High gas outlet temperature trip for pebble beds, degrees C (750 at full power and flow).")
+                .defineInRange("tripPebbleOutlet", d.tripPebbleOutlet, 751.0, 3000.0);
         b.pop();
 
         b.comment("Control rods. Worth is reactivity of a fully inserted rod with four or more neighbouring fuel rods.").push("controlRods");
@@ -432,6 +469,23 @@ public final class CnaConfig {
         p.leu45LifeTicks = LEU45_LIFE.get();
         p.steamGeneratorRate = SG_RATE.get();
         p.leu45KEnd = Math.min(p.leu45KEnd, p.leu45KFresh);
+        p.pebbleNeonHeat = PEBBLE_NEON_HEAT.get();
+        p.pebbleHeliumHeat = PEBBLE_HELIUM_HEAT.get();
+        p.pebbleLife = PEBBLE_LIFE.get();
+        p.pebbleCirculation = PEBBLE_FLOW.get();
+        p.neonHeatPerMb = NEON_HEAT.get();
+        p.heliumHeatPerMb = HELIUM_HEAT.get();
+        p.pebbleLeuKFresh = PEBBLE_LEU_K_FRESH.get();
+        p.pebbleLeuKEnd = Math.min(PEBBLE_LEU_K_END.get(), p.pebbleLeuKFresh);
+        p.pebbleThoriumKFresh = PEBBLE_TH_K_FRESH.get();
+        p.pebbleThoriumKEnd = Math.min(PEBBLE_TH_K_END.get(), p.pebbleThoriumKFresh);
+        p.pebbleLeuLifeTicks = PEBBLE_LEU_LIFE.get();
+        p.pebbleThoriumLifeTicks = PEBBLE_TH_LIFE.get();
+        p.pebbleDopplerGain = PEBBLE_DOPPLER.get();
+        p.pebblePassiveLoss = PEBBLE_PASSIVE.get();
+        p.pebbleRunbackRate = PEBBLE_RUNBACK.get();
+        p.pebblePasses = PEBBLE_PASSES.get();
+        p.tripPebbleOutlet = TRIP_PEBBLE_OUTLET.get();
         p.burstPressure = Math.max(p.burstPressure, p.reliefOpen + 1);
         p.reliefClose = Math.min(p.reliefClose, p.reliefOpen - 1);
         p.canduHeat = CANDU_HEAT.get();

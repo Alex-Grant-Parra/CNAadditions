@@ -11,6 +11,8 @@
     "cnaadditions:dissolved_thorium_fuel": 0.15,
     "cnaadditions:dissolved_irradiated_thorium": 0.05,
     "cnaadditions:fission_product_waste": 0.5,
-    "cnaadditions:contaminated_steam": 0.02
+    "cnaadditions:contaminated_steam": 0.02,
+    "cnaadditions:leu12_uranium_hexafluoride": 0.0015,
+    "cnaadditions:dissolved_leu12_fuel": 0.2
   }
 }

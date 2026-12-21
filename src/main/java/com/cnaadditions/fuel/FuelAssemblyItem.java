@@ -18,8 +18,8 @@ import net.minecraft.world.item.TooltipFlag;
  * life, in ticks at full power, is stored on the stack. A stack with no value is fresh.
  * <p>
  * Each assembly item is one {@link FuelKind}, which sets its life and its reactivity in each type of core:
- * the legacy assembly (CNA's thorium fuel, 12 Nuclear Fuel to an assembly), uranium and thorium assemblies, and
- * the thorium blanket.
+ * the legacy assembly (CNA's thorium fuel, 12 Nuclear Fuel to an assembly), uranium and thorium assemblies, the
+ * thorium blanket, CANDU bundles, and a channel's load of pebble-bed fuel pebbles.
  * <p>
  * Once any of its life is used an assembly is hot: it keeps making decay heat until it has cooled in a
  * {@link SpentFuelRackBlock}. Its cooled form is a separate item, which the reprocessing recipes take.
@@ -109,6 +109,8 @@ public class FuelAssemblyItem extends Item {
             case CANDU_NATURAL -> Registration.COOLED_NATURAL_URANIUM_FUEL_BUNDLE.get();
             case CANDU_THORIUM -> Registration.COOLED_THORIUM_FUEL_BUNDLE.get();
             case CANDU_BLANKET -> Registration.COOLED_THORIUM_BLANKET_BUNDLE.get();
+            case PEBBLE_LEU -> Registration.COOLED_LEU12_FUEL_PEBBLE.get();
+            case PEBBLE_THORIUM -> Registration.COOLED_THORIUM_FUEL_PEBBLE.get();
         };
     }
 
@@ -119,6 +121,11 @@ public class FuelAssemblyItem extends Item {
     /** A thorium blanket, which breeds U-233 instead of driving the core. */
     public static boolean isBlanket(ItemStack stack) {
         return isAssembly(stack) && !kind(stack).drivesCore();
+    }
+
+    /** A load of fuel pebbles: it goes into a pebble bed through a Pebble Hopper. */
+    public static boolean isPebble(ItemStack stack) {
+        return isAssembly(stack) && kind(stack).pebble();
     }
 
     /** An assembly with life left: something a port can load. */

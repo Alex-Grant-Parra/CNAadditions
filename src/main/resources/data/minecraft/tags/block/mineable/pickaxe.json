@@ -25,6 +25,8 @@
     "cnaadditions:relief_valve",
     "cnaadditions:steam_generator",
     "cnaadditions:tritium_removal_unit",
-    "cnaadditions:tritium_lamp"
+    "cnaadditions:tritium_lamp",
+    "cnaadditions:pebble_hopper",
+    "cnaadditions:pebble_outlet"
   ]
 }

@@ -48,6 +48,13 @@ final class PhysicsSelfTest {
     /** Fuel in the channels of {@link #channels}, and the core type its multiplication factor is read for. */
     private FuelKind fuelKind = FuelKind.LEGACY;
     private ReactorType fuelCore = ReactorType.UNCLASSIFIED;
+    /**
+     * Pebble columns: {@link #channels} is read as columns of {@link #pebbleHeight}, top first. Every so often one column
+     * moves down: its bottom load goes round again to the top, or is spent and replaced by a fresh one.
+     */
+    private boolean pebbles;
+    private int pebbleHeight = 4, shiftIn, nextColumn, pebblesSpent, pebbleShifts;
+    private double pebbleSpentBurnup;
 
     private PhysicsSelfTest() {}
 
@@ -173,6 +180,7 @@ final class PhysicsSelfTest {
         reactorTypes(check);
         candu(check);
         pwr(check);
+        pebbleBed(check);
         xenon(check);
         accidents(check);
         overrides(check);
@@ -946,7 +954,7 @@ final class PhysicsSelfTest {
         CoolantLoop.State s = core.coolant();
         double want = CoolantLoop.rodRemoval(rodHeat, perRodFull, p.rodMeltdownHeat, s);
         double cap = CoolantLoop.capacity(type, core.coreFlow() / 16, p) * perRodFull;
-        double removed = (want < 0 ? (cap > 0 ? want : 0) : Math.min(want, cap)) + CoolantLoop.passiveRemoval(rodHeat, perRodFull, p.rodMeltdownHeat, p);
+        double removed = (want < 0 ? (cap > 0 ? want : 0) : Math.min(want, cap)) + CoolantLoop.passiveRemoval(type, rodHeat, perRodFull, p.rodMeltdownHeat, p);
         rodHeat = Math.max(0, rodHeat + add - removed);
         maxHeatShare = Math.max(maxHeatShare, rodHeat / p.rodMeltdownHeat);
         in.type = type;
@@ -1008,6 +1016,133 @@ final class PhysicsSelfTest {
 
     private double life() {
         return fuelKind.lifeTicks(p);
+    }
+
+    // ------------------------------------------------------------------ pebble bed
+
+    /**
+     * Pebble bed: helium or neon through graphite. It starts up and holds power like the others, but losing its gas
+     * never trips it: power follows the flow down, the graphite sheds the decay heat, and it comes back by itself. With
+     * its protection and regulator off it still settles at what its graphite can shed, on Doppler feedback alone. On
+     * circulating pebbles sorted by burnup it holds full power for fuel life after fuel life.
+     */
+    private void pebbleBed(BiConsumer<String, Boolean> check) {
+        buildTyped(ReactorType.PEBBLE_BED, RodType.BORON_CARBIDE, 2);
+        int reached = runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        check.accept(String.format("PEBBLE_BED: start-up from cold reaches 100%% in %d s, shortest period %.1f s, no trip", reached, minPeriod),
+                reached >= 0 && !core.tripped() && minPeriod > p.tripPeriod);
+        runFor(120);
+        double[] range = holdRange(3600, false);
+        check.accept(String.format("PEBBLE_BED: holds 100%% (+-0.5%%) for an hour on gas: %.2f%%..%.2f%%", range[0] * 100, range[1] * 100),
+                range[0] > 0.995 && range[1] < 1.005 && !core.tripped());
+        double share = rodHeat / p.rodMeltdownHeat;
+        check.accept(String.format("PEBBLE_BED: rods settle at %.0f%% of meltdown heat; gas leaves at %.0f C; no void (%.3f)", share * 100,
+                core.coolant().outletTemp(), core.voidFraction()), Math.abs(share - p.coolantRatedHeat) < 0.02
+                && Math.abs(core.coolant().outletTemp() - p.pebbleOutlet) < 10 && core.voidFraction() == 0);
+
+        // The circulators stop.
+        inflow = 0;
+        maxHeatShare = 0;
+        runFor(20);
+        double after20 = core.power();
+        boolean ranBack = !core.tripped();
+        runFor(30 * 60);
+        check.accept(String.format("PEBBLE_BED: all gas flow lost: no trip (%s), power runs back to %.1f%% within 20 s and %.2f%% after 30 min, hottest fuel %.0f%% of meltdown (rated %.0f%%, trip at %.0f%%)",
+                core.tripReason(), after20 * 100, core.power() * 100, maxHeatShare * 100, p.coolantRatedHeat * 100, p.tripFuelTemp * 100),
+                ranBack && !core.tripped() && after20 < 0.15 && core.power() < 0.01 && maxHeatShare < p.coolantRatedHeat + 0.05);
+        inflow = nominalFlow();
+        reached = runUntil(15 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        check.accept(String.format("PEBBLE_BED: gas back: power returns to 100%% by itself in %d s, no trip, shortest period %.0f s", reached, minPeriod),
+                reached >= 0 && !core.tripped() && minPeriod > p.tripPeriod);
+
+        inflow = 0.5 * nominalFlow();
+        runFor(300);
+        check.accept(String.format("PEBBLE_BED: half the gas flow: settles at %.1f%% (setback %.2f), gas still leaves at %.0f C, no trip", core.power() * 100,
+                core.gasSetback(), core.coolant().outletTemp()), Math.abs(core.power() - 0.5) < 0.05 && !core.tripped()
+                && Math.abs(core.coolant().outletTemp() - p.pebbleOutlet) < 40);
+        inflow = nominalFlow();
+        runUntil(15 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        in.outletRoom = 0.2;
+        runFor(120);
+        double backed = core.power();
+        in.outletRoom = 1;
+        check.accept(String.format("PEBBLE_BED: hot gas backing up sets the power back to %.1f%% instead of tripping (%s)", backed * 100, core.tripReason()),
+                backed < 0.1 && !core.tripped());
+
+        // Protection, setback and regulator off, rods held where they were at full power: the circulators stop.
+        double[] saved = {p.tripPower, p.tripPeriod, p.tripFuelTemp, p.tripCooling, p.tripLowFlow, p.tripMagnoxOutlet, p.tripSteamQuality};
+        double savedOutlet = p.tripPebbleOutlet;
+        buildTyped(ReactorType.PEBBLE_BED, RodType.BORON_CARBIDE, 2);
+        runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        runFor(300);
+        protectionOff();
+        p.tripPebbleOutlet = 1e9;
+        in.overrides.add(OverrideMode.LOW_FLOW);
+        for (ControlRod r : rods) r.manualTarget = r.insertion;
+        inflow = 0;
+        maxHeatShare = 0;
+        double peak = peakDuring(60 * 60);
+        check.accept(String.format("PEBBLE_BED, no protection, no setback, rods held, gas lost: no surge (peak %.0f%%), Doppler alone settles it at %.1f%%, hottest fuel %.0f%% of meltdown",
+                peak * 100, core.power() * 100, maxHeatShare * 100), peak < 1.02 && core.power() < 0.1 && maxHeatShare < 0.9 && !core.exploded());
+        in.overrides.clear();
+        protectionOn(saved);
+        p.tripPebbleOutlet = savedOutlet;
+
+        pebbleLongRun(check, FuelKind.PEBBLE_LEU, "LEU 12%");
+        pebbleLongRun(check, FuelKind.PEBBLE_THORIUM, "thorium");
+        type = ReactorType.UNCLASSIFIED;
+    }
+
+    /** Sixteen channels in four columns of four, on pebbles that go round about ten times; short fuel lives to save time. */
+    private void pebbleLongRun(BiConsumer<String, Boolean> check, FuelKind kind, String name) {
+        int savedLeu = p.pebbleLeuLifeTicks, savedThorium = p.pebbleThoriumLifeTicks;
+        p.pebbleLeuLifeTicks = 144_000;
+        p.pebbleThoriumLifeTicks = 144_000;
+        fuelKind = kind;
+        fuelCore = ReactorType.PEBBLE_BED;
+        buildTyped(ReactorType.PEBBLE_BED, RodType.BORON_CARBIDE, 3);
+        channels = new double[16];
+        double discharge = 0.9;
+        for (int i = 0; i < 16; i++) channels[i] = life() * (1 - discharge * ((i * 7) % 16 + 0.5) / 16);
+        pebbles = true;
+        shiftIn = nextColumn = pebblesSpent = pebbleShifts = 0;
+        pebbleSpentBurnup = 0;
+        int reached = runUntil(10 * 60, () -> Math.abs(core.power() - 1) < 0.01);
+        runFor(120);
+        minPeriod = Double.POSITIVE_INFINITY;
+        int lives = 3;
+        double[] range = holdRange((int) (lives * life() / TICKS_PER_SECOND), false);
+        double passes = pebblesSpent == 0 ? 0 : (double) pebbleShifts / pebblesSpent;
+        check.accept(String.format("PEBBLE_BED on %s pebbles, 4 columns of 4: holds 100%% for %d fuel lives: %.2f%%..%.2f%%, %d loads spent at %.0f%% mean burnup, %.1f passes each, start-up %d s",
+                name, lives, range[0] * 100, range[1] * 100, pebblesSpent, pebblesSpent == 0 ? 0 : pebbleSpentBurnup / pebblesSpent * 100, passes, reached),
+                reached >= 0 && range[0] > 0.98 && range[1] < 1.02 && !core.tripped() && pebblesSpent >= 2 * 16 && minPeriod > p.tripPeriod
+                && passes > 5 && passes < 15);
+        check.accept(String.format("... it never runs short of reactivity (%s)", core.fuelLimited(p) ? "fuel limited" : "fine"), !core.fuelLimited(p));
+        pebbles = false;
+        channels = null;
+        fuelKind = FuelKind.LEGACY;
+        fuelCore = ReactorType.UNCLASSIFIED;
+        p.pebbleLeuLifeTicks = savedLeu;
+        p.pebbleThoriumLifeTicks = savedThorium;
+    }
+
+    /** The Pebble Outlets: one column at a time moves down, so each column moves once per outlet interval. */
+    private void pebbleShift() {
+        if (--shiftIn > 0) return;
+        int columns = channels.length / pebbleHeight;
+        double interval = life() * p.pebbleLife / (p.pebblePasses * pebbleHeight);
+        shiftIn = (int) Math.max(1, Math.round(interval / columns));
+        int top = (nextColumn++ % columns) * pebbleHeight, bottom = top + pebbleHeight - 1;
+        double out = channels[bottom], burnup = 1 - out / life();
+        System.arraycopy(channels, top, channels, top + 1, pebbleHeight - 1);
+        pebbleShifts++;
+        if (out <= 0 || burnup >= 0.9 - 1e-9) {
+            pebblesSpent++;
+            pebbleSpentBurnup += burnup;
+            channels[top] = life();
+        } else {
+            channels[top] = out;
+        }
     }
 
     /**
@@ -1222,7 +1357,8 @@ final class PhysicsSelfTest {
                 blankets[i] = p.blanketLifeTicks;
                 blanketsDone++;
             }
-            refuel();
+            if (pebbles) pebbleShift();
+            else refuel();
         }
         double period = core.period();
         if (period > 0 && core.power() > 1e-4) minPeriod = Math.min(minPeriod, period);

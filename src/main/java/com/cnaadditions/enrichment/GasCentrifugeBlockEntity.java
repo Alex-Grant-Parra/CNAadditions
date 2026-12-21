@@ -37,7 +37,7 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 public class GasCentrifugeBlockEntity extends KineticBlockEntity {
     public static final int FEED_CAPACITY = 1000, PRODUCT_CAPACITY = 4000, TAILS_CAPACITY = 4000, MAX_HEIGHT = 32;
     /** Grades a column can be set to make, weakest first. A column makes the first until told otherwise. */
-    public static final List<UraniumGrade> PRODUCTS = List.of(UraniumGrade.LEU_2, UraniumGrade.LEU_45);
+    public static final List<UraniumGrade> PRODUCTS = List.of(UraniumGrade.LEU_2, UraniumGrade.LEU_45, UraniumGrade.LEU_12);
 
     public enum Status {
         NO_SPEED, TOO_SLOW, NO_FEED, TOO_SHORT, FULL, CHANGING, RUNNING;

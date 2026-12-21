@@ -198,6 +198,8 @@ public final class ReactorReadout {
                 lines.add(Component.translatable("cnaadditions.goggles.vessel_gap", r.getString("Gap")).withStyle(ChatFormatting.GRAY));
             if (s == ReactorControllerBlockEntity.Status.NO_PRESSURISER)
                 lines.add(Component.translatable("cnaadditions.goggles.pressuriser_hint").withStyle(ChatFormatting.GRAY));
+            if (s == ReactorControllerBlockEntity.Status.NO_PEBBLE_COLUMN)
+                lines.add(Component.translatable("cnaadditions.goggles.pebble_column_hint").withStyle(ChatFormatting.GRAY));
             moderationHint(lines);
             lines.add(Component.translatable("cnaadditions.goggles.legacy_mode").withStyle(ChatFormatting.DARK_GRAY));
             return lines;
@@ -218,6 +220,7 @@ public final class ReactorReadout {
                         "cnaadditions.goggles.hot_backup." + r.getString("Coolant").toLowerCase(java.util.Locale.ROOT))).withStyle(ChatFormatting.GOLD));
         }
         if (type() == ReactorType.PWR) pressureLines(lines);
+        if (type() == ReactorType.PEBBLE_BED) pebbleLines(lines);
         if (type() == ReactorType.CANDU) {
             Component mod = line("moderator", value(Stat.MODERATOR));
             lines.add(r.getDouble("Moderator") < 0.999 ? mod.copy().withStyle(ChatFormatting.GOLD) : mod);
@@ -268,6 +271,18 @@ public final class ReactorReadout {
             lines.add(Component.translatable("cnaadditions.goggles.sneak_for_more").withStyle(ChatFormatting.DARK_GRAY));
         }
         return lines;
+    }
+
+    /** A pebble bed's gas, its columns, and the setback when its gas flow or hot gas limits it. */
+    private void pebbleLines(List<Component> lines) {
+        lines.add(line("pebble_columns", Component.translatable("cnaadditions.goggles.pebble_columns_value", r.getInt("PebbleColumns"),
+                Component.translatable("cnaadditions.coolant." + r.getString("Coolant").toLowerCase(Locale.ROOT)))));
+        if (r.getInt("LooseChannels") > 0)
+            lines.add(Component.translatable("cnaadditions.goggles.loose_channels", r.getInt("LooseChannels")).withStyle(ChatFormatting.GOLD));
+        double sb = r.contains("GasSetback") ? r.getDouble("GasSetback") : 1;
+        if (sb < 0.999)
+            lines.add(Component.translatable(r.getBoolean("Runback") ? "cnaadditions.goggles.gas_runback" : "cnaadditions.goggles.gas_setback", percent(sb))
+                    .withStyle(ChatFormatting.GOLD));
     }
 
     /** A PWR's pressure, its vessel and its refuelling outage. */

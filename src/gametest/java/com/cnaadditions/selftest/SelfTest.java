@@ -77,6 +77,7 @@ public final class SelfTest {
         if (origin != null) AccidentSelfTest.tick(level, tick, origin.offset(0, 0, 480), SelfTest::check);
         if (origin != null) CanduSelfTest.tick(level, tick, origin.offset(0, 0, 540), SelfTest::check);
         if (origin != null) PwrSelfTest.tick(level, tick, origin.offset(0, 0, 620), SelfTest::check);
+        if (origin != null) PebbleSelfTest.tick(level, tick, origin.offset(0, 0, 700), SelfTest::check);
         if (tick == 600) finish(server);
     }
 

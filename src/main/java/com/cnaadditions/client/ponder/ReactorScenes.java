@@ -933,6 +933,11 @@ final class ReactorScenes {
                 .placeNearTarget()
                 .attachKeyFrame();
         scene.idle(120);
+        scene.overlay().showText(110)
+                .text("Pebble beds need 12 percent. That takes about 11 blocks above the feed, so stand the column on its own and feed it low down")
+                .pointAt(util.vector().blockSurface(feed.above(2), Direction.WEST))
+                .placeNearTarget();
+        scene.idle(120);
         scene.overlay().showText(80)
                 .text("One column only handles so much. For more fuel, build more columns side by side")
                 .pointAt(util.vector().blockSurface(feed, Direction.WEST))

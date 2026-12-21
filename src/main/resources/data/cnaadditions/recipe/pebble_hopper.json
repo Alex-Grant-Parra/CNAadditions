@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "SHS",
+    "GCG",
+    "SGS"
+  ],
+  "key": {
+    "S": {
+      "item": "create:sturdy_sheet"
+    },
+    "H": {
+      "item": "minecraft:hopper"
+    },
+    "G": {
+      "item": "cnaadditions:graphite"
+    },
+    "C": {
+      "item": "create_new_age:reactor_casing"
+    }
+  },
+  "result": {
+    "id": "cnaadditions:pebble_hopper",
+    "count": 1
+  }
+}

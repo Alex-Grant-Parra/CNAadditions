@@ -1,0 +1,34 @@
+{
+  "type": "create:compacting",
+  "ingredients": [
+    {
+      "item": "cnaadditions:thorium_coated_particles"
+    },
+    {
+      "item": "cnaadditions:thorium_coated_particles"
+    },
+    {
+      "item": "cnaadditions:thorium_coated_particles"
+    },
+    {
+      "item": "cnaadditions:thorium_coated_particles"
+    },
+    {
+      "item": "cnaadditions:graphite"
+    },
+    {
+      "item": "cnaadditions:graphite"
+    },
+    {
+      "item": "cnaadditions:graphite"
+    },
+    {
+      "item": "cnaadditions:graphite"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:thorium_green_fuel_pebble"
+    }
+  ]
+}

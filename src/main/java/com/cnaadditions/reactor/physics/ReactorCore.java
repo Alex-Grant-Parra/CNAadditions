@@ -15,6 +15,9 @@ import net.minecraft.nbt.CompoundTag;
  *   <li>point kinetics (one delayed group) is solved exactly over the tick for the new reactivity,</li>
  *   <li>decay heat, iodine-135 and xenon-135 follow the fission power, and a fast excursion is watched for.</li>
  * </ol>
+ * A pebble bed is never tripped by its gas flow: the target power follows what the flow can carry away (a setback),
+ * and falls fast when the flow does (a runback). Its strong Doppler feedback and the heat its graphite sheds by itself
+ * do the rest, so it rides out a loss of its circulators and comes back to power when they restart.
  * Power is a fraction of nominal: 1.0 is 100%, where each fuelled CNA rod makes CNA's normal heat per tick.
  */
 public final class ReactorCore {
@@ -106,6 +109,9 @@ public final class ReactorCore {
     /** Graphite tips' strength relative to normal, raised by the xenon flux tilt. */
     private double tipGain = 1;
     private boolean ormInterlocked;
+    /** Pebble beds: share of full power the gas flow and the room for hot gas allow, 0 to 1 (1 for other types). */
+    private double gasSetback = 1;
+    private boolean runback;
     // Fast excursion watch: fission power of the last ticks, and an explosion once one is big enough.
     private final double[] history = new double[HISTORY];
     private int historyAt;
@@ -120,6 +126,9 @@ public final class ReactorCore {
         fuelTemp += (in.averageRodHeat - fuelTemp) * Math.min(1, DT / p.fuelTempTau);
         updateCooling(in, p);
         updateFlow(in, p);
+        updateGasSetback(in, p);
+        if (gasSetback < 1) target = Math.min(target, gasSetback);
+        runback = target < power - 0.02 && gasSetback < 1;
         if (xenonUnset) {
             setXenonSteady(power, p);
             xenonUnset = false;
@@ -144,7 +153,7 @@ public final class ReactorCore {
         updateTilt(in, p);
         double rhoModerator = Math.min(0, in.moderatorRho);
         double rhoFuel = fuelReactivity(loadedRods, loadedK, p) + rhoModerator;
-        double rhoDoppler = p.dopplerPerHeat * fuelTemp;
+        double rhoDoppler = p.dopplerPerHeat * fuelTemp * (in.type == ReactorType.PEBBLE_BED ? p.pebbleDopplerGain : 1);
         double voidDollars = in.type.voidDollars(p);
         double voidTarget = voidDollars != 0 ? loop.voidFraction() : 0;
         voidFraction += (voidTarget - voidFraction) * Math.min(1, DT / p.voidTau);
@@ -199,6 +208,21 @@ public final class ReactorCore {
         coreFlow += (flow - coreFlow) * Math.min(1, DT / p.flowCoastdown);
         double nominal = cooledChannels * CoolantLoop.nominalFlow(in.type, p);
         loop = CoolantLoop.evaluate(in.type, thermalPower(), nominal > 0 ? coreFlow / nominal : 0, in.pressure, p);
+    }
+
+    /**
+     * A pebble bed's power follows its gas: the flow at the ports (as a share of what full power needs) and the room left
+     * for hot gas, which runs out when the Heat Exchangers stop taking it. The Low-flow running override turns this off.
+     */
+    private void updateGasSetback(Inputs in, Params p) {
+        if (in.type != ReactorType.PEBBLE_BED || in.overrides.contains(OverrideMode.LOW_FLOW)) {
+            gasSetback = 1;
+            return;
+        }
+        double need = cooledChannels * CoolantLoop.nominalFlow(in.type, p);
+        double flowShare = need > 0 ? flowAverage / need : 0;
+        double roomShare = Math.clamp((in.outletRoom - p.tripCoolantLevel) / Math.max(1e-6, p.tripCoolantLevel), 0, 1);
+        gasSetback = Math.clamp(Math.min(flowShare, roomShare), 0, 1);
     }
 
     /** Flow the core needs at a thermal power, mB/t. */
@@ -489,7 +513,8 @@ public final class ReactorCore {
         double error = Math.log(target / Math.max(power, 1e-12));
         // Fast start shortens the regulator's time constant in step with its period.
         double tau = p.regulatorTau * minPeriod / p.regulatorMinPeriod;
-        double wanted = Math.clamp(error / tau, -p.regulatorMaxDownRate, 1 / minPeriod);
+        double down = runback ? p.pebbleRunbackRate : p.regulatorMaxDownRate;
+        double wanted = Math.clamp(error / (runback ? 1 : tau), -down, 1 / minPeriod);
         double rhoNeed = inhour(wanted, p);
         // The inhour relation assumes precursors in equilibrium. After a fast power drop they are not: power then
         // rebounds faster than the reactivity alone suggests. If the measured period gets shorter than the
@@ -505,6 +530,8 @@ public final class ReactorCore {
         double rateUp = Math.max(p.regulatorRampDollars * p.beta, (p.beta - rhoNow) * 0.5 / minPeriod);
         double rhoCommand;
         if (rhoNeed <= rhoNow) rhoCommand = rhoNeed;
+        // A runback only ever drives rods in: if Doppler is already bringing the power down faster, let it.
+        else if (runback) rhoCommand = rhoNow;
         // (The 1% band hands over cleanly to the rate limit: burnup lowers reactivity a hair every tick.)
         else if (power < 1e-4 && rhoNow < -1.01 * p.beta) rhoCommand = Math.min(rhoNeed, -p.beta);
         else rhoCommand = Math.min(rhoNeed, rhoNow + rateUp * DT);
@@ -636,14 +663,19 @@ public final class ReactorCore {
         // The cooling check is for vent-cooled cores; coolant-cooled ones are guarded by their flow.
         if (!in.type.coolantCooled() && failedWindows >= p.coolingWindowsToTrip) return TripReason.LOW_COOLING;
         if (in.type.coolantCooled()) {
+            // A pebble bed's flow and hot gas set its power back instead (see updateGasSetback).
+            boolean gas = in.type == ReactorType.PEBBLE_BED;
             if (!o.contains(OverrideMode.LOW_FLOW)) {
                 double thermal = thermalPower();
-                boolean low = thermal > 0.01 && flowAverage < p.tripLowFlow * requiredFlow(in.type, thermal, p);
+                boolean low = !gas && thermal > 0.01 && flowAverage < p.tripLowFlow * requiredFlow(in.type, thermal, p);
                 lowFlowTime = low ? lowFlowTime + DT : 0;
                 if (lowFlowTime >= p.tripLowFlowSeconds) return TripReason.LOW_FLOW;
-                if (thermal > 0.01 && outletTooHot(in.type, p)) return TripReason.HIGH_OUTLET_TEMP;
+                // While a pebble bed's setback is bringing its power down to its gas, the runback is the protection: the
+                // gas comes out too hot only for the moments the power takes to follow it. The trip stays as a backstop.
+                boolean followingGas = gas && gasSetback < 1;
+                if (thermal > 0.01 && !followingGas && outletTooHot(in.type, p)) return TripReason.HIGH_OUTLET_TEMP;
             }
-            if (in.outletRoom < p.tripCoolantLevel) return TripReason.HOT_COOLANT_BACKUP;
+            if (!gas && in.outletRoom < p.tripCoolantLevel) return TripReason.HOT_COOLANT_BACKUP;
         }
         return TripReason.NONE;
     }
@@ -653,6 +685,7 @@ public final class ReactorCore {
             case MAGNOX -> loop.outletTemp() > p.tripMagnoxOutlet;
             case RBMK -> loop.exitQuality() > p.tripSteamQuality;
             case CANDU, PWR -> loop.exitQuality() > p.tripCanduQuality;
+            case PEBBLE_BED -> loop.outletTemp() > p.tripPebbleOutlet;
             case UNCLASSIFIED -> false;
         };
     }
@@ -674,7 +707,7 @@ public final class ReactorCore {
         // Half the trip level, so a reset waits until the calandria is all but full again.
         if (in.moderatorRho < -0.5 * p.tripModeratorDollars * p.beta) return TripReason.LOW_MODERATOR;
         if (in.type == ReactorType.PWR && in.pressure < p.startPressure) return TripReason.LOW_PRESSURE;
-        if (in.type.coolantCooled()) {
+        if (in.type.coolantCooled() && in.type != ReactorType.PEBBLE_BED) {
             if (!in.overrides.contains(OverrideMode.LOW_FLOW)) {
                 // Enough flow for the target power, with a margin, so a restart does not trip again on low flow.
                 double power = Math.max(Math.min(in.targetPower, 1), thermalPower());
@@ -827,6 +860,16 @@ public final class ReactorCore {
     /** The coolant's state on the last step (void, steam quality, outlet temperature, fuel heat targets). */
     public CoolantLoop.State coolant() {
         return loop;
+    }
+
+    /** Pebble beds: share of full power the gas flow and the room for hot gas allow (1 when they do not limit it). */
+    public double gasSetback() {
+        return gasSetback;
+    }
+
+    /** True while a pebble bed's power is following its falling gas flow down fast. */
+    public boolean runningBack() {
+        return runback;
     }
 
     /** Graphite tips' positive scram relative to normal: above 1 while the xenon flux tilt is on. */

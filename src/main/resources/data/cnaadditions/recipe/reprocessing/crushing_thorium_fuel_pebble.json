@@ -1,0 +1,23 @@
+{
+  "type": "create:crushing",
+  "processing_time": 300,
+  "ingredients": [
+    {
+      "item": "cnaadditions:cooled_thorium_fuel_pebble"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:chopped_thorium_fuel",
+      "count": 2
+    },
+    {
+      "id": "cnaadditions:graphite",
+      "count": 4
+    },
+    {
+      "id": "cnaadditions:graphite",
+      "chance": 0.5
+    }
+  ]
+}

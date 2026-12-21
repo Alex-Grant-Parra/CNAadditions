@@ -1,0 +1,23 @@
+{
+  "type": "create:mixing",
+  "heat_requirement": "heated",
+  "ingredients": [
+    {
+      "item": "cnaadditions:leached_thorium"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:helium",
+      "amount": 25
+    },
+    {
+      "id": "create_new_age:radioactive_thorium",
+      "chance": 0.1
+    },
+    {
+      "id": "minecraft:iron_nugget",
+      "chance": 0.7
+    }
+  ]
+}

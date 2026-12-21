@@ -55,6 +55,16 @@
     "cnaadditions:thorium_blanket_bundle": 0.004,
     "cnaadditions:cooled_natural_uranium_fuel_bundle": 0.075,
     "cnaadditions:cooled_thorium_fuel_bundle": 0.125,
-    "cnaadditions:cooled_thorium_blanket_bundle": 0.05
+    "cnaadditions:cooled_thorium_blanket_bundle": 0.05,
+    "cnaadditions:leu12_uranium_dioxide": 0.0015,
+    "cnaadditions:leu12_coated_particles": 0.0015,
+    "cnaadditions:leu12_green_fuel_pebble": 0.006,
+    "cnaadditions:leu12_fuel_pebble": 0.006,
+    "cnaadditions:thorium_coated_particles": 0.02,
+    "cnaadditions:thorium_green_fuel_pebble": 0.08,
+    "cnaadditions:thorium_fuel_pebble": 0.08,
+    "cnaadditions:cooled_leu12_fuel_pebble": 0.3,
+    "cnaadditions:cooled_thorium_fuel_pebble": 0.25,
+    "cnaadditions:crushed_leu12_fuel": 0.12
   }
 }

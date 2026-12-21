@@ -19,6 +19,11 @@
     "cnaadditions:tritium_bucket",
     "cnaadditions:pressurised_water_bucket",
     "cnaadditions:leu45_uranium_hexafluoride_bucket",
-    "cnaadditions:dissolved_leu45_fuel_bucket"
+    "cnaadditions:dissolved_leu45_fuel_bucket",
+    "cnaadditions:hot_neon_bucket",
+    "cnaadditions:helium_bucket",
+    "cnaadditions:hot_helium_bucket",
+    "cnaadditions:leu12_uranium_hexafluoride_bucket",
+    "cnaadditions:dissolved_leu12_fuel_bucket"
   ]
 }

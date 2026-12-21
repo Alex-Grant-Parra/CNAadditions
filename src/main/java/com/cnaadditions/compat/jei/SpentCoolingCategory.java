@@ -35,7 +35,8 @@ final class SpentCoolingCategory implements IRecipeCategory<SpentCoolingCategory
         List<Cooling> list = new ArrayList<>();
         for (FuelAssemblyItem item : List.of(Registration.LEGACY_FUEL_ASSEMBLY.get(), Registration.NATURAL_URANIUM_FUEL_ASSEMBLY.get(),
                 Registration.LEU2_FUEL_ASSEMBLY.get(), Registration.LEU45_FUEL_ASSEMBLY.get(), Registration.THORIUM_FUEL_ASSEMBLY.get(), Registration.THORIUM_BLANKET_ASSEMBLY.get(),
-                Registration.NATURAL_URANIUM_FUEL_BUNDLE.get(), Registration.THORIUM_FUEL_BUNDLE.get(), Registration.THORIUM_BLANKET_BUNDLE.get()))
+                Registration.NATURAL_URANIUM_FUEL_BUNDLE.get(), Registration.THORIUM_FUEL_BUNDLE.get(), Registration.THORIUM_BLANKET_BUNDLE.get(),
+                Registration.LEU12_FUEL_PEBBLE.get(), Registration.THORIUM_FUEL_PEBBLE.get()))
             list.add(new Cooling(FuelAssemblyItem.withRemaining(new ItemStack(item), 0),
                     new ItemStack(FuelAssemblyItem.cooledItem(item.kind())), !item.kind().drivesCore()));
         return list;

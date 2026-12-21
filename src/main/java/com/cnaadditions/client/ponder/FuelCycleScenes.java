@@ -129,6 +129,50 @@ final class FuelCycleScenes {
         scene.markAsFinished();
     }
 
+    // ------------------------------------------------------------------ Making fuel pebbles
+
+    static void pebbleMaking(SceneBuilder builder, SceneBuildingUtil util) {
+        CreateSceneBuilder scene = begin(builder, "pebble_making", "Making fuel pebbles", 0.75f, -0.5f);
+        BlockPos press = PEBBLE_PRESS.above(2), lava = PEBBLE_FAN_DEPOT.south();
+        turn(scene, util, -1, press, press.south(), lava.south(), lava.south(2));
+        spinMixer(scene, util, COATER);
+
+        scene.world().showSection(station(util, COATER).add(util.select().fromTo(COATER.north(2), COATER.north())), Direction.DOWN);
+        scene.idle(15);
+        item(scene, util, COATER, new ItemStack(Registration.LEU12_URANIUM_DIOXIDE.get()));
+        say(scene, "Pebble fuel starts as Uranium Dioxide (LEU 12 percent). Set a centrifuge column to 12 percent: it needs about 11 blocks above the feed",
+                util.vector().topOf(COATER), null, true);
+        item(scene, util, COATER, new ItemStack(Registration.GRAPHITE.get()));
+        fill(scene, COATER, BuiltInRegistries.FLUID.get(ResourceLocation.fromNamespaceAndPath("tfmg", "creosote")), 50);
+        mix(scene, COATER);
+        say(scene, "A superheated mixer coats it in carbon, cracked from 50 mB of Creosote, with a Graphite: Coated Fuel Particles", util.vector().topOf(COATER), null, true);
+        say(scene, "Each particle is its own tiny containment. It keeps its fission products in far past any heat the reactor reaches",
+                util.vector().topOf(COATER), PonderPalette.GREEN, false);
+        item(scene, util, COATER, new ItemStack(Registration.THORIUM_FUEL_POWDER.get(), 2));
+        say(scene, "Thorium particles take two Thorium Fuel Powder in place of the uranium", util.vector().topOf(COATER), PonderPalette.BLUE, false);
+
+        scene.world().showSection(util.select().fromTo(PEBBLE_PRESS, press.south()), Direction.DOWN);
+        scene.idle(15);
+        item(scene, util, PEBBLE_PRESS, new ItemStack(Registration.LEU12_COATED_PARTICLES.get(), 4));
+        press(scene, press, PressingBehaviour.Mode.BASIN);
+        scene.idle(30);
+        say(scene, "They pour into a basin one block lower, where a press packs four particles and four Graphite into a green pebble",
+                util.vector().topOf(PEBBLE_PRESS), null, true);
+
+        scene.world().showSection(util.select().fromTo(2, 1, 3, 4, 1, 6), Direction.DOWN);
+        scene.idle(15);
+        onDepot(scene, PEBBLE_FAN_DEPOT, new ItemStack(Registration.LEU12_GREEN_FUEL_PEBBLE.get()));
+        say(scene, "Fire it with a fan blowing through lava, or in a blast furnace", util.vector().topOf(PEBBLE_FAN_DEPOT), null, true);
+        onDepot(scene, PEBBLE_FAN_DEPOT, new ItemStack(Registration.LEU12_FUEL_PEBBLE.get()));
+        scene.idle(20);
+        say(scene, "One Fuel Pebbles item is a whole channel's load. It goes into a Pebble Hopper, never a refuelling port",
+                util.vector().topOf(PEBBLE_FAN_DEPOT), PonderPalette.GREEN, false);
+        item(scene, util, PEBBLE_PRESS, new ItemStack(Registration.COOLED_LEU12_FUEL_PEBBLE.get()));
+        say(scene, "Spent pebbles cool in a Spent Fuel Rack. Then Crushing Wheels free the fuel from the graphite for recycling, giving back most of the graphite",
+                util.vector().topOf(PEBBLE_PRESS), null, true);
+        scene.markAsFinished();
+    }
+
     // ------------------------------------------------------------------ Choosing a fuel
 
     static void choosingFuel(SceneBuilder builder, SceneBuildingUtil util) {

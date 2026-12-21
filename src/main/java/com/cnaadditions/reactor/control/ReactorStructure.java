@@ -8,6 +8,8 @@ import java.util.Set;
 import javax.annotation.Nullable;
 import com.cnaadditions.coolant.CalandriaBlock;
 import com.cnaadditions.coolant.CoolantPortBlock;
+import com.cnaadditions.pebble.PebbleHopperBlock;
+import com.cnaadditions.pebble.PebbleOutletBlock;
 import com.cnaadditions.pressure.PressureVessel;
 import com.cnaadditions.pressure.PressureVesselBlock;
 import com.cnaadditions.pressure.PressuriserBlock;
@@ -38,6 +40,8 @@ public final class ReactorStructure {
     public final List<BlockPos> pressurisers = new ArrayList<>();
     public final List<BlockPos> reliefValves = new ArrayList<>();
     public final List<BlockPos> refuellingPorts = new ArrayList<>();
+    public final List<BlockPos> pebbleHoppers = new ArrayList<>();
+    public final List<BlockPos> pebbleOutlets = new ArrayList<>();
     /** Every block that can hold pressure, and whether any of them is a Pressure Vessel block. */
     public final Set<BlockPos> shell = new HashSet<>();
     public boolean hasVessel;
@@ -52,7 +56,7 @@ public final class ReactorStructure {
         return block instanceof ReactorBlock || block instanceof ControlRodBlock || block instanceof ReactorControllerBlock
                 || block instanceof NeutronDetectorBlock || block instanceof GraphiteBlock || block instanceof CoolantPortBlock
                 || block instanceof CalandriaBlock || block instanceof PressureVesselBlock || block instanceof PressuriserBlock
-                || block instanceof ReliefValveBlock;
+                || block instanceof ReliefValveBlock || block instanceof PebbleHopperBlock || block instanceof PebbleOutletBlock;
     }
 
     public static ReactorStructure scan(Level level, BlockPos start) {
@@ -79,6 +83,8 @@ public final class ReactorStructure {
             else if (block instanceof PressureVesselBlock) s.hasVessel = true;
             else if (block instanceof PressuriserBlock) s.pressurisers.add(pos);
             else if (block instanceof ReliefValveBlock) s.reliefValves.add(pos);
+            else if (block instanceof PebbleHopperBlock) s.pebbleHoppers.add(pos);
+            else if (block instanceof PebbleOutletBlock) s.pebbleOutlets.add(pos);
             else if (block instanceof ReactorFuelAcceptorBlock) s.refuellingPorts.add(pos);
             if (PressureVessel.isShell(level.getBlockState(pos))) s.shell.add(pos);
             for (Direction d : Direction.values()) {

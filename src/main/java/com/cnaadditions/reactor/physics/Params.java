@@ -258,6 +258,47 @@ public final class Params {
     /** Steam one Relief Valve lets out of a Steam Generator, mB/t. */
     public int steamReliefFlow = 40;
 
+    // --- Pebble-bed cores (graphite fuel pebbles flowing down columns of channels, cooled by neon or helium).
+    /**
+     * Heat per channel at 100% power, relative to CNA's rod heat: with neon, and with helium, which carries heat far
+     * better and so raises the power limit. Fuel life relative to the pebbles' rated life.
+     */
+    public double pebbleNeonHeat = 1.25, pebbleHeliumHeat = 2.0, pebbleLife = 1.0;
+    /** Gas circulation one channel needs at 100% power, mB/t: the same for both gases, as helium carries more heat per mB. */
+    public double pebbleCirculation = 6;
+    /** Heat carried by 1 mB of hot neon and of hot helium: one channel at 100% heats {@link #pebbleCirculation} mB/t of it. */
+    public double neonHeatPerMb = 6.25, heliumHeatPerMb = 10;
+    /** Gas in and out at full power and flow, degrees C (as China's HTR-PM: 250 C in, 750 C out). */
+    public double pebbleInlet = 250, pebbleOutlet = 750;
+    /** High outlet temperature trip for pebble beds, degrees C. Losing flow sets the power back long before this. */
+    public double tripPebbleOutlet = 950;
+    /**
+     * Fuel pebbles in a pebble-bed core, fresh and at the end of their life. Pebbles of every burnup are mixed in the
+     * core as they circulate, so its reactivity stays near the middle: real pebble beds run with little excess.
+     */
+    public double pebbleLeuKFresh = 1.16, pebbleLeuKEnd = 0.98, pebbleThoriumKFresh = 1.12, pebbleThoriumKEnd = 1.04;
+    /** Life of a channel's load of fuel pebbles in ticks at 100% power: LEU 12% (14.4 h) and thorium + U-233 (18 h). */
+    public int pebbleLeuLifeTicks = 1_036_800, pebbleThoriumLifeTicks = 1_296_000;
+    /**
+     * Doppler coefficient of a pebble bed, as a multiple of {@link #dopplerPerHeat}. Each pebble holds thousands of
+     * coated particles whose fuel heats in milliseconds, so a pebble bed's temperature feedback is strong.
+     */
+    public double pebbleDopplerGain = 3;
+    /**
+     * Heat a pebble-bed channel sheds by itself, share of its rated heat at its rated fuel heat: conduction and radiation
+     * through the graphite to the vessel. More than any graphite core, so decay heat never melts the fuel.
+     */
+    public double pebblePassiveLoss = 0.05;
+    /**
+     * Fastest power reduction when a pebble bed's gas flow falls, 1/s: the power follows the flow down (a runback), so
+     * losing the circulators never needs a trip.
+     */
+    public double pebbleRunbackRate = 0.25;
+    /** Times a pebble passes through its column before it is spent: sets how often the Pebble Outlet takes one out. */
+    public double pebblePasses = 10;
+    /** Seconds between two pebbles falling into the empty channels of a column as it fills. */
+    public double pebbleFillSeconds = 2;
+
     /** High outlet trip for CANDU-style cores: steam quality at the channel exit (any real boiling). */
     public double tripCanduQuality = 0.1;
     /** Heavy water an Electrolysis Cell gets from each mB of water it splits (natural water holds about 1 in 6,400). */
@@ -441,6 +482,21 @@ public final class Params {
      *
      * @param hotAssemblies the stored assemblies' decay heat, in freshly discharged assemblies
      */
+    /** Infinite multiplication factor of LEU 12% fuel pebbles in a pebble-bed core with the given share of their life used. */
+    public double pebbleLeuK(double burnup) {
+        return pebbleLeuKFresh - (pebbleLeuKFresh - pebbleLeuKEnd) * Math.clamp(burnup, 0, 1);
+    }
+
+    /** Infinite multiplication factor of thorium + U-233 fuel pebbles in a pebble-bed core with the given share of their life used. */
+    public double pebbleThoriumK(double burnup) {
+        return pebbleThoriumKFresh - (pebbleThoriumKFresh - pebbleThoriumKEnd) * Math.clamp(burnup, 0, 1);
+    }
+
+    /** Heat per pebble-bed channel at 100% power, relative to CNA's rod heat, for the gas cooling it. */
+    public double pebbleHeat(boolean helium) {
+        return helium ? pebbleHeliumHeat : pebbleNeonHeat;
+    }
+
     public double rackHeat(double heat, double hotAssemblies, boolean underWater, int ticks) {
         if (underWater) return heat * Math.exp(-ticks / rackWaterTicks);
         double settles = hotAssemblies * rackAirTicks / rackMeltTicks;

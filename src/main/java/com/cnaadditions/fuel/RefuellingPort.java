@@ -42,7 +42,8 @@ import org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntit
  * (push-through), 0 to 15.
  * <p>
  * A port whose channels are pressure tubes (they touch Calandria Tanks: a CANDU core) loads only CANDU bundles; any
- * other port loads only assemblies and Nuclear Fuel. Its inputs refuse the other shape.
+ * other port loads only assemblies and Nuclear Fuel. Its inputs refuse the other shape. No port takes fuel pebbles:
+ * they go into a pebble bed through its Pebble Hoppers.
  * <p>
  * A PWR-style core's ports work only while its vessel is open, and replace the assemblies its controller chose for the
  * outage.
@@ -79,6 +80,8 @@ public final class RefuellingPort {
 
     /** True when the stack has the shape of the port's channels: a bundle for pressure tubes, an assembly or Nuclear Fuel otherwise. */
     public static boolean fits(ItemStack stack, boolean tube) {
+        // Fuel pebbles only ever go in through a Pebble Hopper.
+        if (FuelAssemblyItem.isPebble(stack)) return false;
         if (FuelAssemblyItem.isAssembly(stack)) return FuelAssemblyItem.kind(stack).bundle() == tube;
         return !tube && stack.is(CNATags.Item.NUCLEAR_FUEL.tag);
     }

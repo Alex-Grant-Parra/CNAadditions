@@ -15,7 +15,9 @@ public enum UraniumGrade {
     /** Low-enriched uranium for RBMK-style cores. */
     LEU_2(0.02),
     /** Low-enriched uranium for PWR-style cores. */
-    LEU_45(0.045);
+    LEU_45(0.045),
+    /** Low-enriched uranium for pebble beds: their pebbles carry much of their own moderator, so they need more U-235. */
+    LEU_12(0.12);
 
     /** U-235 fraction (for depleted, a typical tails assay). */
     public final double assay;
@@ -30,6 +32,7 @@ public enum UraniumGrade {
             case NATURAL -> ProcessFluids.UF6.get();
             case LEU_2 -> ProcessFluids.LEU2_UF6.get();
             case LEU_45 -> ProcessFluids.LEU45_UF6.get();
+            case LEU_12 -> ProcessFluids.LEU12_UF6.get();
         };
     }
 

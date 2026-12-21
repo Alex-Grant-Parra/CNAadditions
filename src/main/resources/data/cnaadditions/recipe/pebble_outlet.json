@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "SCS",
+    "GRG",
+    "SFS"
+  ],
+  "key": {
+    "S": {
+      "item": "create:sturdy_sheet"
+    },
+    "C": {
+      "item": "create_new_age:reactor_casing"
+    },
+    "G": {
+      "item": "cnaadditions:graphite"
+    },
+    "R": {
+      "item": "minecraft:comparator"
+    },
+    "F": {
+      "item": "create:brass_funnel"
+    }
+  },
+  "result": {
+    "id": "cnaadditions:pebble_outlet",
+    "count": 1
+  }
+}

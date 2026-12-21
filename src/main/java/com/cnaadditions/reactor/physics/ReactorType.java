@@ -23,11 +23,20 @@ public enum ReactorType {
      * Light water under pressure, as moderator and coolant, in a sealed Pressure Vessel: the most heat per channel and the
      * most stable core (losing water loses moderator too), refuelled only when shut down and unpressurised.
      */
-    PWR(Coolant.PRESSURISED_WATER);
+    PWR(Coolant.PRESSURISED_WATER),
+    /**
+     * Graphite fuel pebbles flowing down columns of channels between a Pebble Hopper and a Pebble Outlet, in a graphite
+     * reflector, cooled by neon or (better) helium. Gas cannot boil, the fuel's temperature feedback is strong and the
+     * graphite sheds decay heat by itself: losing its gas flow only sets its power back. Refuelled continuously.
+     */
+    PEBBLE_BED(Coolant.NEON);
 
-    /** What a type's Coolant Ports carry. Cold coolant goes in; hot coolant (steam, hot CO2, hot heavy water) comes out. */
+    /**
+     * What a type's Coolant Ports carry. Cold coolant goes in; hot coolant (steam, hot CO2, hot heavy water, hot neon or
+     * helium) comes out. A pebble bed takes either neon or helium: {@link #coolant} names the one it falls back on.
+     */
     public enum Coolant {
-        NONE, WATER, CARBON_DIOXIDE, HEAVY_WATER,
+        NONE, WATER, CARBON_DIOXIDE, HEAVY_WATER, NEON, HELIUM,
         /** Water heated under pressure without boiling. It goes in as ordinary water: see {@link #cold}. */
         PRESSURISED_WATER;
 
@@ -47,8 +56,15 @@ public enum ReactorType {
                 case CARBON_DIOXIDE -> p.co2HeatPerMb;
                 case HEAVY_WATER -> p.heavyWaterHeatPerMb;
                 case PRESSURISED_WATER -> p.pwrHeatPerMb;
+                case NEON -> p.neonHeatPerMb;
+                case HELIUM -> p.heliumHeatPerMb;
                 case NONE -> 0;
             };
+        }
+
+        /** A noble gas: a pebble bed's coolant. */
+        public boolean isNobleGas() {
+            return this == NEON || this == HELIUM;
         }
 
         /** Water of either kind: it can flash to steam (explosions) and reacts with hot zirconium (hydrogen). */
@@ -68,6 +84,7 @@ public enum ReactorType {
         return switch (coolant) {
             case WATER -> RBMK;
             case CARBON_DIOXIDE -> MAGNOX;
+            case NEON, HELIUM -> PEBBLE_BED;
             case HEAVY_WATER, PRESSURISED_WATER, NONE -> UNCLASSIFIED;
         };
     }
@@ -77,13 +94,19 @@ public enum ReactorType {
         return coolant != Coolant.NONE;
     }
 
-    /** Heat per fuelled channel at 100% power, relative to CNA's normal rod heat. */
+    /** Heat per fuelled channel at 100% power, relative to CNA's normal rod heat (a pebble bed: cooled by neon). */
     public double heatMultiplier(Params p) {
+        return heatMultiplier(p, coolant);
+    }
+
+    /** As above, for a core cooled by the given coolant: a pebble bed makes more heat with helium. */
+    public double heatMultiplier(Params p, Coolant cooledBy) {
         return switch (this) {
             case RBMK -> p.rbmkHeat;
             case MAGNOX -> p.magnoxHeat;
             case CANDU -> p.canduHeat;
             case PWR -> p.pwrHeat;
+            case PEBBLE_BED -> p.pebbleHeat(cooledBy == Coolant.HELIUM);
             case UNCLASSIFIED -> 1;
         };
     }
@@ -95,6 +118,7 @@ public enum ReactorType {
             case MAGNOX -> p.magnoxLife;
             case CANDU -> p.canduLife;
             case PWR -> p.pwrLife;
+            case PEBBLE_BED -> p.pebbleLife;
             case UNCLASSIFIED -> 1;
         };
     }

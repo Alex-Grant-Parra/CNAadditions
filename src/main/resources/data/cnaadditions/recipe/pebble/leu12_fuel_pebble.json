@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:blasting",
+  "category": "misc",
+  "cookingtime": 200,
+  "experience": 0.2,
+  "ingredient": {
+    "item": "cnaadditions:leu12_green_fuel_pebble"
+  },
+  "result": {
+    "count": 1,
+    "id": "cnaadditions:leu12_fuel_pebble"
+  }
+}

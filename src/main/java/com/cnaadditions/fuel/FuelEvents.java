@@ -38,7 +38,9 @@ public final class FuelEvents {
                     && RefuellingPort.pressureTube(rod);
             if (!RefuellingPort.fits(held, tube)) {
                 // A bundle is too short for an ordinary channel's fittings, an assembly too long for a pressure tube.
-                if (!level.isClientSide) player.displayClientMessage(Component.translatable(tube ? "cnaadditions.channel.needs_bundle" : "cnaadditions.channel.needs_assembly"), true);
+                String why = FuelAssemblyItem.isPebble(held) ? "cnaadditions.channel.pebbles_via_hopper"
+                        : tube ? "cnaadditions.channel.needs_bundle" : "cnaadditions.channel.needs_assembly";
+                if (!level.isClientSide) player.displayClientMessage(Component.translatable(why), true);
                 event.setCanceled(true);
                 event.setCancellationResult(InteractionResult.sidedSuccess(level.isClientSide));
                 return;

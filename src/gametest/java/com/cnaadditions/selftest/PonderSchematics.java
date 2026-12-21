@@ -299,6 +299,13 @@ final class PonderSchematics {
         if (level.getBlockEntity(pwr.offset(PonderLayouts.PWR_COOLANT)) instanceof CoolantPortBlockEntity port)
             port.fluidHandler().fill(new FluidStack(Fluids.WATER, 8000), FluidAction.EXECUTE);
         PwrSelfTest.fuelBurner(level, pwr.offset(PonderLayouts.PWR_PRESSURISER).below());
+        // The pebble bed: LEU 12% pebbles in its columns and helium in its port.
+        BlockPos pebble = origins.get("pebble_bed");
+        for (BlockPos p : BlockPos.betweenClosed(pebble, pebble.offset(8, 7, 8)))
+            if (level.getBlockEntity(p) instanceof com.cnaadditions.fuel.FuelChannel rod)
+                rod.cnaadditions$load(new net.minecraft.world.item.ItemStack(com.cnaadditions.Registration.LEU12_FUEL_PEBBLE.get()));
+        if (level.getBlockEntity(pebble.offset(PonderLayouts.PEBBLE_COOLANT)) instanceof CoolantPortBlockEntity port)
+            port.fluidHandler().fill(new FluidStack(com.cnaadditions.coolant.CoolantFluids.HELIUM.get(), 8000), FluidAction.EXECUTE);
         // Its steam loop: water in the port and the generator, and every pump turning.
         BlockPos sg = origins.get("steam_generator");
         if (level.getBlockEntity(sg.offset(PonderLayouts.SG_PORT)) instanceof CoolantPortBlockEntity port)
@@ -358,5 +365,10 @@ final class PonderSchematics {
                     c.reactorType(), c.moderation() * 100, c.status(), c.readout().getDouble("Moderator")),
                     c.reactorType() == ReactorType.CANDU && c.status().operating && c.readout().getDouble("Moderator") > 0.99);
         else check.accept("ponder calandria layout has its controller", false);
+        if (level.getBlockEntity(origins.get("pebble_bed").offset(PonderLayouts.PEBBLE_CONTROLLER)) instanceof ReactorControllerBlockEntity c)
+            check.accept(String.format("ponder pebble bed layout is a pebble bed with all four columns flowing (%s, %.0f%% moderated, %s, %d columns)",
+                    c.reactorType(), c.moderation() * 100, c.status(), c.pebbleColumns()),
+                    c.reactorType() == ReactorType.PEBBLE_BED && c.status().operating && c.pebbleColumns() == 4);
+        else check.accept("ponder pebble bed layout has its controller", false);
     }
 }

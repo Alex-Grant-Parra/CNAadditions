@@ -49,6 +49,8 @@ public final class PonderLayouts {
         PLATES.put("pwr", 9);
         PLATES.put("steam_generator", 9);
         PLATES.put("siren", 5);
+        PLATES.put("pebble_bed", 9);
+        PLATES.put("pebble_making", 9);
     }
 
     /** Height of a scene's schematic (plate plus room above it): 4 unless a scene needs more. */
@@ -58,7 +60,8 @@ public final class PonderLayouts {
             case "gas_centrifuge" -> 11;
             case "uranium_ore", "fuel_making", "reprocessing", "waste" -> 6;
             case "calandria", "steam_generator" -> 5;
-            case "pwr" -> 8;
+            case "pwr", "pebble_bed" -> 8;
+            case "pebble_making" -> 6;
             default -> 4;
         };
     }
@@ -163,6 +166,23 @@ public final class PonderLayouts {
     // siren: the Siren on the west face of a block with a lever on top; a comparator behind the block reads a Relief Valve on a Steam Generator.
     public static final BlockPos SIREN_WALL = new BlockPos(2, 1, 2), SIREN = new BlockPos(1, 1, 2), SIREN_LEVER = new BlockPos(2, 2, 2);
     public static final BlockPos SIREN_COMPARATOR = new BlockPos(3, 1, 2), SIREN_VALVE = new BlockPos(4, 1, 2), SIREN_GENERATOR = new BlockPos(4, 1, 3);
+
+    /*
+     * pebble_bed: four pebble columns of three channels (y 3..5) on the four sides of a column of control rods (4, 4),
+     * with graphite in the corners between them (y 2..5) and under the rods, standing on casings (y 1). A Pebble Hopper
+     * tops each column (y 6) and a Pebble Outlet ends it (y 2), with a chute under it for spent pebbles. The Coolant Port
+     * is north of the north column with its gas pipes north; the controller is west. The north column comes first.
+     */
+    public static final BlockPos[] PEBBLE_HOPPERS = {new BlockPos(4, 6, 3), new BlockPos(3, 6, 4), new BlockPos(5, 6, 4), new BlockPos(4, 6, 5)};
+    public static final BlockPos[] PEBBLE_OUTLETS = {new BlockPos(4, 2, 3), new BlockPos(3, 2, 4), new BlockPos(5, 2, 4), new BlockPos(4, 2, 5)};
+    public static final BlockPos[] PEBBLE_GRAPHITE = {new BlockPos(3, 0, 3), new BlockPos(5, 0, 3), new BlockPos(3, 0, 5), new BlockPos(5, 0, 5)};
+    public static final BlockPos PEBBLE_COOLANT = new BlockPos(4, 4, 2), PEBBLE_CONTROLLER = new BlockPos(2, 4, 4);
+
+    /*
+     * pebble_making: a superheated mixer (x 7) coats the fuel and pours into the basin of a press (x 6) that packs the
+     * pebbles; a fan (x 3) blows through lava onto a depot to fire them.
+     */
+    public static final BlockPos COATER = new BlockPos(7, 2, 3), PEBBLE_PRESS = new BlockPos(6, 1, 3), PEBBLE_FAN_DEPOT = new BlockPos(3, 1, 3);
 
     private PonderLayouts() {}
 
@@ -388,6 +408,41 @@ public final class PonderLayouts {
                 set.accept(SIREN_GENERATOR, Registration.STEAM_GENERATOR.get().defaultBlockState());
                 set.accept(SIREN_VALVE, valve(Direction.NORTH));
                 set.accept(SIREN_COMPARATOR, Blocks.COMPARATOR.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST));
+            }
+            case "pebble_bed" -> {
+                for (BlockPos g : PEBBLE_GRAPHITE) {
+                    set.accept(g.atY(1), block("create", "andesite_casing"));
+                    for (int y = 2; y <= 5; y++) set.accept(g.atY(y), Registration.GRAPHITE_BLOCK.get().defaultBlockState());
+                }
+                set.accept(new BlockPos(4, 1, 4), block("create", "andesite_casing"));
+                set.accept(new BlockPos(4, 2, 4), Registration.GRAPHITE_BLOCK.get().defaultBlockState());
+                for (int y = 3; y <= 5; y++) {
+                    for (BlockPos h : PEBBLE_HOPPERS) set.accept(h.atY(y), rod(Direction.Axis.Y));
+                    set.accept(new BlockPos(4, y, 4), Registration.BORON_CARBIDE_CONTROL_ROD.get().defaultBlockState());
+                }
+                for (BlockPos h : PEBBLE_HOPPERS) set.accept(h, Registration.PEBBLE_HOPPER.get().defaultBlockState());
+                for (BlockPos o : PEBBLE_OUTLETS) {
+                    set.accept(o, Registration.PEBBLE_OUTLET.get().defaultBlockState());
+                    set.accept(o.below(), block("create", "chute"));
+                }
+                set.accept(PEBBLE_COOLANT, Registration.COOLANT_PORT.get().defaultBlockState());
+                pipes(set, PEBBLE_COOLANT.north(), PEBBLE_COOLANT.north(2));
+                set.accept(PEBBLE_CONTROLLER, controller(Direction.WEST));
+            }
+            case "pebble_making" -> {
+                mixing(set, COATER, true, true);
+                set.accept(COATER.below(), block("create", "blaze_burner").setValue(BlazeBurnerBlock.HEAT_LEVEL, BlazeBurnerBlock.HeatLevel.SEETHING));
+                pipes(set, COATER.north(), COATER.north(2));
+                set.accept(PEBBLE_PRESS, block("create", "basin"));
+                set.accept(PEBBLE_PRESS.above(2), block("create", "mechanical_press").setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH));
+                motor(set, PEBBLE_PRESS.above(2).south(), Direction.NORTH);
+                set.accept(PEBBLE_FAN_DEPOT, block("create", "depot"));
+                BlockPos lava = PEBBLE_FAN_DEPOT.south();
+                set.accept(lava.west(), Blocks.GLASS.defaultBlockState());
+                set.accept(lava.east(), Blocks.GLASS.defaultBlockState());
+                set.accept(lava.south(), block("create", "encased_fan").setValue(BlockStateProperties.FACING, Direction.NORTH));
+                motor(set, lava.south(2), Direction.NORTH);
+                set.accept(lava, Blocks.LAVA.defaultBlockState());
             }
             default -> throw new IllegalArgumentException(scene);
         }

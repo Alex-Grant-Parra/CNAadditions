@@ -1,0 +1,34 @@
+{
+  "type": "create:compacting",
+  "ingredients": [
+    {
+      "item": "cnaadditions:leu12_coated_particles"
+    },
+    {
+      "item": "cnaadditions:leu12_coated_particles"
+    },
+    {
+      "item": "cnaadditions:leu12_coated_particles"
+    },
+    {
+      "item": "cnaadditions:leu12_coated_particles"
+    },
+    {
+      "item": "cnaadditions:graphite"
+    },
+    {
+      "item": "cnaadditions:graphite"
+    },
+    {
+      "item": "cnaadditions:graphite"
+    },
+    {
+      "item": "cnaadditions:graphite"
+    }
+  ],
+  "results": [
+    {
+      "id": "cnaadditions:leu12_green_fuel_pebble"
+    }
+  ]
+}

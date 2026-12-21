@@ -50,6 +50,9 @@ public final class PonderShots {
             SUBJECTS.add(Registration.PRESSURE_VESSEL.get());
             SUBJECTS.add(Registration.STEAM_GENERATOR.get());
             SUBJECTS.add(Registration.SIREN.get());
+            SUBJECTS.add(Registration.PEBBLE_HOPPER.get());
+            SUBJECTS.add(Registration.LEU12_COATED_PARTICLES.get());
+            SUBJECTS.add(Registration.GAS_CENTRIFUGE.get());
             running = true;
             subject = -1;
             next();
@@ -81,7 +84,8 @@ public final class PonderShots {
                 Registration.HEAT_EXCHANGER.get(), Registration.ELECTROLYSIS_CELL.get(), Registration.GAS_CENTRIFUGE.get(),
                 Registration.SPENT_FUEL_RACK.get(), Registration.YELLOWCAKE.get(), Registration.CLADDING_TUBE.get(),
                 Registration.NATURAL_URANIUM_FUEL_ASSEMBLY.get(), Registration.THORIUM_BLANKET_ASSEMBLY.get(),
-                Registration.COOLED_LEU2_FUEL_ASSEMBLY.get(), Registration.VITRIFIED_WASTE.get()));
+                Registration.COOLED_LEU2_FUEL_ASSEMBLY.get(), Registration.VITRIFIED_WASTE.get(), Registration.PEBBLE_HOPPER.get(),
+                Registration.LEU12_COATED_PARTICLES.get()));
         running = true;
         subject = -1;
         next();

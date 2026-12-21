@@ -38,10 +38,12 @@ public final class ProcessFluids {
     public static final Entry UF6 = gas("uranium_hexafluoride", 340, 0xFFE8E4D0);
     public static final Entry LEU2_UF6 = gas("leu2_uranium_hexafluoride", 340, 0xFFD0E6C8);
     public static final Entry LEU45_UF6 = gas("leu45_uranium_hexafluoride", 340, 0xFFA8DCC0);
+    public static final Entry LEU12_UF6 = gas("leu12_uranium_hexafluoride", 340, 0xFF7CCFB8);
     public static final Entry DEPLETED_UF6 = gas("depleted_uranium_hexafluoride", 340, 0xFFA8A8A0);
     public static final Entry DISSOLVED_NATURAL = liquid("dissolved_natural_uranium_fuel", 1300, 320, 0xFFB7B23C);
     public static final Entry DISSOLVED_LEU2 = liquid("dissolved_leu2_fuel", 1300, 320, 0xFF9DBB45);
     public static final Entry DISSOLVED_LEU45 = liquid("dissolved_leu45_fuel", 1300, 320, 0xFF6FB85A);
+    public static final Entry DISSOLVED_LEU12 = liquid("dissolved_leu12_fuel", 1300, 320, 0xFF3FA88A);
     public static final Entry DISSOLVED_THORIUM = liquid("dissolved_thorium_fuel", 1300, 320, 0xFF7FA6A0);
     public static final Entry DISSOLVED_IRRADIATED_THORIUM = liquid("dissolved_irradiated_thorium", 1300, 320, 0xFF8E9AA8);
     public static final Entry FISSION_PRODUCT_WASTE = liquid("fission_product_waste", 1400, 350, 0xFF6B4A1E);
