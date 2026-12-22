@@ -1,5 +1,6 @@
 package com.cnaadditions.reactor;
 
+import com.cnaadditions.client.FilteredScrollInput;
 import com.cnaadditions.reactor.control.ReactorControllerBlockEntity;
 import com.cnaadditions.reactor.control.ReactorReadout;
 import com.cnaadditions.reactor.control.ReactorStructure;
@@ -43,8 +44,7 @@ public class ReactorControlDisplaySource extends SingleLineDisplaySource {
         if (isFirstLine) return;
         List<Component> options = new ArrayList<>();
         for (ReactorReadout.Stat s : ReactorReadout.Stat.values()) options.add(Component.translatable(s.key()));
-        builder.addSelectionScrollInput(0, 120, (input, label) -> input
-                .forOptions(options)
-                .titled(Component.translatable("cnaadditions.display_source.reactor_status.display")), "Mode");
+        FilteredScrollInput.add(builder, 120, ReactorDisplayOptions.control(context, this), options,
+                Component.translatable("cnaadditions.display_source.reactor_status.display"), "Mode");
     }
 }

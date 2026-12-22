@@ -17,6 +17,7 @@ import com.simibubi.create.content.processing.basin.BasinBlockEntity;
 import com.simibubi.create.content.processing.basin.BasinRecipe;
 import com.simibubi.create.content.processing.recipe.ProcessingOutput;
 import com.simibubi.create.content.processing.recipe.ProcessingRecipe;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -32,6 +33,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -73,6 +75,7 @@ final class SpentFuelSelfTest {
                 hottest = rack(level, flooded).heat();
                 hottestSignal = level.getBlockState(flooded).getAnalogOutputSignal(level, flooded);
                 level.setBlock(flooded, level.getBlockState(flooded).setValue(SpentFuelRackBlock.WATERLOGGED, true), 3);
+                surround(level, flooded);
                 level.destroyBlock(broken, false);
             }
             case 208 -> checkDrops(level, check);
@@ -100,10 +103,12 @@ final class SpentFuelSelfTest {
         radiation(level, check);
 
         wet = rackAt(level, 0, true);
-        dry = rackAt(level, 3, false);
+        dry = rackAt(level, 3, true); // one bucket in the rack and nothing round it
         level.setBlock(dry.below(), Blocks.BEDROCK.defaultBlockState(), 3); // CNA corium falls, and eats through weak floors
         flooded = rackAt(level, 6, false);
         broken = rackAt(level, 9, true);
+        surround(level, wet);
+        surround(level, broken);
         IItemHandler items = items(level, wet);
         ItemStack early = used(Registration.THORIUM_BLANKET_ASSEMBLY.get(), 0.5);
         check.accept("a rack refuses a fresh assembly and other items",
@@ -121,9 +126,10 @@ final class SpentFuelSelfTest {
 
         // Push-through: port, one channel, rack beyond it.
         Block rod = cna("reactor_rod"), port = cna("reactor_fuel_acceptor");
-        rackAt(level, 14, true);
+        BlockPos pushed = rackAt(level, 14, true);
         level.setBlock(o.offset(13, 0, 0), rod.defaultBlockState(), 3);
         level.setBlock(o.offset(12, 0, 0), port.defaultBlockState().setValue(ReactorFuelAcceptorBlock.FACING, Direction.WEST), 3);
+        surround(level, pushed);
         channel(level, 13, 0).cnaadditions$load(used(Registration.NATURAL_URANIUM_FUEL_ASSEMBLY.get(), 1));
         RefuellingPort.setMode(port(level, 12, 0), PortMode.PUSH_THROUGH);
         port(level, 12, 0).container.setItem(0, new ItemStack(Registration.NATURAL_URANIUM_FUEL_ASSEMBLY.get()));
@@ -156,6 +162,14 @@ final class SpentFuelSelfTest {
         SpentFuelRackBlockEntity r = rack(level, wet);
         check.accept(String.format("part way through cooling: %d hot, %d cooled; automation gets no hot fuel", r.hotCount(), r.cooledCount()),
                 r.hotCount() > 0 && nothing);
+        boolean all = r.underWater();
+        for (Direction side : new Direction[] {Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST}) {
+            BlockPos next = wet.relative(side);
+            level.setBlock(next, Blocks.AIR.defaultBlockState(), 2 | 16); // no neighbour updates, so nothing flows back in
+            all &= !r.underWater();
+            level.setBlock(next, Blocks.WATER.defaultBlockState(), 2 | 16);
+        }
+        check.accept("a rack needs water on top and on every side", all && r.underWater());
         check.accept("a rack of hot fuel under water glows and stays cold",
                 level.getBlockState(wet).getValue(SpentFuelRackBlock.GLOWING) && r.heat() == 0 && r.signal() == 0);
     }
@@ -302,6 +316,23 @@ final class SpentFuelSelfTest {
         BlockPos pos = o.offset(x, 0, 0);
         level.setBlock(pos, Registration.SPENT_FUEL_RACK.get().defaultBlockState().setValue(SpentFuelRackBlock.WATERLOGGED, water), 3);
         return pos;
+    }
+
+    /** Water on top of a rack and on its sides, waterlogging equipment already there, with glass round the outside. */
+    private static void surround(ServerLevel level, BlockPos rack) {
+        List<BlockPos> water = new ArrayList<>();
+        for (Direction side : new Direction[] {Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST}) {
+            BlockPos p = rack.relative(side);
+            var state = level.getBlockState(p);
+            if (state.isAir() || state.is(Blocks.GLASS)) water.add(p);
+            else if (state.hasProperty(BlockStateProperties.WATERLOGGED))
+                level.setBlock(p, state.setValue(BlockStateProperties.WATERLOGGED, true), 3);
+        }
+        for (BlockPos p : water)
+            for (Direction side : Direction.values())
+                if (!water.contains(p.relative(side)) && level.getBlockState(p.relative(side)).isAir())
+                    level.setBlock(p.relative(side), Blocks.GLASS.defaultBlockState(), 3);
+        for (BlockPos p : water) level.setBlock(p, Blocks.WATER.defaultBlockState(), 3);
     }
 
     private static SpentFuelRackBlockEntity rack(ServerLevel level, BlockPos pos) {

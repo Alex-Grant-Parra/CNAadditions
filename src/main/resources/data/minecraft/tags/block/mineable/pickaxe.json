@@ -46,6 +46,9 @@
     "cnaadditions:calutron",
     "cnaadditions:freeze_plug",
     "cnaadditions:low_level_waste_block",
-    "cnaadditions:waste_cask"
+    "cnaadditions:waste_cask",
+    "cnaadditions:uranium_ore",
+    "cnaadditions:deepslate_uranium_ore",
+    "cnaadditions:raw_uranium_block"
   ]
 }

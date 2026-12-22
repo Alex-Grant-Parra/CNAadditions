@@ -24,7 +24,7 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.BlockHitResult;
 
 /**
- * Holds hot spent fuel while it cools; see {@link SpentFuelRackBlockEntity}. It must be waterlogged to work, so it sits
+ * Holds hot spent fuel while it cools; see {@link SpentFuelRackBlockEntity}. It only works with water all round it, so it sits
  * in a pool. Under water, hot fuel makes it glow blue (Cherenkov light).
  */
 public class SpentFuelRackBlock extends Block implements IBE<SpentFuelRackBlockEntity>, IWrenchable, ProperWaterloggedBlock {

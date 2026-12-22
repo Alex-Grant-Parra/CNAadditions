@@ -7,6 +7,10 @@ import com.cnaadditions.fuel.ProcessFluids;
 import java.util.List;
 import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.item.Items;
+import net.minecraft.util.RandomSource;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -27,7 +31,8 @@ import org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntit
 final class UraniumSelfTest {
     private static final List<String> RECIPES = List.of("leaching", "leached_thorium_crushing", "yellowcake", "triuranium_octoxide",
             "hydrogen", "uranium_dioxide", "green_fuel_pellet", "uranium_fuel_pellet", "cladding_tube", "uranium_fuel_rod",
-            "natural_uranium_fuel_assembly");
+            "natural_uranium_fuel_assembly", "ore_leaching", "raw_uranium_block", "raw_uranium_from_block",
+            "ingot_from_smelting_raw_uranium", "ingot_from_blasting_raw_uranium", "ingot_from_smelting_crushed_raw_uranium", "ingot_from_blasting_crushed_raw_uranium", "ingot_from_smelting_uranium_ore", "ingot_from_blasting_uranium_ore");
     private static BlockPos natural, legacy;
     private static int legacyStart;
 
@@ -38,6 +43,7 @@ final class UraniumSelfTest {
             case 20 -> {
                 level.setChunkForced(origin.getX() >> 4, origin.getZ() >> 4, true);
                 recipes(level, check);
+                ore(level, origin.offset(0, 40, 0), check);
                 natural = origin;
                 legacy = origin.offset(4, 0, 0);
                 ItemStack legacyFuel = new ItemStack(Registration.LEGACY_FUEL_ASSEMBLY.get());
@@ -57,6 +63,33 @@ final class UraniumSelfTest {
             }
             default -> {}
         }
+    }
+
+    /** The ore is added to overworld biomes, its vein places in stone, it drops Raw Uranium and Create can crush it. */
+    private static void ore(ServerLevel level, BlockPos corner, BiConsumer<String, Boolean> check) {
+        var placed = rl("cnaadditions", "uranium_ore");
+        check.accept("uranium ore generates in overworld biomes", level.registryAccess().registryOrThrow(Registries.BIOME)
+                .getOrThrow(Biomes.PLAINS).getGenerationSettings().features().stream()
+                .anyMatch(step -> step.stream().anyMatch(f -> f.unwrapKey().map(k -> k.location().equals(placed)).orElse(false))));
+
+        var feature = level.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).get(placed);
+        List<BlockPos> cube = BlockPos.betweenClosedStream(corner, corner.offset(15, 15, 15)).map(BlockPos::immutable).toList();
+        cube.forEach(p -> level.setBlock(p, Blocks.STONE.defaultBlockState(), 2));
+        for (int seed = 0; seed < 4; seed++)
+            feature.place(level, level.getChunkSource().getGenerator(), RandomSource.create(seed), corner.offset(8, 8, 8));
+        long veins = cube.stream().filter(p -> level.getBlockState(p).is(Registration.URANIUM_ORE.get())).count();
+        cube.forEach(p -> level.setBlock(p, Blocks.AIR.defaultBlockState(), 2));
+        check.accept("a uranium vein replaces stone: " + veins + " ore blocks from four tries", veins > 0);
+
+        for (var ore : List.of(Registration.URANIUM_ORE, Registration.DEEPSLATE_URANIUM_ORE)) {
+            var state = ore.get().defaultBlockState();
+            var drops = Block.getDrops(state, level, corner, null, null, new ItemStack(Items.IRON_PICKAXE));
+            check.accept(ore.getId().getPath() + " needs an iron pickaxe and drops Raw Uranium", drops.size() == 1
+                    && drops.get(0).is(Registration.RAW_URANIUM.get()) && state.requiresCorrectToolForDrops()
+                    && !new ItemStack(Items.STONE_PICKAXE).isCorrectToolForDrops(state));
+        }
+        for (String id : List.of("raw_uranium", "raw_uranium_block", "uranium_ore"))
+            check.accept("Create crushes our " + id, level.getRecipeManager().byKey(rl("create", "crushing/" + id)).isPresent());
     }
 
     private static void recipes(ServerLevel level, BiConsumer<String, Boolean> check) {

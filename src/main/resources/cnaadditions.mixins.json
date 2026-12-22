@@ -21,6 +21,10 @@
     "NuclearUtilMixin",
     "StirlingEngineBlockEntityMixin"
   ],
+  "client": [
+    "DisplayLinkScreenMixin",
+    "ModularGuiLineBuilderAccessor"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

@@ -34,7 +34,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Turns CNA's fuel acceptor into a refuelling port (see {@link RefuellingPort}): six slots instead of three (four in,
- * two out), a mode panel on its front face, goggle information, and its tick replaced so it moves whole assemblies
+ * two out), a mode panel on every face, goggle information, and its tick replaced so it moves whole assemblies
  * instead of spreading fuel over the rods.
  */
 @Mixin(ReactorFuelAcceptorBlockEntity.class)
@@ -60,9 +60,11 @@ public abstract class ReactorFuelAcceptorBlockEntityMixin extends RodFindingReac
 
     @Override
     public void addBehaviours(List<BlockEntityBehaviour> behaviours) {
-        behaviours.add(new ScrollOptionBehaviour<>(PortMode.class, Component.translatable("cnaadditions.port.mode"), this,
-                new CenteredSideValueBoxTransform((state, dir) -> state.hasProperty(ReactorFuelAcceptorBlock.FACING)
-                        && dir == state.getValue(ReactorFuelAcceptorBlock.FACING))));
+        // On every face: CNA's model sticks out past the front one and would hide it.
+        ScrollOptionBehaviour<PortMode> mode = new ScrollOptionBehaviour<>(PortMode.class,
+                Component.translatable("cnaadditions.port.mode"), this, new CenteredSideValueBoxTransform((state, dir) -> true));
+        mode.withCallback(value -> RefuellingPort.shareMode((ReactorFuelAcceptorBlockEntity) (Object) this));
+        behaviours.add(mode);
     }
 
     @Inject(method = "tick", at = @At("HEAD"), cancellable = true, remap = false)
@@ -85,6 +87,7 @@ public abstract class ReactorFuelAcceptorBlockEntityMixin extends RodFindingReac
     @Inject(method = "read", at = @At("TAIL"), remap = false)
     private void cnaadditions$read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket, CallbackInfo ci) {
         if (clientPacket && tag.contains("cnaadditions:status")) cnaadditions$port().status = tag.getString("cnaadditions:status");
+        if (!clientPacket) cnaadditions$port().joined = true; // a saved port keeps the mode it has
     }
 
     @Override

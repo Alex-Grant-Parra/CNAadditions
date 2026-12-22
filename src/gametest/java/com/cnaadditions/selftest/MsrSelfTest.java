@@ -13,6 +13,8 @@ import com.cnaadditions.msr.PrimaryExchangerBlockEntity;
 import com.cnaadditions.msr.SaltPipeBlock;
 import com.cnaadditions.msr.SaltProcessorBlockEntity;
 import com.cnaadditions.fuel.ProcessFluids;
+import com.cnaadditions.reactor.ReactorDisplayOptions;
+import com.cnaadditions.reactor.ReactorDisplaySources;
 import com.cnaadditions.reactor.control.ControlRodBlockEntity;
 import com.cnaadditions.reactor.control.ReactorControllerBlock;
 import com.cnaadditions.reactor.control.ReactorControllerBlockEntity;
@@ -24,6 +26,7 @@ import com.cnaadditions.reactor.physics.ReactorCore;
 import com.cnaadditions.reactor.physics.ReactorType;
 import com.cnaadditions.reactor.physics.SaltLoop;
 import com.cnaadditions.reactor.physics.TripReason;
+import com.simibubi.create.api.behaviour.display.DisplaySource;
 import com.simibubi.create.api.stress.BlockStressValues;
 import com.simibubi.create.content.kinetics.motor.CreativeMotorBlockEntity;
 import com.simibubi.create.content.processing.burner.BlazeBurnerBlockEntity;
@@ -191,6 +194,13 @@ final class MsrSelfTest {
         String g = goggles(c);
         check.accept("... goggles show the breeding: " + g, g.contains("Breeding") && g.contains("Protactinium"));
         check.accept("... goggles show the salt plant: " + g, g.contains("Molten salt") && g.contains("Inlet / outlet") && g.contains("Salt pumps"));
+        List<DisplaySource> all = DisplaySource.getAll(level, c.getBlockPos());
+        List<DisplaySource> shown = ReactorDisplayOptions.sources(level, c.getBlockPos(), all, null);
+        check.accept("a Display Link on a salt plant leaves out the rod heat map and rod readings",
+                shown.contains(ReactorDisplaySources.CONTROL.get()) && !shown.contains(ReactorDisplaySources.MAP.get())
+                        && !shown.contains(ReactorDisplaySources.STATUS.get()));
+        check.accept("... but a link already showing the heat map keeps it",
+                ReactorDisplayOptions.sources(level, c.getBlockPos(), all, ReactorDisplaySources.MAP.get()).contains(ReactorDisplaySources.MAP.get()));
     }
 
     private static void pumpTripped(ServerLevel level, BiConsumer<String, Boolean> check) {

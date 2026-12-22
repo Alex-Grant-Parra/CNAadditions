@@ -1,6 +1,9 @@
 {
   "values": [
     "cnaadditions:core_vessel_wall",
-    "cnaadditions:calutron"
+    "cnaadditions:calutron",
+    "cnaadditions:uranium_ore",
+    "cnaadditions:deepslate_uranium_ore",
+    "cnaadditions:raw_uranium_block"
   ]
 }

@@ -240,6 +240,16 @@ public final class Registration {
     public static final DeferredHolder<Item, FuelAssemblyItem> LEGACY_FUEL_ASSEMBLY =
             ITEMS.register("legacy_fuel_assembly", () -> new FuelAssemblyItem(FuelKind.LEGACY, new Item.Properties()));
 
+    // Mined uranium: ore -> Create's Crushed Raw Uranium -> leach -> uranyl sulfate, where the thorium chain joins.
+    public static final DeferredBlock<Block> URANIUM_ORE = block("uranium_ore", Block::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.STONE).strength(3f, 3f).requiresCorrectToolForDrops().sound(SoundType.STONE));
+    public static final DeferredBlock<Block> DEEPSLATE_URANIUM_ORE = block("deepslate_uranium_ore", Block::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.DEEPSLATE).strength(4.5f, 3f).requiresCorrectToolForDrops().sound(SoundType.DEEPSLATE));
+    public static final DeferredBlock<Block> RAW_URANIUM_BLOCK = block("raw_uranium_block", Block::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GREEN).strength(5f, 6f).requiresCorrectToolForDrops().sound(SoundType.STONE));
+    public static final DeferredHolder<Item, Item> RAW_URANIUM = item("raw_uranium");
+    public static final DeferredHolder<Item, Item> URANIUM_INGOT = item("uranium_ingot");
+
     // Uranium chain: raw thorium -> leach -> uranyl sulfate -> yellowcake -> U3O8 -> UO2 -> pellets -> rods -> assembly.
     public static final DeferredHolder<Item, Item> LEACHED_THORIUM = item("leached_thorium");
     public static final DeferredHolder<Item, Item> YELLOWCAKE = item("yellowcake");
@@ -463,6 +473,11 @@ public final class Registration {
                 output.accept(FROZEN_FUEL_SALT.get());
                 output.accept(GRAPHITE.get());
                 output.accept(LEGACY_FUEL_ASSEMBLY.get());
+                output.accept(URANIUM_ORE.get());
+                output.accept(DEEPSLATE_URANIUM_ORE.get());
+                output.accept(RAW_URANIUM.get());
+                output.accept(URANIUM_INGOT.get());
+                output.accept(RAW_URANIUM_BLOCK.get());
                 output.accept(LEACHED_THORIUM.get());
                 output.accept(YELLOWCAKE.get());
                 output.accept(TRIURANIUM_OCTOXIDE.get());

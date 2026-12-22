@@ -977,7 +977,7 @@ final class OldReactorScenes {
         scene.world().modifyBlock(RACK, s -> s.setValue(com.cnaadditions.fuel.SpentFuelRackBlock.GLOWING, true), false);
         scene.overlay().showText(90)
                 .colored(PonderPalette.BLUE)
-                .text("A Spent Fuel Rack cools eight assemblies at once, but only under water, so build it into a pool")
+                .text("A Spent Fuel Rack cools eight assemblies at once, but only with water on top and all sides, so build it into a pool")
                 .pointAt(util.vector().topOf(RACK))
                 .placeNearTarget()
                 .attachKeyFrame();

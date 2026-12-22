@@ -1,5 +1,6 @@
 package com.cnaadditions.reactor;
 
+import com.cnaadditions.client.FilteredScrollInput;
 import com.simibubi.create.content.redstone.displayLink.DisplayLinkContext;
 import com.simibubi.create.content.redstone.displayLink.source.SingleLineDisplaySource;
 import com.simibubi.create.content.redstone.displayLink.target.DisplayTargetStats;
@@ -64,8 +65,7 @@ public class ReactorStatusDisplaySource extends SingleLineDisplaySource {
         if (isFirstLine) return;
         List<Component> options = new ArrayList<>();
         for (Stat s : Stat.values()) options.add(Component.translatable(s.key()));
-        builder.addSelectionScrollInput(0, 120, (input, label) -> input
-                .forOptions(options)
-                .titled(Component.translatable("cnaadditions.display_source.reactor_status.display")), "Mode");
+        FilteredScrollInput.add(builder, 120, ReactorDisplayOptions.status(context, this), options,
+                Component.translatable("cnaadditions.display_source.reactor_status.display"), "Mode");
     }
 }

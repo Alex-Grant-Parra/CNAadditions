@@ -38,6 +38,9 @@ import org.antarcticgardens.cna.content.nuclear.reactor.rod.ReactorRodBlockEntit
  *   assembly moves one channel along and the one at the far end leaves into whatever is there: another port (its
  *   output slots) or any inventory. With nowhere to go, the push does not happen.</li>
  * </ul>
+ * Ports at the two ends of a line of channels share one mode: setting either sets the other, and a newly placed port
+ * takes the mode of the one already there.
+ * <p>
  * Comparator: the most burnt channel (auto-swap; an empty channel counts as fully burnt) or the far-end channel
  * (push-through), 0 to 15.
  * <p>
@@ -102,6 +105,28 @@ public final class RefuellingPort {
         if (b != null) b.setValue(mode.ordinal());
     }
 
+    /** The ports at the far ends of this port's lines of channels. */
+    private static List<ReactorFuelAcceptorBlockEntity> partners(ReactorFuelAcceptorBlockEntity port) {
+        List<ReactorFuelAcceptorBlockEntity> found = new ArrayList<>();
+        Level level = port.getLevel();
+        if (level == null) return found;
+        for (Direction d : Direction.values()) {
+            List<ReactorRodBlockEntity> line = new ArrayList<>();
+            port.findRods(line, d);
+            if (!line.isEmpty() && level.getBlockEntity(line.getLast().getBlockPos().relative(d)) instanceof ReactorFuelAcceptorBlockEntity other
+                    && other != port) found.add(other);
+        }
+        return found;
+    }
+
+    /** Gives this port's mode to the ports sharing its lines; they pass it on in turn until all agree. */
+    public static void shareMode(ReactorFuelAcceptorBlockEntity port) {
+        Level level = port.getLevel();
+        if (level == null || level.isClientSide) return;
+        PortMode mode = mode(port);
+        for (ReactorFuelAcceptorBlockEntity other : partners(port)) setMode(other, mode);
+    }
+
     // ------------------------------------------------------------------ tick
 
     public static void tick(ReactorFuelAcceptorBlockEntity port) {
@@ -109,6 +134,11 @@ public final class RefuellingPort {
         if (level == null || level.isClientSide) return;
         PortState st = ((RefuellingPortAccess) port).cnaadditions$port();
         Params p = CnaConfig.params();
+        if (!st.joined) {
+            st.joined = true;
+            List<ReactorFuelAcceptorBlockEntity> others = partners(port);
+            if (!others.isEmpty()) setMode(port, mode(others.getFirst()));
+        }
         boolean powered = level.hasNeighborSignal(port.getBlockPos());
         boolean rising = powered && !st.powered;
         st.powered = powered;

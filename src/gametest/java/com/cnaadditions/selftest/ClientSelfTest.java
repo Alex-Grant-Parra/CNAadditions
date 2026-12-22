@@ -141,6 +141,7 @@ public final class ClientSelfTest {
         // Glyph advances in font units, for sizing the reactor heat-map cells (a board line is 16 units tall).
         for (String glyph : List.of("█", "▉", "▊", "■", "▮", "▒", "·", " ", "↑", "▲", "N", "0"))
             lines.add("INFO  width of '" + glyph + "' = " + mc.font.width(glyph));
+        failures += checkDisplayLinkInput(lines);
         failures += checkPonderLang(lines);
         lines.add(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         try {
@@ -150,6 +151,35 @@ public final class ClientSelfTest {
         }
         lines.forEach(l -> System.out.println("[cnaadditions-clienttest] " + l));
         if (!PonderShots.ENABLED) mc.stop();
+    }
+
+    /**
+     * The Display Link screen mixins apply, and a filtered input saves and loads each option's number in the full list.
+     */
+    private static int checkDisplayLinkInput(List<String> lines) {
+        boolean ok;
+        try {
+            Class.forName("com.simibubi.create.content.redstone.displayLink.DisplayLinkScreen");
+            var line = new com.simibubi.create.foundation.gui.ModularGuiLine();
+            var builder = new com.simibubi.create.foundation.gui.ModularGuiLineBuilder(Minecraft.getInstance().font, line, 10, 20);
+            var options = List.<net.minecraft.network.chat.Component>of(net.minecraft.network.chat.Component.literal("a"),
+                    net.minecraft.network.chat.Component.literal("b"), net.minecraft.network.chat.Component.literal("c"));
+            com.cnaadditions.client.FilteredScrollInput.add(builder, 120, new int[] {0, 2}, options,
+                    net.minecraft.network.chat.Component.literal("t"), "Mode");
+            var saved = new net.minecraft.nbt.CompoundTag();
+            line.saveValues(saved);
+            int first = saved.getInt("Mode");
+            var chosen = new net.minecraft.nbt.CompoundTag();
+            chosen.putInt("Mode", 2);
+            line.loadValues(chosen, widget -> {}, widget -> {});
+            line.saveValues(saved);
+            ok = first == 0 && saved.getInt("Mode") == 2;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            lines.add("FAIL  Display Link input: " + e);
+            return 1;
+        }
+        lines.add((ok ? "PASS  " : "FAIL  ") + "filtered Display Link input keeps the full list's numbering");
+        return ok ? 0 : 1;
     }
 
     /**

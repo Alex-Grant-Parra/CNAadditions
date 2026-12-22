@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -16,16 +17,18 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.Containers;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import org.antarcticgardens.cna.CNABlocks;
 
 /**
- * Up to eight hot assemblies cooling in a pool. Under water each one cools until it can be reprocessed, and then becomes
+ * Up to eight hot assemblies cooling in a pool. Under water (see {@link #underWater}) each one cools until it can be reprocessed, and then becomes
  * its cooled form, the only thing automation can pull out. Out of water nothing cools: the decay heat warms the rack
  * (see {@link Params#rackHeat}) until it melts into corium and takes the fuel with it. Fuel that is over half cooled
  * no longer makes enough heat for that. The comparator reads the rack's heat, so it can open a water valve.
@@ -70,8 +73,15 @@ public class SpentFuelRackBlockEntity extends SmartBlockEntity implements IHaveG
         return automation;
     }
 
+    /** Waterlogged, with water sources (or waterlogged blocks) on all four sides and on top. Flowing water does not count. */
     public boolean underWater() {
-        return getBlockState().getValue(SpentFuelRackBlock.WATERLOGGED);
+        if (level == null || !getBlockState().getValue(SpentFuelRackBlock.WATERLOGGED)) return false;
+        for (Direction side : Direction.values()) {
+            if (side == Direction.DOWN) continue; // the pool floor
+            FluidState fluid = level.getFluidState(worldPosition.relative(side));
+            if (!fluid.is(FluidTags.WATER) || !fluid.isSource()) return false;
+        }
+        return true;
     }
 
     /** 0 cold, 1 melting. */

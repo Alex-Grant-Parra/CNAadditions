@@ -1,5 +1,9 @@
 package com.cnaadditions.selftest;
 
+import java.util.Arrays;
+import com.cnaadditions.reactor.physics.ReactorType;
+import com.cnaadditions.reactor.ReactorStatusDisplaySource;
+import com.cnaadditions.reactor.ReactorDisplayOptions;
 import com.cnaadditions.CnaConfig;
 import com.cnaadditions.Registration;
 import com.cnaadditions.fuel.FuelAssemblyItem;
@@ -197,6 +201,18 @@ final class ControllerSelfTest {
         check.accept("controller offers all three reactor sources",
                 DisplaySource.getAll(level, primary.getBlockPos()).containsAll(List.of(ReactorDisplaySources.MAP.get(),
                         ReactorDisplaySources.STATUS.get(), ReactorDisplaySources.CONTROL.get())));
+        check.accept("a CANDU lists moderator readings but no salt or pressure vessel ones", listed(ReactorType.CANDU,
+                ReactorReadout.Stat.MODERATOR, ReactorReadout.Stat.TRITIUM, ReactorReadout.Stat.STEAM_VOID)
+                && unlisted(ReactorType.CANDU, ReactorReadout.Stat.SALT_LOOP, ReactorReadout.Stat.SALT_TEMPERATURE,
+                        ReactorReadout.Stat.LOOP_PRESSURE, ReactorReadout.Stat.OUTAGE, ReactorReadout.Stat.ORM));
+        check.accept("a molten salt reactor lists salt readings but none about fuel channels or coolant ports",
+                listed(ReactorType.MOLTEN_SALT, ReactorReadout.Stat.SALT_LOOP, ReactorReadout.Stat.SALT_TEMPERATURE, ReactorReadout.Stat.POWER)
+                        && unlisted(ReactorType.MOLTEN_SALT, ReactorReadout.Stat.FUELLED_RODS, ReactorReadout.Stat.COOLANT_FLOW,
+                                ReactorReadout.Stat.HYDROGEN, ReactorReadout.Stat.MODERATOR));
+        check.accept("a PWR lists its pressure and outage, and only a vent-cooled core lists vent heat",
+                listed(ReactorType.PWR, ReactorReadout.Stat.LOOP_PRESSURE, ReactorReadout.Stat.OUTAGE)
+                        && ReactorDisplayOptions.applies(ReactorStatusDisplaySource.Stat.VENT_HEAT, ReactorType.UNCLASSIFIED)
+                        && !ReactorDisplayOptions.applies(ReactorStatusDisplaySource.Stat.VENT_HEAT, ReactorType.PWR));
         double burnup = primary.readout().getDouble("Burnup");
         check.accept(String.format("controller reads the legacy assemblies made from the rods' old fuel: %d fuelled, mean burnup %.1f%%",
                         primary.readout().getInt("Fuelled"), burnup * 100),
@@ -226,5 +242,13 @@ final class ControllerSelfTest {
 
     private static Block cna(String id) {
         return BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("create_new_age", id));
+    }
+
+    private static boolean listed(ReactorType type, ReactorReadout.Stat... stats) {
+        return Arrays.stream(stats).allMatch(s -> ReactorDisplayOptions.applies(s, type, false));
+    }
+
+    private static boolean unlisted(ReactorType type, ReactorReadout.Stat... stats) {
+        return Arrays.stream(stats).noneMatch(s -> ReactorDisplayOptions.applies(s, type, false));
     }
 }

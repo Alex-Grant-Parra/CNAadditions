@@ -105,7 +105,8 @@ final class FuelSelfTest {
         level.setBlock(o.offset(14, 0, 0), port.defaultBlockState().setValue(ReactorFuelAcceptorBlock.FACING, Direction.EAST), 3);
         ReactorFuelAcceptorBlockEntity pusher = port(level, o.offset(10, 0, 0));
         RefuellingPort.setMode(pusher, PortMode.PUSH_THROUGH);
-        RefuellingPort.setMode(port(level, o.offset(14, 0, 0)), PortMode.PUSH_THROUGH);
+        check.accept("a port at the other end of the line takes the same mode",
+                RefuellingPort.mode(port(level, o.offset(14, 0, 0))) == PortMode.PUSH_THROUGH);
         channel(level, o.offset(11, 0, 0)).cnaadditions$load(assembly(life - 1000));
         channel(level, o.offset(13, 0, 0)).cnaadditions$load(assembly(500));
         pusher.container.setItem(0, new ItemStack(Registration.LEGACY_FUEL_ASSEMBLY.get()));

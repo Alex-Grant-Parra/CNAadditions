@@ -606,7 +606,7 @@ final class ReactorScenes {
         scene.world().modifyBlock(RACK, s -> s.setValue(com.cnaadditions.fuel.SpentFuelRackBlock.GLOWING, true), false);
         scene.overlay().showText(90)
                 .colored(PonderPalette.BLUE)
-                .text("Cool it in a waterlogged Spent Fuel Rack")
+                .text("Surround a Spent Fuel Rack with water to cool it")
                 .pointAt(util.vector().topOf(RACK))
                 .placeNearTarget()
                 .attachKeyFrame();
