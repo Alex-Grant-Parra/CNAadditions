@@ -61,6 +61,8 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .addStoryBoard("pwr", PwrScenes::pressure, TAG);
         h.forComponents(Registration.PRESSURE_VESSEL.get(), Registration.LEU45_FUEL_ASSEMBLY.get())
                 .addStoryBoard("pwr", PwrScenes::outage, TAG);
+        h.forComponents(Registration.PRESSURISER.get(), Registration.BORIC_ACID.get())
+                .addStoryBoard("pwr", PwrScenes::boron, TAG);
         h.forComponents(Registration.STEAM_GENERATOR.get(), Registration.RELIEF_VALVE.get())
                 .addStoryBoard("steam_generator", PwrScenes::steamGenerator, TAG);
         h.forComponents(Registration.SIREN.get())

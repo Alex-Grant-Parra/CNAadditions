@@ -118,6 +118,8 @@ final class MsrScenes {
                 util.vector().blockSurface(MSR_PUMP, Direction.NORTH), null, true);
         say(scene, "A broken pipe spills the salt as Frozen Fuel Salt, as radioactive as corium. Shield the whole loop, not only the core",
                 util.vector().blockSurface(new BlockPos(1, 12, 5), Direction.WEST), PonderPalette.RED, false);
+        say(scene, "Mine the frozen blocks and feed them back into a Salt Feed Port: each returns what it held, once the loop is repaired", feed,
+                PonderPalette.GREEN, true);
         scene.markAsFinished();
     }
 
@@ -146,7 +148,7 @@ final class MsrScenes {
                 util.vector().blockSurface(MSR_FEED, Direction.WEST), null, true);
         say(scene, "A Tritium Removal Unit on the Off-gas Tank takes out the tritium the Sparger carries there",
                 util.vector().blockSurface(MSR_TRITIUM, Direction.WEST), null, true);
-        say(scene, "After a leak, mine the Frozen Fuel Salt and put it into a Processing Unit: it gives some of the U-233 back",
+        say(scene, "A Processing Unit can salvage Frozen Fuel Salt instead, but gets at most one U-233 Oxide a block. A Salt Feed Port returns all of it",
                 util.vector().blockSurface(MSR_PROCESSOR, Direction.WEST), null, false);
         scene.markAsFinished();
     }

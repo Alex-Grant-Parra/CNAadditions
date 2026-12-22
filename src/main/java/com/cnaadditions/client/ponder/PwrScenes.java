@@ -1,5 +1,6 @@
 package com.cnaadditions.client.ponder;
 
+import net.minecraft.world.item.Items;
 import static com.cnaadditions.client.ponder.PonderLayouts.*;
 
 import com.cnaadditions.Registration;
@@ -112,6 +113,32 @@ final class PwrScenes {
                 util.vector().blockSurface(PWR_GAP, Direction.NORTH), PonderPalette.RED, true);
         say(scene, "The fuel still makes decay heat: close the hole and keep water coming, or it melts", util.vector().blockSurface(PWR_GAP, Direction.NORTH), null, false);
         say(scene, "Nothing survives inside a vessel under pressure, whatever armour it wears", util.vector().topOf(4, 5, 4), PonderPalette.RED, false);
+        scene.markAsFinished();
+    }
+
+    // ------------------------------------------------------------------ soluble boron
+
+    static void boron(SceneBuilder scene, SceneBuildingUtil util) {
+        begin(scene, "pwr_boron", "Soluble boron", "pwr", 0.6f);
+        wholeCore(scene, util);
+        scene.world().showSection(util.select().fromTo(PWR_PRESSURISER.below(), PWR_PRESSURISER), Direction.EAST);
+        scene.idle(15);
+        Vec3 pressuriser = util.vector().blockSurface(PWR_PRESSURISER, Direction.WEST);
+        say(scene, "Fresh fuel has far more reactivity than the core needs, and the control rods have to hold all of it back",
+                util.vector().topOf(4, 5, 4), null, true);
+        scene.overlay().showControls(util.vector().topOf(PWR_PRESSURISER), Pointing.DOWN, 90).withItem(new ItemStack(Registration.BORIC_ACID.get()));
+        say(scene, "Feed Boric Acid into a Pressuriser with a funnel or chute. The core dissolves it into its water, which takes over that job",
+                pressuriser, PonderPalette.GREEN, true);
+        say(scene, "At steady power the boron builds up until the rods hold back less than 1 dollar. Pulling every rod out by hand can then no longer run the core away",
+                util.vector().topOf(4, 5, 4), PonderPalette.GREEN, true);
+        say(scene, "As the fuel burns, or the power rises, the core dilutes boron out again by itself. A supply of Boric Acid keeps it all automatic",
+                pressuriser, null, false);
+        say(scene, "A full load for a small core takes about 20 Boric Acid. A leak or a burst vessel loses the boron with the water",
+                pressuriser, null, false);
+        say(scene, "Without Boric Acid nothing changes. Boron does not count toward the shutdown margin, so the core needs the same control rods",
+                util.vector().topOf(4, 5, 4), null, true);
+        scene.overlay().showControls(util.vector().topOf(PWR_PRESSURISER), Pointing.DOWN, 70).withItem(new ItemStack(Items.MAGMA_BLOCK));
+        say(scene, "Boric Acid comes from mixing a Magma Block and water over a superheated Blaze Burner", pressuriser, null, true);
         scene.markAsFinished();
     }
 

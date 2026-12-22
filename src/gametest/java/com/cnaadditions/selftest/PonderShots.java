@@ -48,6 +48,7 @@ public final class PonderShots {
             for (String id : only.split(",")) ONLY.add(id.trim());
             SUBJECTS.add(Registration.CALANDRIA_TANK.get());
             SUBJECTS.add(Registration.PRESSURE_VESSEL.get());
+            SUBJECTS.add(Registration.PRESSURISER.get());
             SUBJECTS.add(Registration.STEAM_GENERATOR.get());
             SUBJECTS.add(Registration.SIREN.get());
             SUBJECTS.add(Registration.PEBBLE_HOPPER.get());
@@ -86,7 +87,7 @@ public final class PonderShots {
                 Registration.HEAT_EXCHANGER.get(), Registration.ELECTROLYSIS_CELL.get(), Registration.GAS_CENTRIFUGE.get(),
                 Registration.SPENT_FUEL_RACK.get(), Registration.YELLOWCAKE.get(), Registration.CLADDING_TUBE.get(),
                 Registration.NATURAL_URANIUM_FUEL_ASSEMBLY.get(), Registration.THORIUM_BLANKET_ASSEMBLY.get(),
-                Registration.COOLED_LEU2_FUEL_ASSEMBLY.get(), Registration.VITRIFIED_WASTE.get(), Registration.PEBBLE_HOPPER.get(),
+                Registration.COOLED_LEU2_FUEL_ASSEMBLY.get(), Registration.VITRIFIED_WASTE.get(), Registration.PEBBLE_HOPPER.get(), Registration.PRESSURISER.get(),
                 Registration.LEU12_COATED_PARTICLES.get(), Registration.SALT_PIPE.get(), Registration.FREEZE_PLUG.get(), Registration.FEED_PORT.get(),
                 Registration.CALUTRON.get(), Registration.BERYL_POWDER.get()));
         running = true;

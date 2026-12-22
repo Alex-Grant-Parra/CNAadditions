@@ -129,6 +129,19 @@ final class PebbleScenes {
                 null, true);
         say(scene, "The Low-flow running override turns the setback off. Then only the fuel temperature trip stands between the core and damage",
                 util.vector().blockSurface(PEBBLE_CONTROLLER, Direction.WEST), PonderPalette.RED, false);
+
+        Vec3 hole = util.vector().centerOf(PEBBLE_COOLANT);
+        scene.world().hideSection(util.select().position(PEBBLE_COOLANT), Direction.NORTH);
+        scene.idle(15);
+        scene.effects().emitParticles(hole, scene.effects().particleEmitterWithinBlockSpace(ParticleTypes.FLAME, new Vec3(0, 0.03, -0.02)), 3f, 170);
+        scene.effects().emitParticles(hole, scene.effects().particleEmitterWithinBlockSpace(ParticleTypes.LARGE_SMOKE, new Vec3(0, 0.08, -0.03)), 1f, 170);
+        say(scene, "Take a Coolant Port, Pebble Hopper or Pebble Outlet out of a hot core and air gets in: the graphite catches fire", hole,
+                PonderPalette.RED, true);
+        say(scene, "The core trips, graphite burns away and fallout spreads until you put a block back in the hole, or the core cools", hole,
+                PonderPalette.RED, false);
+        scene.world().showSection(util.select().position(PEBBLE_COOLANT), Direction.SOUTH);
+        scene.idle(15);
+        say(scene, "Before any maintenance, shut down and let the decay heat die away. Losing the gas flow alone never starts a fire", hole, null, true);
         scene.markAsFinished();
     }
 
