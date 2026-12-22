@@ -4,3 +4,7 @@ run/
 *.log
 bin/
 .vscode/launch.json
+.eclipse/configurations/Client.launch
+.eclipse/configurations/ClientSelfTest.launch
+.eclipse/configurations/PonderShots.launch
+.eclipse/configurations/SelfTest.launch
