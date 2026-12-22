@@ -448,6 +448,8 @@
   "death.attack.cnaadditions.radiation.player": "%1$s died of radiation sickness while fighting %2$s",
   "cnaadditions.geiger.rate": "☢ %s",
   "cnaadditions.geiger.dose": "Dose %s (%s)",
+  "cnaadditions.geiger.protection": "Protection %s%%",
+  "cnaadditions.geiger.immune": "Immune",
   "cnaadditions.radiation.stage.0": "healthy",
   "cnaadditions.radiation.stage.1": "mild sickness",
   "cnaadditions.radiation.stage.2": "radiation sickness",

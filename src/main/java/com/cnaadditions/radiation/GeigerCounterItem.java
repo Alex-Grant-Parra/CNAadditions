@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
@@ -19,7 +20,7 @@ import org.antarcticgardens.cna.CNASounds;
 
 /**
  * Held in either hand or worn on the belt (with Curios), clicks faster the stronger the radiation, and shows the dose
- * rate where you stand (before armour) and the dose you carry, with its sickness stage, above the hotbar.
+ * rate where you stand (before armour), how much of it your armour stops (or that you are immune) and the dose you carry, with its sickness stage, above the hotbar.
  */
 public class GeigerCounterItem extends Item {
     private static final ChatFormatting[] STAGE_COLOURS = {ChatFormatting.GREEN, ChatFormatting.YELLOW, ChatFormatting.GOLD, ChatFormatting.RED, ChatFormatting.DARK_RED};
@@ -44,7 +45,7 @@ public class GeigerCounterItem extends Item {
             player.playNotifySound(CNASounds.GEIGER_COUNTER.getMainEvent(), SoundSource.PLAYERS, 0.6f, 0.9f + level.random.nextFloat() * 0.2f);
         }
         if (player.tickCount % 10 == 0 && GeigerSettings.get(player, GeigerSettings.Option.READING))
-            player.displayClientMessage(reading(rate, dose == null ? 0 : dose.dose), true);
+            player.displayClientMessage(reading(rate, protectionText(player), dose == null ? 0 : dose.dose), true);
     }
 
     /**
@@ -70,10 +71,22 @@ public class GeigerCounterItem extends Item {
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
     }
 
-    public static Component reading(double rate, double dose) {
+    /** How much of the radiation is kept off the player: "Immune" when all of it, else the share their armour stops. */
+    public static Component protectionText(LivingEntity player) {
+        if (RadiationField.isImmune(player))
+            return Component.translatable("cnaadditions.geiger.immune").withStyle(ChatFormatting.AQUA);
+        // Rounded down, so anything short of immune never reads 100%.
+        int percent = (int) Math.floor(Radiation.protection(player) * 100 + 1e-6);
+        return Component.translatable("cnaadditions.geiger.protection", percent)
+                .withStyle(percent > 0 ? ChatFormatting.AQUA : ChatFormatting.GRAY);
+    }
+
+    public static Component reading(double rate, Component protection, double dose) {
         int stage = Radiation.params().stage(dose);
         MutableComponent text = Component.translatable("cnaadditions.geiger.rate", formatRate(rate))
                 .withStyle(rate >= 1 ? ChatFormatting.RED : rate >= 0.1 ? ChatFormatting.YELLOW : ChatFormatting.GREEN);
+        text.append(Component.literal("  ·  ").withStyle(ChatFormatting.DARK_GRAY));
+        text.append(protection);
         text.append(Component.literal("  ·  ").withStyle(ChatFormatting.DARK_GRAY));
         text.append(Component.translatable("cnaadditions.geiger.dose", formatDose(dose),
                 Component.translatable("cnaadditions.radiation.stage." + stage)).withStyle(STAGE_COLOURS[stage]));

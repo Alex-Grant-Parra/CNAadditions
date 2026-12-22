@@ -205,12 +205,22 @@ public final class RadiationField {
         return Radiation.params().affectsMobs;
     }
 
+    /**
+     * True when none of the radiation around an entity reaches it, whatever the reason: radiation is turned off, it is
+     * in creative or spectator mode or otherwise invulnerable, or its armour stops all of it.
+     */
+    public static boolean isImmune(LivingEntity e) {
+        if (!Radiation.params().enabled || e.isInvulnerable()) return true;
+        if (e instanceof Player p && (p.isCreative() || p.isSpectator() || p.getAbilities().invulnerable)) return true;
+        return Radiation.protection(e) >= 1 - 1e-9;
+    }
+
     /** Adds one pulse of exposure at the given rate (mSv/s, before armour). */
     public static void dose(LivingEntity e, double rate) {
         if (!canTakeDose(e)) return;
         RadiationDose d = e.getData(RadiationContent.DOSE);
         d.pulseAmbient += rate;
-        if (e instanceof Player p && p.isCreative()) return; // a Geiger Counter still reads, but creative players take no dose
+        if (isImmune(e)) return; // a Geiger Counter still reads the field, but none of it is taken in
         d.pulseAbsorbed += rate * (1 - Radiation.protection(e));
     }
 

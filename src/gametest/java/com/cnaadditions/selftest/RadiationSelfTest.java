@@ -256,6 +256,32 @@ final class RadiationSelfTest {
                 com.cnaadditions.radiation.GeigerCounterItem.clicksPerSecond(0.1), com.cnaadditions.radiation.GeigerCounterItem.clicksPerSecond(1)};
         check.accept(String.format("Geiger clicks per second: %.0f in no radiation, %.1f at 0.01 mSv/s, %.1f at 0.1, %.0f at 1", cps[0], cps[1], cps[2], cps[3]),
                 cps[0] == 0 && cps[1] >= 1.5 && cps[2] >= 5 && cps[3] == 20);
+
+        boolean invulnerable = player.getAbilities().invulnerable;
+        player.getAbilities().invulnerable = false;
+        String bare = protectionKey(player);
+        player.getAbilities().invulnerable = true;
+        String god = protectionKey(player);
+        player.getAbilities().invulnerable = invulnerable;
+        Pig suited = EntityType.PIG.create(level);
+        for (var slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+            ItemStack piece = new ItemStack(switch (slot) {
+                case HEAD -> net.minecraft.world.item.Items.DIAMOND_HELMET;
+                case CHEST -> net.minecraft.world.item.Items.DIAMOND_CHESTPLATE;
+                case LEGS -> net.minecraft.world.item.Items.DIAMOND_LEGGINGS;
+                default -> net.minecraft.world.item.Items.DIAMOND_BOOTS;
+            });
+            piece.enchant(level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                    .getHolderOrThrow(Radiation.RADIATION_PROTECTION), 4);
+            suited.setItemSlot(slot, piece);
+        }
+        String full = protectionKey(suited);
+        check.accept(String.format("Geiger readout: bare '%s', invulnerable '%s', Radiation Protection IV suit '%s'", bare, god, full),
+                bare.equals("cnaadditions.geiger.protection") && god.equals("cnaadditions.geiger.immune") && full.equals("cnaadditions.geiger.immune"));
+    }
+
+    private static String protectionKey(net.minecraft.world.entity.LivingEntity entity) {
+        return ((net.minecraft.network.chat.contents.TranslatableContents) com.cnaadditions.radiation.GeigerCounterItem.protectionText(entity).getContents()).getKey();
     }
 
     private static void checkAll(ServerLevel level, BiConsumer<String, Boolean> check) {
