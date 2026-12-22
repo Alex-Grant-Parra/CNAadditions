@@ -2,16 +2,10 @@ package com.cnaadditions.reactor.control;
 
 import com.cnaadditions.Registration;
 import com.simibubi.create.foundation.block.IBE;
-import java.util.List;
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -68,12 +62,6 @@ public class ReactorControllerBlock extends ReactorPartBlock implements IBE<Reac
             player.displayClientMessage(be.interact(player.isShiftKeyDown()), true);
         }
         return InteractionResult.CONSUME;
-    }
-
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        for (int i = 1; i <= 4; i++)
-            tooltip.add(Component.translatable("cnaadditions.tooltip.reactor_controller." + i).withStyle(i == 1 ? ChatFormatting.GRAY : ChatFormatting.DARK_GRAY));
     }
 
     @Override

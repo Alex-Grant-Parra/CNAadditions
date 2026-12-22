@@ -26,37 +26,35 @@ final class MsrScenes {
         Selection graphite = util.select().fromTo(4, 6, 3, 8, 10, 7);
         scene.world().showSection(graphite, Direction.DOWN);
         scene.idle(15);
-        say(scene, "A molten salt reactor has no fuel rods: its fuel is dissolved in the salt that cools it. Its core is a block of Sealed Graphite",
+        say(scene, "The core is a block of Sealed Graphite",
                 util.vector().topOf(6, 10, 5), null, true);
 
         Selection shell = util.select().fromTo(3, 5, 2, 9, 11, 8).substract(graphite);
         scene.world().showSection(shell, Direction.DOWN);
         scene.idle(20);
-        say(scene, "Close it in a Core Vessel: a hollow box of Core Vessel Walls, 5 to 9 blocks inside each way. Every 4 graphite blocks count as one channel",
+        say(scene, "Surround it with Core Vessel Walls",
                 util.vector().blockSurface(new BlockPos(5, 8, 2), Direction.NORTH), null, true);
 
         for (BlockPos t : MSR_THIMBLES) scene.world().showSection(util.select().position(t.above()), Direction.DOWN);
         scene.world().showSection(util.select().position(MSR_CONTROLLER), Direction.SOUTH);
         scene.idle(15);
-        say(scene, "Control rods stand on Control Rod Thimbles in its top face, and a Reactor Controller goes against it",
+        say(scene, "Add control rods and a Reactor Controller",
                 util.vector().topOf(MSR_THIMBLES[0].above()), null, true);
 
         scene.world().showSection(loop(util), Direction.EAST);
         scene.idle(20);
-        say(scene, "High-Temperature Pipes join a Salt Port in the bottom face to one in the top face. That loop carries the fuel salt round",
+        say(scene, "Pipe the bottom Salt Port round to the top one",
                 util.vector().blockSurface(new BlockPos(1, 12, 5), Direction.WEST), PonderPalette.GREEN, true);
         scene.world().showSection(util.select().fromTo(MSR_PUMP.south(), MSR_PUMP.south().east()), Direction.NORTH);
         scene.overlay().showOutline(PonderPalette.GREEN, "pump", util.select().position(MSR_PUMP), 80);
-        say(scene, "A High-Temperature Pump, set in line with the pipe and turned by a cogwheel, moves it: a core needs 2 mB a tick for each channel",
+        say(scene, "A High-Temperature Pump moves the salt",
                 util.vector().blockSurface(MSR_PUMP, Direction.NORTH), PonderPalette.GREEN, false);
 
         scene.world().showSection(util.select().fromTo(MSR_EXCHANGER.north(2), MSR_EXCHANGER.north()), Direction.SOUTH);
         scene.idle(10);
-        say(scene, "In the Primary Heat Exchanger the heat passes to clean coolant salt, so no fuel leaves the loop. A Heat Exchanger turns the hot coolant salt into heat",
+        say(scene, "A Primary Heat Exchanger takes the heat out",
                 util.vector().blockSurface(MSR_EXCHANGER, Direction.WEST), null, true);
-        say(scene, "It holds the salt going into the core at 565 C, and it comes out at 700 C. This core gives 2.5 times the heat of the same number of CNA rods",
-                util.vector().blockSurface(new BlockPos(3, 8, 5), Direction.WEST), PonderPalette.GREEN, false);
-        say(scene, "Under the loop go the Freeze Plug and Drain Tanks, which every plant needs", util.vector().blockSurface(MSR_PLUG, Direction.NORTH), null, false);
+        say(scene, "Add a Freeze Plug and Drain Tanks", util.vector().blockSurface(MSR_PLUG, Direction.NORTH), null, false);
         scene.markAsFinished();
     }
 
@@ -67,30 +65,22 @@ final class MsrScenes {
         wholePlant(scene, util);
         Vec3 plug = util.vector().blockSurface(MSR_PLUG, Direction.WEST);
         scene.overlay().showOutline(PonderPalette.GREEN, "plug", util.select().position(MSR_PLUG), 80);
-        say(scene, "The Freeze Plug is the lowest point of the loop. An Encased Fan blowing on it keeps a plug of salt frozen, which holds the salt up",
+        say(scene, "A fan keeps the Freeze Plug frozen",
                 plug, PonderPalette.GREEN, true);
         Selection drains = select(util, MSR_DRAINS);
         scene.overlay().showOutline(PonderPalette.INPUT, "drains", drains, 80);
-        say(scene, "Under it are Drain Tanks, touching each other. Together they must hold all the plant's salt: 8 buckets each",
+        say(scene, "Drain Tanks below must hold all the salt",
                 util.vector().blockSurface(MSR_DRAINS[1], Direction.NORTH), PonderPalette.INPUT, true);
 
-        say(scene, "Fuel salt freezes at 500 C. Salt Heaters on superheated blaze burners, beside the tanks and pipes, melt it and hold it at 560 C",
+        say(scene, "Superheated Salt Heaters melt the salt",
                 util.vector().blockSurface(MSR_DRAIN_HEATER, Direction.WEST), null, true);
-        say(scene, "A merely heated burner only keeps a Salt Heater at 480 C: warm, but not molten",
-                util.vector().blockSurface(MSR_LOOP_HEATER, Direction.WEST), null, false);
         scene.overlay().showControls(util.vector().topOf(MSR_OFF_GAS), Pointing.DOWN, 70)
                 .withItem(new ItemStack(com.cnaadditions.coolant.CoolantFluids.HELIUM_TANK.get()));
-        say(scene, "Once everything is above 520 C, the fan is running and the core is wanted, helium from an Off-gas Tank pushes the salt up into the loop",
+        say(scene, "Helium from an Off-gas Tank fills the loop",
                 util.vector().blockSurface(MSR_OFF_GAS, Direction.WEST), null, true);
 
-        say(scene, "If the fan stops, the plug melts in about 30 seconds and the salt falls into the tanks, where it cannot go critical. A power cut drains the core by itself",
+        say(scene, "If the fan stops, the salt drains safely",
                 util.vector().blockSurface(MSR_FAN, Direction.NORTH), PonderPalette.RED, true);
-        say(scene, "The tanks shed the decay heat without help. Drained salt may freeze in them: that is safe",
-                util.vector().blockSurface(MSR_DRAINS[1], Direction.NORTH), null, false);
-        say(scene, "If the salt stays too hot, the Freeze Plug gives a redstone signal. Wire it to a clutch on the fan to drain the core automatically",
-                plug, PonderPalette.OUTPUT, true);
-        say(scene, "With the controller set to restart by itself, the plant refills and runs again once the fan is back",
-                util.vector().blockSurface(MSR_CONTROLLER, Direction.NORTH), PonderPalette.GREEN, false);
         scene.markAsFinished();
     }
 
@@ -101,24 +91,19 @@ final class MsrScenes {
         wholePlant(scene, util);
         Vec3 feed = util.vector().blockSurface(MSR_FEED, Direction.WEST);
         scene.overlay().showControls(util.vector().topOf(MSR_HOPPER), Pointing.DOWN, 70).withItem(new ItemStack(Registration.U233_FUEL_SALT.get()));
-        say(scene, "Feed frozen Fuel Salt into a Salt Feed Port. It melts into the Drain Tanks, as long as they have room",
+        say(scene, "Feed Fuel Salt into a Salt Feed Port",
                 feed, null, true);
         scene.overlay().showControls(util.vector().topOf(MSR_HOPPER), Pointing.DOWN, 70).withItem(new ItemStack(Registration.HEU33_FUEL_SALT.get()));
-        say(scene, "A core starts on U-233 Fuel Salt, or on HEU 33 percent Fuel Salt. Carrier Salt and Thorium Salt dilute it", feed, null, false);
-        say(scene, "A 5 by 5 by 5 core and its loop hold about 35 buckets. The controller's goggles say how much is still missing",
-                util.vector().blockSurface(MSR_CONTROLLER, Direction.NORTH), null, false);
+        say(scene, "Start with U-233 or HEU 33 percent salt", feed, null, false);
         scene.overlay().showControls(util.vector().topOf(MSR_HOPPER), Pointing.DOWN, 70).withItem(new ItemStack(Registration.U233_ENRICHING_CAPSULE.get()));
-        say(scene, "As the fuel burns, the port asks for more (comparator 15) and takes one Enriching Capsule every 10 seconds. A hopper of them runs the core for hours",
+        say(scene, "Keep it fed with Enriching Capsules",
                 feed, PonderPalette.GREEN, true);
         scene.overlay().showOutline(PonderPalette.GREEN, "sparger", util.select().position(MSR_SPARGER).add(util.select().position(MSR_OFF_GAS)), 80);
-        say(scene, "A Sparger bubbles helium from the Off-gas Tank through the salt and carries the xenon off. With it there is no restart pit",
+        say(scene, "A Sparger removes xenon",
                 util.vector().blockSurface(MSR_SPARGER, Direction.WEST), PonderPalette.GREEN, true);
-        say(scene, "Breaking a full Off-gas Tank lets the fission gas out as fallout", util.vector().blockSurface(MSR_OFF_GAS, Direction.NORTH), PonderPalette.RED, false);
-        say(scene, "When the pumps stop, delayed neutrons the salt carried outside come back into the core, so the controller trips it",
-                util.vector().blockSurface(MSR_PUMP, Direction.NORTH), null, true);
-        say(scene, "A broken pipe spills the salt as Frozen Fuel Salt, as radioactive as corium. Shield the whole loop, not only the core",
+        say(scene, "Leaked salt is highly radioactive. Shield the loop",
                 util.vector().blockSurface(new BlockPos(1, 12, 5), Direction.WEST), PonderPalette.RED, false);
-        say(scene, "Mine the frozen blocks and feed them back into a Salt Feed Port: each returns what it held, once the loop is repaired", feed,
+        say(scene, "Feed frozen salt back after repairs", feed,
                 PonderPalette.GREEN, true);
         scene.markAsFinished();
     }
@@ -128,28 +113,21 @@ final class MsrScenes {
     static void breeding(SceneBuilder scene, SceneBuildingUtil util) {
         beginPlant(scene, "msr_breed", "Breeding fuel from thorium");
         wholePlant(scene, util);
-        say(scene, "Neutrons the fuel does not need turn the salt's thorium into protactinium, which decays into U-233. A plant left alone burns more than it makes",
+        say(scene, "A core can breed U-233 from thorium",
                 util.vector().blockSurface(MSR_MIN.offset(0, 3, 3), Direction.WEST), null, true);
         Selection unit = util.select().position(MSR_PROCESSOR);
         scene.overlay().showOutline(PonderPalette.GREEN, "unit", unit, 80);
-        say(scene, "A Salt Processing Unit beside the loop, turned from below and fed with fluorine, takes the fission products out as liquid waste",
+        say(scene, "A Salt Processing Unit cleans the salt. Feed it fluorine",
                 util.vector().blockSurface(MSR_PROCESSOR, Direction.WEST), PonderPalette.GREEN, true);
         Selection tanks = select(util, MSR_DECAY_TANKS);
         scene.overlay().showOutline(PonderPalette.INPUT, "tanks", tanks, 80);
-        say(scene, "It moves protactinium into Decay Tanks, out of the neutrons' way. It takes about 11 hours for half to become U-233, so a new breeder needs make-up at first",
+        say(scene, "Decay Tanks turn protactinium into U-233",
                 util.vector().blockSurface(MSR_DECAY_TANKS[1], Direction.WEST), PonderPalette.INPUT, true);
-        say(scene, "Only a core at least 7 blocks inside, with a Sparger, processing and enough tanks, makes more than it burns. About 40 units of protactinium go in each tank",
+        say(scene, "Breeding needs a large core and a Sparger",
                 util.vector().blockSurface(MSR_CONTROLLER, Direction.NORTH), null, false);
-        scene.overlay().showControls(util.vector().topOf(MSR_PROCESSOR), Pointing.DOWN, 70).withItem(new ItemStack(Registration.URANIUM_233_OXIDE.get()));
-        say(scene, "Spare fissile is skimmed off: the seed charge's uranium as LEU 12 percent hexafluoride from the top, then bred U-233 as oxide",
-                util.vector().topOf(MSR_PROCESSOR), PonderPalette.OUTPUT, true);
         scene.overlay().showControls(util.vector().topOf(MSR_HOPPER), Pointing.DOWN, 70).withItem(new ItemStack(Registration.THORIUM_TETRAFLUORIDE.get()));
-        say(scene, "Keep a hopper of Thorium Tetrafluoride on the Salt Feed Port: thorium is all a running breeder uses up",
+        say(scene, "Keep feeding Thorium Tetrafluoride",
                 util.vector().blockSurface(MSR_FEED, Direction.WEST), null, true);
-        say(scene, "A Tritium Removal Unit on the Off-gas Tank takes out the tritium the Sparger carries there",
-                util.vector().blockSurface(MSR_TRITIUM, Direction.WEST), null, true);
-        say(scene, "A Processing Unit can salvage Frozen Fuel Salt instead, but gets at most one U-233 Oxide a block. A Salt Feed Port returns all of it",
-                util.vector().blockSurface(MSR_PROCESSOR, Direction.WEST), null, false);
         scene.markAsFinished();
     }
 
@@ -164,14 +142,13 @@ final class MsrScenes {
         scene.world().showSection(util.select().position(CALUTRON.north()), Direction.SOUTH);
         scene.idle(20);
         Vec3 side = util.vector().blockSurface(CALUTRON, Direction.WEST);
-        say(scene, "A Calutron separates isotopes with magnets. A molten salt reactor needs two things only it can make", side, null, true);
-        say(scene, "It runs only at 256 RPM, where it draws 2,949,120 SU: ten of the largest boilers. In practice only a fission reactor can drive it",
+        say(scene, "Turn the Calutron at exactly 256 RPM",
                 util.vector().centerOf(CALUTRON.below()), PonderPalette.RED, true);
         scene.overlay().showControls(util.vector().topOf(CALUTRON), Pointing.DOWN, 70).withItem(new ItemStack(Registration.LITHIUM_7.get()));
-        say(scene, "Lithium ingots give Lithium-7 for the fuel salt, 2 minutes each, and now and then a Lithium-6", side, PonderPalette.GREEN, true);
+        say(scene, "Lithium ingots give Lithium-7", side, PonderPalette.GREEN, true);
         scene.overlay().showControls(util.vector().topOf(CALUTRON), Pointing.DOWN, 70).withItem(new ItemStack(Registration.HEU33_URANIUM_TETRAFLUORIDE.get()));
-        say(scene, "Three LEU 12 percent Uranium Tetrafluoride give one HEU 33 percent, 5 minutes each, the other way to start a core", side, PonderPalette.GREEN, false);
-        say(scene, "Funnels put the feed in and take the products out, from any face", util.vector().blockSurface(CALUTRON.north(), Direction.NORTH), PonderPalette.INPUT, false);
+        say(scene, "LEU 12 percent gives HEU 33 percent", side, PonderPalette.GREEN, false);
+        say(scene, "Funnels load and empty it", util.vector().blockSurface(CALUTRON.north(), Direction.NORTH), PonderPalette.INPUT, false);
         scene.markAsFinished();
     }
 
@@ -186,27 +163,26 @@ final class MsrScenes {
         station(scene, util, DISSOLVE);
         Vec3 dissolve = util.vector().blockSurface(DISSOLVE, Direction.NORTH);
         item(scene, util, DISSOLVE, Items.EMERALD);
-        say(scene, "Beryllium comes from emeralds. Crush them to Beryl Powder", dissolve, null, true);
-        say(scene, "A superheated mixer dissolves 8 of them with hydrogen fluoride. Four lots of that solution, boiled down, give one Beryllium Fluoride: 32 emeralds",
+        say(scene, "Crush emeralds into Beryl Powder", dissolve, null, true);
+        say(scene, "A superheated mixer turns it into Beryllium Fluoride",
                 dissolve, null, false);
 
         station(scene, util, FLUORIDES);
         Vec3 fluorides = util.vector().blockSurface(FLUORIDES, Direction.NORTH);
         item(scene, util, FLUORIDES, Registration.LITHIUM_7.get());
-        say(scene, "Two Lithium-7 from a Calutron, with hydrogen fluoride, make Lithium-7 Fluoride", fluorides, null, true);
+        say(scene, "Mix Lithium-7 with hydrogen fluoride", fluorides, null, true);
         item(scene, util, FLUORIDES, Registration.THORIUM_TETRAFLUORIDE.get());
-        say(scene, "Radioactive Thorium with hydrogen fluoride makes Thorium Tetrafluoride", fluorides, null, false);
+        say(scene, "Do the same with Radioactive Thorium", fluorides, null, false);
 
         station(scene, util, BLEND);
         Vec3 blend = util.vector().blockSurface(BLEND, Direction.NORTH);
         item(scene, util, BLEND, Registration.CARRIER_SALT.get());
-        say(scene, "Two Lithium-7 Fluoride and one Beryllium Fluoride, cleaned with hydrogen fluoride and hydrogen, make Carrier Salt", blend, null, true);
+        say(scene, "Blend the fluorides into Carrier Salt", blend, null, true);
         item(scene, util, BLEND, Registration.THORIUM_SALT.get());
-        say(scene, "Carrier Salt and Thorium Tetrafluoride make Thorium Salt", blend, null, false);
+        say(scene, "Add thorium for Thorium Salt", blend, null, false);
         item(scene, util, BLEND, Registration.U233_FUEL_SALT.get());
-        say(scene, "Thorium Salt with Uranium-233 Oxide, or with HEU 33 percent, makes Fuel Salt", blend, PonderPalette.GREEN, true);
+        say(scene, "Add U-233 or HEU for Fuel Salt", blend, PonderPalette.GREEN, true);
         item(scene, util, BLEND, Registration.NICKEL_ALLOY_SHEET.get());
-        say(scene, "The plant itself is nickel alloy: two nickel and one steel ingot, mixed superheated, then pressed into sheets", blend, null, false);
         scene.markAsFinished();
     }
 
@@ -253,7 +229,7 @@ final class MsrScenes {
 
     /** One line of text, shown long enough to read, and the wait for it. */
     private static void say(SceneBuilder scene, String text, Vec3 at, PonderPalette colour, boolean keyFrame) {
-        int ticks = Math.max(80, 30 + text.length() * 3 / 4);
+        int ticks = Math.max(60, 30 + text.length());
         var t = scene.overlay().showText(ticks).text(text).pointAt(at).placeNearTarget();
         if (colour != null) t.colored(colour);
         if (keyFrame) t.attachKeyFrame();

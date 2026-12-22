@@ -3,14 +3,8 @@ package com.cnaadditions.pressure;
 import com.cnaadditions.Registration;
 import com.cnaadditions.reactor.control.ReactorPartBlock;
 import com.simibubi.create.foundation.block.IBE;
-import java.util.List;
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -66,13 +60,6 @@ public class ReliefValveBlock extends ReactorPartBlock implements IBE<ReliefValv
     @Override
     protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
         return state.getValue(OPEN) ? 15 : 0;
-    }
-
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("cnaadditions.tooltip.relief_valve").withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.translatable("cnaadditions.tooltip.relief_valve.1").withStyle(ChatFormatting.DARK_GRAY));
-        tooltip.add(Component.translatable("cnaadditions.tooltip.relief_valve.2").withStyle(ChatFormatting.RED));
     }
 
     @Override

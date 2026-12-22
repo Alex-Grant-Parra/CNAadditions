@@ -6,7 +6,6 @@ import com.cnaadditions.reactor.physics.FuelKind;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.Item;
@@ -177,9 +176,6 @@ public class FuelAssemblyItem extends Item {
                         .withStyle(ChatFormatting.GOLD));
             }
         }
-        String info = "cnaadditions.tooltip." + BuiltInRegistries.ITEM.getKey(this).getPath();
-        tooltip.add(Component.translatable(info).withStyle(ChatFormatting.DARK_GRAY));
-        if (kind != FuelKind.LEGACY && kind != FuelKind.LEU_2 && kind != FuelKind.LEU_45) tooltip.add(Component.translatable(info + ".1").withStyle(ChatFormatting.DARK_GRAY));
     }
 
     public static String formatTicks(int ticks) {

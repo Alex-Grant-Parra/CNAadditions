@@ -60,7 +60,7 @@ public class SaltPipeBlock extends SaltPartBlock {
     private final Map<BlockState, VoxelShape> shapes = new HashMap<>();
 
     public SaltPipeBlock(Properties properties) {
-        super(Kind.SALT_PIPE, 2, properties);
+        super(Kind.SALT_PIPE, properties);
         BlockState state = defaultBlockState().setValue(RUN, Run.Y);
         for (Direction d : Direction.values()) state = state.setValue(ENDS.get(d), d.getAxis() == Direction.Axis.Y ? End.RIM : End.NONE);
         registerDefaultState(state);

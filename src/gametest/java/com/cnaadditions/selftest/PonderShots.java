@@ -8,8 +8,15 @@ import java.util.List;
 import net.createmod.ponder.foundation.ui.PonderUI;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.ItemLike;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.storage.PrimaryLevelData;
+import net.minecraft.world.level.storage.WorldData;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -42,6 +49,43 @@ public final class PonderShots {
 
     private PonderShots() {}
 
+    /** Every run opens a fresh copy of the self-test world: turns cheats on and puts the player in creative. */
+    private static void allowCheats() {
+        Minecraft mc = Minecraft.getInstance();
+        var server = mc.getSingleplayerServer();
+        if (server == null) return;
+        var id = mc.player.getUUID();
+        server.execute(() -> {
+            server.getPlayerList().setAllowCommandsForAllPlayers(true);
+            saveCheatsOn(server.getWorldData());
+            var player = server.getPlayerList().getPlayer(id);
+            if (player != null) player.setGameMode(GameType.CREATIVE);
+        });
+    }
+
+    /** Also writes it into the world, so it still has cheats when opened from the menu. There is no setter. */
+    private static void saveCheatsOn(WorldData data) {
+        if (data.isAllowCommands() || !(data instanceof PrimaryLevelData level)) return;
+        try {
+            var field = PrimaryLevelData.class.getDeclaredField("settings");
+            field.setAccessible(true);
+            LevelSettings old = (LevelSettings) field.get(level);
+            field.set(level, new LevelSettings(old.levelName(), GameType.CREATIVE, old.hardcore(), old.difficulty(), true, old.gameRules(),
+                    old.getDataConfiguration()));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("could not turn cheats on", e);
+        }
+    }
+
+    /** Prints an item's tooltip as the game builds it, to show Create added the "Hold Shift" line. */
+    private static void logDescription() {
+        Minecraft mc = Minecraft.getInstance();
+        for (ItemLike item : new ItemLike[] {Registration.SIREN.get(), Registration.LEU45_FUEL_ASSEMBLY.get()}) {
+            var lines = new ItemStack(item).getTooltipLines(Item.TooltipContext.of(mc.level), mc.player, TooltipFlag.NORMAL);
+            System.out.println("[cnaadditions-tooltip] " + lines.stream().map(Component::getString).toList());
+        }
+    }
+
     private static void start() {
         String only = System.getenv("CNA_PONDERSHOTS_ONLY");
         if (only != null && !only.isBlank()) {
@@ -50,7 +94,6 @@ public final class PonderShots {
             SUBJECTS.add(Registration.PRESSURE_VESSEL.get());
             SUBJECTS.add(Registration.PRESSURISER.get());
             SUBJECTS.add(Registration.STEAM_GENERATOR.get());
-            SUBJECTS.add(Registration.SIREN.get());
             SUBJECTS.add(Registration.PEBBLE_HOPPER.get());
             SUBJECTS.add(Registration.LEU12_COATED_PARTICLES.get());
             SUBJECTS.add(Registration.GAS_CENTRIFUGE.get());
@@ -83,7 +126,7 @@ public final class PonderShots {
 
     private static void startPonder() {
         SUBJECTS.addAll(List.of(Registration.REACTOR_CONTROLLER.get(), Registration.BORON_CARBIDE_CONTROL_ROD.get(),
-                Registration.NEUTRON_DETECTOR.get(), Registration.LEGACY_FUEL_ASSEMBLY.get(), Registration.GRAPHITE_BLOCK.get(),
+                Registration.LEGACY_FUEL_ASSEMBLY.get(), Registration.GRAPHITE_BLOCK.get(),
                 Registration.HEAT_EXCHANGER.get(), Registration.ELECTROLYSIS_CELL.get(), Registration.GAS_CENTRIFUGE.get(),
                 Registration.SPENT_FUEL_RACK.get(), Registration.YELLOWCAKE.get(), Registration.CLADDING_TUBE.get(),
                 Registration.NATURAL_URANIUM_FUEL_ASSEMBLY.get(), Registration.THORIUM_BLANKET_ASSEMBLY.get(),
@@ -114,6 +157,8 @@ public final class PonderShots {
         if (!started) {
             if (Minecraft.getInstance().level == null || ++inWorld < 60) return;
             started = true;
+            allowCheats();
+            logDescription();
             start();
         }
         Minecraft mc = Minecraft.getInstance();

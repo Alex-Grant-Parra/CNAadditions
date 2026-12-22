@@ -17,7 +17,6 @@ import com.cnaadditions.fuel.FuelAssemblyItem;
 import com.simibubi.create.api.stress.BlockStressValues;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import com.cnaadditions.fuel.FluidContainers;
-import com.cnaadditions.fuel.HintItem;
 import com.cnaadditions.fuel.SpentFuelRackBlock;
 import com.cnaadditions.fuel.SpentFuelRackBlockEntity;
 import com.cnaadditions.fuel.ProcessFluids;
@@ -166,24 +165,24 @@ public final class Registration {
     public static final DeferredBlock<PebbleOutletBlock> PEBBLE_OUTLET = block("pebble_outlet", PebbleOutletBlock::new);
 
     // Molten salt reactor: the Core Vessel, its salt loop, the drain system, and the Calutron.
-    public static final DeferredBlock<SaltPartBlock> CORE_VESSEL_WALL = block("core_vessel_wall", p -> new SaltPartBlock(SaltPart.Kind.VESSEL_WALL, 2, p),
+    public static final DeferredBlock<SaltPartBlock> CORE_VESSEL_WALL = block("core_vessel_wall", p -> new SaltPartBlock(SaltPart.Kind.VESSEL_WALL, p),
             BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_LIGHT_GRAY).strength(8f, 12f).requiresCorrectToolForDrops().sound(SoundType.NETHERITE_BLOCK));
-    public static final DeferredBlock<SaltPartBlock> SEALED_GRAPHITE_BLOCK = block("sealed_graphite_block", p -> new SaltPartBlock(SaltPart.Kind.SEALED_GRAPHITE, 2, p),
+    public static final DeferredBlock<SaltPartBlock> SEALED_GRAPHITE_BLOCK = block("sealed_graphite_block", p -> new SaltPartBlock(SaltPart.Kind.SEALED_GRAPHITE, p),
             BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(3f, 6f).requiresCorrectToolForDrops().sound(SoundType.STONE));
-    public static final DeferredBlock<SaltPartBlock> SALT_PORT = block("salt_port", p -> new SaltPartBlock(SaltPart.Kind.SALT_PORT, 2, p), nickelAlloy());
-    public static final DeferredBlock<SaltPartBlock> ROD_THIMBLE = block("rod_thimble", p -> new SaltPartBlock(SaltPart.Kind.ROD_THIMBLE, 2, p), nickelAlloy());
+    public static final DeferredBlock<SaltPartBlock> SALT_PORT = block("salt_port", p -> new SaltPartBlock(SaltPart.Kind.SALT_PORT, p), nickelAlloy());
+    public static final DeferredBlock<SaltPartBlock> ROD_THIMBLE = block("rod_thimble", p -> new SaltPartBlock(SaltPart.Kind.ROD_THIMBLE, p), nickelAlloy());
     public static final DeferredBlock<SaltPipeBlock> SALT_PIPE = block("salt_pipe", SaltPipeBlock::new, nickelAlloy().noOcclusion());
     public static final DeferredBlock<SaltPumpBlock> SALT_PUMP = block("salt_pump", SaltPumpBlock::new, nickelAlloy().noOcclusion());
     public static final DeferredBlock<PrimaryExchangerBlock> PRIMARY_EXCHANGER = block("primary_exchanger", PrimaryExchangerBlock::new, nickelAlloy());
     public static final DeferredBlock<FreezePlugBlock> FREEZE_PLUG = block("freeze_plug", FreezePlugBlock::new, nickelAlloy());
-    public static final DeferredBlock<SaltPartBlock> DRAIN_TANK = block("drain_tank", p -> new SaltPartBlock(SaltPart.Kind.DRAIN_TANK, 3, p), nickelAlloy());
-    public static final DeferredBlock<SaltPartBlock> SALT_HEATER = block("salt_heater", p -> new SaltPartBlock(SaltPart.Kind.SALT_HEATER, 3, p), nickelAlloy());
-    public static final DeferredBlock<SaltPartBlock> SPARGER = block("sparger", p -> new SaltPartBlock(SaltPart.Kind.SPARGER, 2, p), nickelAlloy());
+    public static final DeferredBlock<SaltPartBlock> DRAIN_TANK = block("drain_tank", p -> new SaltPartBlock(SaltPart.Kind.DRAIN_TANK, p), nickelAlloy());
+    public static final DeferredBlock<SaltPartBlock> SALT_HEATER = block("salt_heater", p -> new SaltPartBlock(SaltPart.Kind.SALT_HEATER, p), nickelAlloy());
+    public static final DeferredBlock<SaltPartBlock> SPARGER = block("sparger", p -> new SaltPartBlock(SaltPart.Kind.SPARGER, p), nickelAlloy());
     public static final DeferredBlock<OffGasTankBlock> OFF_GAS_TANK = block("off_gas_tank", OffGasTankBlock::new, nickelAlloy());
     public static final DeferredBlock<SaltFeedPortBlock> FEED_PORT = block("feed_port", SaltFeedPortBlock::new, nickelAlloy());
     /** Breeding: the unit that treats a side stream of the salt, and the tanks protactinium decays in. */
     public static final DeferredBlock<SaltProcessorBlock> SALT_PROCESSOR = block("salt_processor", SaltProcessorBlock::new, nickelAlloy());
-    public static final DeferredBlock<SaltPartBlock> DECAY_TANK = block("decay_tank", p -> new SaltPartBlock(SaltPart.Kind.DECAY_TANK, 2, p), nickelAlloy());
+    public static final DeferredBlock<SaltPartBlock> DECAY_TANK = block("decay_tank", p -> new SaltPartBlock(SaltPart.Kind.DECAY_TANK, p), nickelAlloy());
     /** Fuel salt spilled from a broken loop, frozen solid: as radioactive as corium. */
     public static final DeferredBlock<FrozenSaltBlock> FROZEN_FUEL_SALT = block("frozen_fuel_salt", FrozenSaltBlock::new,
             BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_LIGHT_GREEN).strength(3f, 6f).requiresCorrectToolForDrops().sound(SoundType.GLASS).lightLevel(s -> 3));
@@ -565,12 +564,12 @@ public final class Registration {
     private Registration() {}
 
     private static DeferredHolder<Item, Item> item(String name) {
-        return ITEMS.register(name, () -> new HintItem(new Item.Properties()));
+        return ITEMS.register(name, () -> new Item(new Item.Properties()));
     }
 
     /** A cooled spent assembly: bulky like the assembly it was, so one to a stack. */
     private static DeferredHolder<Item, Item> cooled(String name) {
-        return ITEMS.register(name, () -> new HintItem(new Item.Properties().stacksTo(1)));
+        return ITEMS.register(name, () -> new Item(new Item.Properties().stacksTo(1)));
     }
 
     private static <B extends Block> DeferredBlock<B> block(String name, Function<BlockBehaviour.Properties, B> factory) {

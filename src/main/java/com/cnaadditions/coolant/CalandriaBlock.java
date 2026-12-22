@@ -3,13 +3,7 @@ package com.cnaadditions.coolant;
 import com.cnaadditions.Registration;
 import com.cnaadditions.reactor.control.ReactorPartBlock;
 import com.simibubi.create.foundation.block.IBE;
-import java.util.List;
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -23,15 +17,6 @@ public class CalandriaBlock extends ReactorPartBlock implements IBE<CalandriaBlo
     public CalandriaBlock(Properties properties) {
         super(properties);
         registerDefaultState(defaultBlockState().setValue(WATERLOGGED, false));
-    }
-
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("cnaadditions.tooltip.calandria_tank").withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.translatable("cnaadditions.tooltip.calandria_tank.1").withStyle(ChatFormatting.DARK_GRAY));
-        tooltip.add(Component.translatable("cnaadditions.tooltip.calandria_tank.2").withStyle(ChatFormatting.DARK_GRAY));
-        tooltip.add(Component.translatable("cnaadditions.tooltip.calandria_tank.3").withStyle(ChatFormatting.DARK_GRAY));
-        tooltip.add(Component.translatable("cnaadditions.tooltip.calandria_tank.4").withStyle(ChatFormatting.DARK_GRAY));
     }
 
     /** Breaking a tank lets the tritium in its heavy water out, as fallout around it. */

@@ -1,14 +1,8 @@
 package com.cnaadditions.msr;
 
 import com.cnaadditions.reactor.control.ReactorPartBlock;
-import java.util.List;
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -49,12 +43,5 @@ public class FreezePlugBlock extends ReactorPartBlock implements SaltPart {
     @Override
     protected int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
         return state.getValue(DRAIN) ? 15 : 0;
-    }
-
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("cnaadditions.tooltip.freeze_plug").withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.translatable("cnaadditions.tooltip.freeze_plug.1").withStyle(ChatFormatting.DARK_GRAY));
-        tooltip.add(Component.translatable("cnaadditions.tooltip.freeze_plug.2").withStyle(ChatFormatting.DARK_GRAY));
     }
 }

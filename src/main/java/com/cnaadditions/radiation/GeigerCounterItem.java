@@ -1,6 +1,5 @@
 package com.cnaadditions.radiation;
 
-import java.util.List;
 import java.util.Locale;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -15,7 +14,6 @@ import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import org.antarcticgardens.cna.CNASounds;
 
@@ -112,12 +110,5 @@ public class GeigerCounterItem extends Item {
             return r >= 1 ? String.format(Locale.ROOT, "%.1f R", r) : String.format(Locale.ROOT, "%.0f mR", r * 1000);
         }
         return dose >= 1000 ? String.format(Locale.ROOT, "%.2f Sv", dose / 1000) : String.format(Locale.ROOT, "%.0f mSv", dose);
-    }
-
-    @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("cnaadditions.tooltip.geiger_counter").withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.translatable("cnaadditions.tooltip.geiger_counter.1").withStyle(ChatFormatting.DARK_GRAY));
-        tooltip.add(Component.translatable("cnaadditions.tooltip.geiger_counter.hud", Component.keybind(GeigerSettings.HUD_KEY)).withStyle(ChatFormatting.DARK_GRAY));
     }
 }

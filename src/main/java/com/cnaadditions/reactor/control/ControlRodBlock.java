@@ -3,12 +3,6 @@ package com.cnaadditions.reactor.control;
 import com.cnaadditions.Registration;
 import com.cnaadditions.reactor.physics.RodType;
 import com.simibubi.create.foundation.block.IBE;
-import java.util.List;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Rotation;
@@ -50,13 +44,6 @@ public class ControlRodBlock extends ReactorPartBlock implements IBE<ControlRodB
         Direction.Axis axis = state.getValue(AXIS);
         if (axis == Direction.Axis.Y || rotation == Rotation.NONE || rotation == Rotation.CLOCKWISE_180) return state;
         return state.setValue(AXIS, axis == Direction.Axis.X ? Direction.Axis.Z : Direction.Axis.X);
-    }
-
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        String key = type == RodType.GRAPHITE_TIPPED ? "graphite_tipped" : "boron_carbide";
-        tooltip.add(Component.translatable("cnaadditions.tooltip." + key).withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.translatable("cnaadditions.tooltip.control_rod").withStyle(ChatFormatting.DARK_GRAY));
     }
 
     @Override

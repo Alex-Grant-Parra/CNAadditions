@@ -3,13 +3,7 @@ package com.cnaadditions.pressure;
 import com.cnaadditions.Registration;
 import com.simibubi.create.content.equipment.wrench.IWrenchable;
 import com.simibubi.create.foundation.block.IBE;
-import java.util.List;
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -19,13 +13,6 @@ import net.minecraft.world.level.block.state.BlockState;
 public class SteamGeneratorBlock extends Block implements IBE<SteamGeneratorBlockEntity>, IWrenchable {
     public SteamGeneratorBlock(Properties properties) {
         super(properties);
-    }
-
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("cnaadditions.tooltip.steam_generator").withStyle(ChatFormatting.GRAY));
-        for (int i = 1; i <= 3; i++)
-            tooltip.add(Component.translatable("cnaadditions.tooltip.steam_generator." + i).withStyle(i == 3 ? ChatFormatting.RED : ChatFormatting.DARK_GRAY));
     }
 
     /** Breaking one under pressure lets its steam out at once. */
