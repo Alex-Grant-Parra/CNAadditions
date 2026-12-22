@@ -96,6 +96,7 @@ final class MsrSelfTest {
             case 430 -> leaked(level, check);
             case 440 -> calutrons(level, check);
             case 450 -> restore();
+            case 500 -> meltedBack(level, check);
             default -> {}
         }
     }
@@ -212,21 +213,54 @@ final class MsrSelfTest {
                 c.salt().filled());
     }
 
+    private static net.minecraft.world.level.block.state.BlockState brokenState;
+    private static final List<ItemStack> leftovers = new ArrayList<>();
+
     private static void breakPipe(ServerLevel level) {
         saltBeforeLeak = controller(level).salt().salt();
+        // The test world is kept between runs: clear frozen salt left by earlier ones.
+        for (BlockPos pos : BlockPos.betweenClosed(hole.offset(-6, -8, -6), hole.offset(6, 4, 6)))
+            if (level.getBlockState(pos).is(Registration.FROZEN_FUEL_SALT.get())) level.removeBlock(pos.immutable(), false);
+        leftovers.clear();
+        brokenState = level.getBlockState(hole);
         level.destroyBlock(hole, false);
+    }
+
+    /** The loop repaired: the frozen blocks go back through a Salt Feed Port as they were. */
+    private static void meltedBack(ServerLevel level, BiConsumer<String, Boolean> check) {
+        ReactorControllerBlockEntity c = controller(level);
+        double before = c.salt().salt(), u233 = c.salt().u233(), mb = 0, fissile = 0;
+        boolean taken = !leftovers.isEmpty();
+        for (ItemStack stack : leftovers) {
+            var held = stack.get(Registration.SALT_CONTENT.get());
+            mb += held.mb();
+            fissile += held.u233();
+            taken &= c.msrFeed(stack, false);
+        }
+        check.accept(String.format("frozen salt from the leak goes back through a Salt Feed Port: %d blocks, %.0f mB and %.2f U-233 returned (%s)",
+                leftovers.size(), c.salt().salt() - before, c.salt().u233() - u233, taken), taken && Math.abs(c.salt().salt() - before - mb) < 1
+                && Math.abs(c.salt().u233() - u233 - fissile) < 1e-6 && Math.abs(before + mb - saltBeforeLeak) < 1);
+        check.accept("... and a frozen block with no record is refused there",
+                !c.msrFeed(new ItemStack(Registration.FROZEN_FUEL_SALT.get()), true));
     }
 
     private static void leaked(ServerLevel level, BiConsumer<String, Boolean> check) {
         ReactorControllerBlockEntity c = controller(level);
         int frozen = 0;
         for (BlockPos pos : BlockPos.betweenClosed(hole.offset(-6, -8, -6), hole.offset(6, 4, 6)))
-            if (level.getBlockState(pos).is(Registration.FROZEN_FUEL_SALT.get())) frozen++;
+            if (level.getBlockState(pos).is(Registration.FROZEN_FUEL_SALT.get())) {
+                frozen++;
+                // What breaking it drops keeps the record.
+                leftovers.addAll(net.minecraft.world.level.block.Block.getDrops(level.getBlockState(pos), level, pos.immutable(),
+                        level.getBlockEntity(pos)));
+                level.removeBlock(pos.immutable(), false);
+            }
         check.accept(String.format("a broken Salt Pipe lets the loop's salt out: %.0f mB lost, %d Frozen Fuel Salt blocks around the hole, %s, trip %s",
                 saltBeforeLeak - c.salt().salt(), frozen, c.salt().phase(), c.core().tripReason()), saltBeforeLeak - c.salt().salt() > 30_000 && frozen > 0
                 && c.salt().inLoop() == 0 && c.core().tripped());
         check.accept("... and with the loop open the controller names the gap: " + c.status() + ", " + (c.plant() == null ? "-" : c.plant().problem + " at " + c.plant().problemAt),
                 c.status() == ReactorControllerBlockEntity.Status.SALT_LOOP_INCOMPLETE);
+        level.setBlock(hole, brokenState, 3);
     }
 
     private static void calutrons(ServerLevel level, BiConsumer<String, Boolean> check) {

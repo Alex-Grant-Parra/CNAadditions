@@ -19,6 +19,7 @@ import com.cnaadditions.reactor.physics.FuelKind;
 import com.cnaadditions.reactor.physics.Params;
 import com.cnaadditions.reactor.physics.ReactorCore;
 import com.cnaadditions.reactor.physics.ReactorType;
+import com.cnaadditions.reactor.physics.TripReason;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
@@ -80,6 +81,10 @@ final class PebbleSelfTest {
             case 125 -> loseGas(level);
             case 200 -> gasLost(level, check);
             case 300 -> gasBack(level, check);
+            case 310 -> breakCircuit(level);
+            case 345 -> burning(level, check);
+            case 346 -> level.setBlock(main.port, Registration.COOLANT_PORT.get().defaultBlockState(), 3);
+            case 360 -> putOut(level, check);
             default -> {}
         }
     }
@@ -179,6 +184,34 @@ final class PebbleSelfTest {
         ReactorCore core = controller(level, main).core();
         check.accept(String.format("helium back: the setback lifts by itself (%.2f), no runback (%s), power %.0f%% and free to rise, no trip (%s)", core.gasSetback(),
                 core.runningBack(), core.power() * 100, core.tripReason()), !core.tripped() && core.gasSetback() > 0.9 && !core.runningBack() && core.power() > 0.05);
+    }
+
+    private static int savedFireTicks;
+
+    /** The Coolant Port torn out of a hot core. */
+    private static void breakCircuit(ServerLevel level) {
+        savedFireTicks = CnaConfig.params().graphiteFireTicks;
+        CnaConfig.params().graphiteFireTicks = 5;
+        pumping = false;
+        level.removeBlock(main.port, false);
+    }
+
+    private static void burning(ServerLevel level, BiConsumer<String, Boolean> check) {
+        ReactorControllerBlockEntity c = controller(level, main);
+        int debris = 0;
+        for (BlockPos pos : BlockPos.betweenClosed(main.o, main.o.offset(2, 2, 2)))
+            if (level.getBlockState(pos).is(Registration.RADIOACTIVE_GRAPHITE_DEBRIS.get())) debris++;
+        check.accept(String.format("a broken gas circuit lets air at the hot graphite: air at %d place(s), trip %s, %d Graphite Blocks burnt, type %s",
+                c.airHoles().size(), c.core().tripReason(), debris, c.reactorType()), c.airHoles().contains(main.port)
+                && c.core().tripReason() == TripReason.AIR_INGRESS && debris > 0 && c.reactorType() == ReactorType.PEBBLE_BED);
+        String goggles = goggles(c);
+        check.accept("... and the goggles say so: " + goggles, goggles.contains("burning"));
+    }
+
+    private static void putOut(ServerLevel level, BiConsumer<String, Boolean> check) {
+        ReactorControllerBlockEntity c = controller(level, main);
+        CnaConfig.params().graphiteFireTicks = savedFireTicks;
+        check.accept("closing the hole puts the fire out: " + c.airHoles().size() + " left", c.airHoles().isEmpty());
     }
 
     // ------------------------------------------------------------------ building

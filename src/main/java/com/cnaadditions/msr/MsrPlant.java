@@ -425,12 +425,14 @@ public final class MsrPlant {
     }
 
     /** Puts the spilled salt down as Frozen Fuel Salt blocks around a hole, on the first free places found. */
-    public static int spill(Level level, BlockPos hole, double mb) {
-        int blocks = (int) Math.clamp(Math.round(mb / 4000), 0, 16);
+    public static int spill(Level level, BlockPos hole, SaltContent lost) {
+        // A block for every 4 buckets, up to 16, and at least one for any spill: they share out all that was lost.
+        int blocks = lost.mb() <= 0 ? 0 : (int) Math.clamp(Math.round(lost.mb() / 4000), 1, 16);
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
         Set<BlockPos> seen = new HashSet<>();
         queue.add(hole);
         seen.add(hole);
+        List<BlockPos> floors = new ArrayList<>();
         int placed = 0;
         while (!queue.isEmpty() && placed < blocks && seen.size() < 512) {
             BlockPos at = queue.poll();
@@ -441,6 +443,7 @@ public final class MsrPlant {
                 while (floor.getY() > level.getMinBuildHeight() && floor.getY() > at.getY() - 8 && level.getBlockState(floor.below()).canBeReplaced()) floor = floor.below();
                 if (level.getBlockState(floor).canBeReplaced()) {
                     level.setBlockAndUpdate(floor, Registration.FROZEN_FUEL_SALT.get().defaultBlockState());
+                    floors.add(floor);
                     placed++;
                 }
             }
@@ -449,6 +452,8 @@ public final class MsrPlant {
                 if (seen.add(next) && (level.getBlockState(next).canBeReplaced() || next.equals(hole))) queue.add(next);
             }
         }
+        for (BlockPos pos : floors)
+            if (level.getBlockEntity(pos) instanceof FrozenSaltBlockEntity be) be.setContent(lost.split(floors.size()));
         return placed;
     }
 }

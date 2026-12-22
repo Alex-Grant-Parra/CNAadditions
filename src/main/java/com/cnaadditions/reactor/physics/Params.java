@@ -428,6 +428,20 @@ public final class Params {
     // --- Control rods.
     public double graphiteWorth = 0.03;
     public double boronWorth = 0.045;
+    /**
+     * Soluble boron in a PWR's water, dosed from Boric Acid in a Pressuriser: the dollars one item holds down in a core of
+     * 16 channels (less in a bigger one), the most the water carries, and how fast it goes in and out, dollars a second.
+     * It is added while the automatic rods hold more than {@code boronHoldHigh} dollars back, and diluted out while
+     * they hold less than {@code boronHoldLow}.
+     */
+    public double boronPerItem = 2, boronMaxDollars = 45, boronRate = 0.03, boronHoldLow = 0.6, boronHoldHigh = 0.9;
+    /**
+     * Air in a hot pebble bed: its graphite burns while fission and decay heat are above this share of full power. Every
+     * {@code graphiteFireTicks} it spreads fallout, and every third time it eats a Graphite Block.
+     */
+    public boolean graphiteFires = true;
+    public double graphiteFireHeat = 0.01;
+    public int graphiteFireTicks = 200;
     /** Fully inserted rods needed to cover the hottest-case core; below this the controller refuses to take control. */
     public double minShutdownMargin = 0.01;
     /** Strength of the graphite displacer's positive spike, as a fraction of the rod's worth. */

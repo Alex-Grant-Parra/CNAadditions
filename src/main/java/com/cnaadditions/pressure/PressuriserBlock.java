@@ -34,7 +34,7 @@ public class PressuriserBlock extends ReactorPartBlock implements IBE<Pressurise
     @Override
     public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("cnaadditions.tooltip.pressuriser").withStyle(ChatFormatting.GRAY));
-        for (int i = 1; i <= 4; i++)
+        for (int i = 1; i <= 5; i++)
             tooltip.add(Component.translatable("cnaadditions.tooltip.pressuriser." + i).withStyle(ChatFormatting.DARK_GRAY));
     }
 

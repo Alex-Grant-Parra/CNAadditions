@@ -387,6 +387,18 @@ public final class SaltLoop {
         thorium += thoriumPerBucket * buckets;
     }
 
+    /** Melts salt that was cleaned up after a leak back into the Drain Tanks, with everything it held. */
+    public void addBack(double mb, double u233Units, double u235Units, double u238Units, double thoriumUnits, double products,
+            double protactinium) {
+        salt += mb;
+        u233 += u233Units;
+        u235 += u235Units;
+        u238 += u238Units;
+        thorium += thoriumUnits;
+        fissionProducts += products;
+        pa += protactinium;
+    }
+
     /** Adds thorium with no volume to speak of (thorium tetrafluoride). */
     public void addThorium(double units) {
         thorium += units;

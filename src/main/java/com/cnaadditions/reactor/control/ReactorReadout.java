@@ -232,6 +232,11 @@ public final class ReactorReadout {
         }
         if (type() == ReactorType.PWR) pressureLines(lines);
         if (type() == ReactorType.PEBBLE_BED) pebbleLines(lines);
+        if (r.getDouble("Boron") >= 0.05)
+            lines.add(Component.translatable("cnaadditions.goggles.boron", String.format(Locale.ROOT, "%.1f", r.getDouble("Boron")))
+                    .withStyle(ChatFormatting.GRAY));
+        if (r.getBoolean("AirIn"))
+            lines.add(Component.translatable("cnaadditions.goggles.air_ingress").withStyle(ChatFormatting.RED));
         if (type() == ReactorType.MOLTEN_SALT) saltLines(lines, detailed);
         if (type() == ReactorType.CANDU) {
             Component mod = line("moderator", value(Stat.MODERATOR));

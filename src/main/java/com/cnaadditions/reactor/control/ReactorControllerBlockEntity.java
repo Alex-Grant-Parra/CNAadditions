@@ -13,6 +13,8 @@ import com.cnaadditions.pressure.PressuriserBlockEntity;
 import com.cnaadditions.pressure.ReliefValveBlockEntity;
 import com.cnaadditions.pressure.SteamGeneratorBlockEntity;
 import com.cnaadditions.pressure.SteamJet;
+import com.cnaadditions.pebble.PebbleHopperBlock;
+import net.minecraft.core.particles.ParticleTypes;
 import com.cnaadditions.Registration;
 import com.cnaadditions.reactor.physics.ControlRod;
 import com.cnaadditions.reactor.physics.CoolantLoop;
@@ -22,6 +24,7 @@ import com.cnaadditions.reactor.physics.OverrideMode;
 import com.cnaadditions.reactor.physics.PrimaryLoop;
 import com.cnaadditions.reactor.physics.SaltLoop;
 import com.cnaadditions.msr.MsrPlant;
+import com.cnaadditions.msr.SaltContent;
 import com.cnaadditions.msr.SaltFeed;
 import com.cnaadditions.msr.SaltFeedPortBlockEntity;
 import java.util.EnumSet;
@@ -151,6 +154,9 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
     private double coolantCarry;
     // Coolant flow this tick, mB: what the cold tanks hold, up to the most the core takes.
     private int flowMb;
+    /** Pebble bed: its gas circuit's fittings, and those broken open while it was hot, letting air in. */
+    private final Set<BlockPos> gasParts = new HashSet<>(), airHoles = new HashSet<>();
+    private int fireTicks, fireCount;
     private Containment containment = Containment.NONE;
     private final List<BlockPos> panels = new ArrayList<>();
     private Set<OverrideMode> overrides = EnumSet.noneOf(OverrideMode.class);
@@ -275,8 +281,10 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
             BlockPos hole = plant.missingPart(level);
             if (hole != null) leak(hole, p);
         }
+        if (!frozen) checkGasCircuit(p); // before the rescan forgets a part that is gone
         if (structure == null || --rescanIn <= 0 || partsRemoved()) rescan(p);
         frozen = structure == null || structure.incomplete || !chunksTicking();
+        if (!frozen) burnGraphite(p);
         // Read even while the reactor is not running, so the front panel follows the Override Panels at all times.
         if (!frozen) {
             overrides = activeOverrides(p);
@@ -288,6 +296,46 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
             updateReadout(p);
             sendData();
         }
+    }
+
+    /**
+     * A pebble bed's Coolant Port, Pebble Hopper or Pebble Outlet gone while it is hot lets air at the graphite. Putting
+     * a block back in the hole, or the core cooling, puts the fire out.
+     */
+    private void checkGasCircuit(Params p) {
+        boolean hot = p.graphiteFires && core.thermalPower() > p.graphiteFireHeat;
+        if (type == ReactorType.PEBBLE_BED && hot)
+            for (BlockPos pos : gasParts)
+                if (level.isLoaded(pos) && level.getBlockState(pos).isAir() && airHoles.add(pos)) {
+                    core.forceTrip(TripReason.AIR_INGRESS);
+                    setChanged();
+                }
+        if (airHoles.removeIf(pos -> !hot || level.isLoaded(pos) && !level.getBlockState(pos).canBeReplaced())) setChanged();
+    }
+
+    private void burnGraphite(Params p) {
+        if (airHoles.isEmpty() || !(level instanceof ServerLevel server)) {
+            fireTicks = 0;
+            return;
+        }
+        BlockPos hole = airHoles.iterator().next();
+        if (fireTicks % 10 == 0) for (BlockPos pos : airHoles) {
+            server.sendParticles(ParticleTypes.LARGE_SMOKE, pos.getX() + 0.5, pos.getY() + 0.8, pos.getZ() + 0.5, 6, 0.3, 0.4, 0.3, 0.02);
+            server.sendParticles(ParticleTypes.FLAME, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 4, 0.3, 0.3, 0.3, 0.02);
+        }
+        if (++fireTicks < p.graphiteFireTicks) return;
+        fireTicks = 0;
+        setChanged();
+        if (!containment.contained && p.explosionFallout) ReactorAccident.release(server, hole, 1, p);
+        if (++fireCount % 3 != 0 || structure == null) return;
+        structure.graphite.stream().filter(pos -> level.getBlockState(pos).getBlock() instanceof GraphiteBlock)
+                .min(Comparator.comparingDouble(pos -> pos.distSqr(hole)))
+                .ifPresent(pos -> level.setBlockAndUpdate(pos, Registration.RADIOACTIVE_GRAPHITE_DEBRIS.get().defaultBlockState()));
+    }
+
+    /** Where air is getting into a hot pebble bed. */
+    public Set<BlockPos> airHoles() {
+        return airHoles;
     }
 
     private boolean partsRemoved() {
@@ -511,11 +559,14 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
      * taking its share of the fuel with it, and its fission gas escapes unless a containment building holds it.
      */
     private void leak(BlockPos hole, Params p) {
+        double u233 = salt.u233(), u235 = salt.u235(), u238 = salt.u238(), thorium = salt.thorium();
+        double products = salt.fissionProducts(), pa = salt.protactinium();
         double lost = salt.leak(salt.inLoop());
         core.forceTrip(TripReason.SALT_DRAINED);
         setChanged();
         if (lost <= 0 || !(level instanceof ServerLevel server)) return;
-        MsrPlant.spill(level, hole, lost);
+        MsrPlant.spill(level, hole, new SaltContent(lost, u233 - salt.u233(), u235 - salt.u235(), u238 - salt.u238(),
+                thorium - salt.thorium(), products - salt.fissionProducts(), pa - salt.protactinium()));
         if (!containment.contained && p.explosionFallout) ReactorAccident.release(server, hole, 4 + lost / 1000, p);
         structure = null; // rescan what is left next tick
     }
@@ -532,6 +583,16 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
      */
     public boolean msrFeed(ItemStack stack, boolean simulate) {
         if (type != ReactorType.MOLTEN_SALT || plant == null || !plant.valid() || !status.operating) return false;
+        // Frozen Fuel Salt with a record goes back as it was, while the Drain Tanks can hold it.
+        SaltContent back = stack.is(Registration.FROZEN_FUEL_SALT.get().asItem()) ? stack.get(Registration.SALT_CONTENT.get()) : null;
+        if (back != null) {
+            if (salt.salt() + back.mb() > plant.drainCapacity + 1e-6) return false;
+            if (!simulate) {
+                salt.addBack(back.mb(), back.u233(), back.u235(), back.u238(), back.thorium(), back.fissionProducts(), back.pa());
+                setChanged();
+            }
+            return true;
+        }
         SaltFeed f = SaltFeed.of(stack);
         if (f == null) return false;
         Params p = CnaConfig.params();
@@ -689,6 +750,24 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
                 problem = Status.NO_PEBBLE_COLUMN;
             }
         }
+        // Air getting in: it stays a pebble bed, so its core goes on being worked out and cools.
+        if (type == ReactorType.PEBBLE_BED && !airHoles.isEmpty()) {
+            newType = ReactorType.PEBBLE_BED;
+            problem = null;
+        }
+        // Keep the old list while air is getting in, and until this core is something else when cold.
+        if (newType == ReactorType.PEBBLE_BED) {
+            gasParts.clear();
+            for (CoolantPortBlockEntity port : coolantPorts) gasParts.add(port.getBlockPos());
+            for (BlockPos hopper : s.pebbleHoppers) if (level.getBlockState(hopper).getBlock() instanceof PebbleHopperBlock) gasParts.add(hopper);
+            for (BlockPos hopper : s.pebbleHoppers) {
+                var column = com.cnaadditions.pebble.PebbleColumn.below(level, hopper);
+                if (!column.isEmpty() && com.cnaadditions.pebble.PebbleColumn.outlet(level, column) != null)
+                    gasParts.add(column.getLast().getBlockPos().below());
+            }
+        } else if (core.thermalPower() <= p.graphiteFireHeat) {
+            gasParts.clear();
+        }
         gap = null;
         pressurisers.clear();
         reliefValves.clear();
@@ -699,6 +778,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         }
         if (newType == ReactorType.PWR && type != ReactorType.PWR) {
             loop.set(PrimaryLoop.ATMOSPHERIC);
+            loop.flush();
             outage = new Outage();
             chosen.clear();
         }
@@ -763,6 +843,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
     /** The vessel has come open: its water flashes to steam and blows out of the hole, and the core trips. */
     private void open(BlockPos hole, Params p) {
         breach = hole.immutable();
+        loop.flush();
         double bar = loop.pressure();
         if (bar <= PrimaryLoop.SAFE || !(level instanceof ServerLevel server)) return;
         SteamJet.blowdown(server, hole, vessel.outward(hole), bar / p.nominalPressure, p.steamDamage);
@@ -853,6 +934,23 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         if (outage.phase() != Outage.Phase.NONE || cold || breach != null) in.targetPower = 0;
     }
 
+    /**
+     * Keeps the excess of fresh fuel in the water rather than on the rods, with Boric Acid from the Pressurisers. With
+     * none in them nothing changes. Boron goes in only at steady power; it can always be diluted out again.
+     */
+    private void doseBoron(ReactorCore.Inputs in, List<ControlRod> rods, Params p) {
+        if (breach != null || core.tripped() || in.targetPower <= 0 || outage.phase() != Outage.Phase.NONE) return;
+        if (rods.stream().noneMatch(ControlRod::automatic)) return;
+        boolean steady = core.power() >= 0.95 * in.targetPower;
+        if (loop.dose(ReactorCore.heldByRods(rods, p), steady, true, p)) {
+            for (PressuriserBlockEntity be : pressurisers) {
+                if (be.acid().extractItem(0, 1, false).isEmpty()) continue;
+                loop.addAcid(fuelRods.size(), p);
+                break;
+            }
+        }
+    }
+
     /** Assemblies an outage could usefully replace: fuel (not blankets) in reach of a port, at least 5% burnt. */
     private List<ReactorRodBlockEntity> replaceable() {
         List<ReactorRodBlockEntity> list = new ArrayList<>();
@@ -902,6 +1000,7 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
     private void burst(Params p) {
         double bar = loop.pressure();
         loop.set(PrimaryLoop.ATMOSPHERIC);
+        loop.flush();
         for (CoolantPortBlockEntity port : coolantPorts) port.takeCold(CoolantPortBlockEntity.CAPACITY);
         core.forceTrip(TripReason.LOW_PRESSURE);
         List<BlockPos> wall = new ArrayList<>();
@@ -972,9 +1071,11 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
             in.outletRoom = outletRoom();
         }
 
+        if (type == ReactorType.PWR) in.boron = loop.boron();
         core.step(in, p);
         lastInputs = in;
         lastRods = rods;
+        if (type == ReactorType.PWR) doseBoron(in, rods, p);
 
         for (int i = 0; i < rods.size(); i++) {
             ControlRod rod = rods.get(i);
@@ -1334,6 +1435,8 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
             if (breach != null) l.putLong("Breach", breach.asLong());
             tag.put("Pwr", l);
         }
+        if (!gasParts.isEmpty()) tag.putLongArray("GasParts", gasParts.stream().mapToLong(BlockPos::asLong).toArray());
+        if (!airHoles.isEmpty()) tag.putLongArray("AirHoles", airHoles.stream().mapToLong(BlockPos::asLong).toArray());
         if (clientPacket) tag.put("Readout", readout.copy());
     }
 
@@ -1352,6 +1455,10 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
         coolantCarry = tag.getDouble("CoolantCarry");
         hydrogen = tag.getDouble("Hydrogen");
         explosionHandled = tag.getBoolean("ExplosionHandled");
+        gasParts.clear();
+        for (long at : tag.getLongArray("GasParts")) gasParts.add(BlockPos.of(at));
+        airHoles.clear();
+        for (long at : tag.getLongArray("AirHoles")) airHoles.add(BlockPos.of(at));
         if (tag.contains("Salt")) salt.load(tag.getCompound("Salt"));
         if (tag.contains("Pwr")) {
             CompoundTag l = tag.getCompound("Pwr");
@@ -1381,6 +1488,8 @@ public class ReactorControllerBlockEntity extends SmartBlockEntity implements IH
 
     private void updateReadout(Params p) {
         readout.putString("Status", status.name());
+        readout.putDouble("Boron", type == ReactorType.PWR ? loop.boron() : 0);
+        readout.putBoolean("AirIn", !airHoles.isEmpty());
         readout.putBoolean("Frozen", frozen);
         readout.putString("Trip", core.tripReason().name());
         readout.putDouble("Power", core.power());

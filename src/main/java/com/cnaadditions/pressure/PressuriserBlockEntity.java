@@ -1,6 +1,7 @@
 package com.cnaadditions.pressure;
 
 import com.cnaadditions.CnaConfig;
+import com.cnaadditions.Registration;
 import com.cnaadditions.reactor.physics.Params;
 import com.cnaadditions.reactor.physics.PrimaryLoop;
 import com.simibubi.create.api.boiler.BoilerHeater;
@@ -14,8 +15,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.items.ItemStackHandler;
 
 /**
  * Reads the heat under itself the way a Create boiler does, so anything that heats a boiler works: a Blaze Burner, a CNA
@@ -25,6 +29,19 @@ public class PressuriserBlockEntity extends SmartBlockEntity implements IHaveGog
     private double pressure = PrimaryLoop.ATMOSPHERIC;
     private int heat;
     private int signal;
+    /** Boric Acid waiting to be dosed into the loop: funnels and hands put it in. */
+    private final ItemStackHandler acid = new ItemStackHandler(1) {
+        @Override
+        public boolean isItemValid(int slot, ItemStack stack) {
+            return stack.is(Registration.BORIC_ACID.get());
+        }
+
+        @Override
+        protected void onContentsChanged(int slot) {
+            setChanged();
+            sendData();
+        }
+    };
 
     public PressuriserBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
@@ -57,6 +74,16 @@ public class PressuriserBlockEntity extends SmartBlockEntity implements IHaveGog
         }
     }
 
+    public ItemStackHandler acid() {
+        return acid;
+    }
+
+    @Override
+    public void destroy() {
+        super.destroy();
+        if (level != null) Block.popResource(level, worldPosition, acid.getStackInSlot(0));
+    }
+
     public int signal() {
         return signal;
     }
@@ -67,6 +94,7 @@ public class PressuriserBlockEntity extends SmartBlockEntity implements IHaveGog
         tag.putDouble("Pressure", pressure);
         tag.putInt("Heat", heat);
         tag.putInt("Signal", signal);
+        tag.put("Acid", acid.serializeNBT(registries));
     }
 
     @Override
@@ -75,6 +103,7 @@ public class PressuriserBlockEntity extends SmartBlockEntity implements IHaveGog
         pressure = tag.contains("Pressure") ? tag.getDouble("Pressure") : PrimaryLoop.ATMOSPHERIC;
         heat = tag.getInt("Heat");
         signal = tag.getInt("Signal");
+        if (tag.contains("Acid")) acid.deserializeNBT(registries, tag.getCompound("Acid"));
     }
 
     @Override
@@ -85,6 +114,9 @@ public class PressuriserBlockEntity extends SmartBlockEntity implements IHaveGog
                 .withStyle(pressure >= p.reliefOpen ? ChatFormatting.RED : pressure >= p.startPressure ? ChatFormatting.GREEN : ChatFormatting.GOLD));
         tooltip.add(Component.literal("    ").append(Component.translatable("cnaadditions.goggles.pressuriser_heat." + heat))
                 .withStyle(heat == 0 ? ChatFormatting.GOLD : ChatFormatting.GRAY));
+        if (!acid.getStackInSlot(0).isEmpty())
+            tooltip.add(Component.literal("    ").append(Component.translatable("cnaadditions.goggles.boric_acid", acid.getStackInSlot(0).getCount()))
+                    .withStyle(ChatFormatting.GRAY));
         if (pressure > PrimaryLoop.SAFE)
             tooltip.add(Component.literal("    ").append(Component.translatable("cnaadditions.goggles.under_pressure")).withStyle(ChatFormatting.RED));
         return true;

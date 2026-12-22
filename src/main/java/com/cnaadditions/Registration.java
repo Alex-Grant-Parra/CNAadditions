@@ -33,6 +33,9 @@ import com.cnaadditions.pebble.PebbleHopperBlock;
 import com.cnaadditions.pebble.PebbleHopperBlockEntity;
 import com.cnaadditions.pebble.PebbleOutletBlock;
 import com.cnaadditions.pebble.PebbleOutletBlockEntity;
+import com.cnaadditions.msr.FrozenSaltBlock;
+import com.cnaadditions.msr.FrozenSaltBlockEntity;
+import com.cnaadditions.msr.SaltContent;
 import com.cnaadditions.msr.CalutronBlock;
 import com.cnaadditions.msr.CalutronBlockEntity;
 import com.cnaadditions.msr.FreezePlugBlock;
@@ -110,6 +113,11 @@ public final class Registration {
             COMPONENTS.registerComponentType("fuel_damage", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
 
     /** Nickel alloy (the stand-in for Hastelloy-N) every part of a molten salt loop is made of. */
+    /** What a Frozen Fuel Salt block holds. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<SaltContent>> SALT_CONTENT =
+            COMPONENTS.registerComponentType("salt_content", b -> b.persistent(SaltContent.CODEC)
+                    .networkSynchronized(ByteBufCodecs.fromCodec(SaltContent.CODEC)));
+
     private static BlockBehaviour.Properties nickelAlloy() {
         return BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_WHITE).strength(6f, 8f).requiresCorrectToolForDrops().sound(SoundType.NETHERITE_BLOCK);
     }
@@ -177,7 +185,7 @@ public final class Registration {
     public static final DeferredBlock<SaltProcessorBlock> SALT_PROCESSOR = block("salt_processor", SaltProcessorBlock::new, nickelAlloy());
     public static final DeferredBlock<SaltPartBlock> DECAY_TANK = block("decay_tank", p -> new SaltPartBlock(SaltPart.Kind.DECAY_TANK, 2, p), nickelAlloy());
     /** Fuel salt spilled from a broken loop, frozen solid: as radioactive as corium. */
-    public static final DeferredBlock<Block> FROZEN_FUEL_SALT = block("frozen_fuel_salt", Block::new,
+    public static final DeferredBlock<FrozenSaltBlock> FROZEN_FUEL_SALT = block("frozen_fuel_salt", FrozenSaltBlock::new,
             BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_LIGHT_GREEN).strength(3f, 6f).requiresCorrectToolForDrops().sound(SoundType.GLASS).lightLevel(s -> 3));
     public static final DeferredBlock<CalutronBlock> CALUTRON = block("calutron", CalutronBlock::new, nickelAlloy().noOcclusion());
 
@@ -388,6 +396,9 @@ public final class Registration {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<OffGasTankBlockEntity>> OFF_GAS_TANK_BE =
             BLOCK_ENTITIES.register("off_gas_tank", () -> BlockEntityType.Builder
                     .of((pos, state) -> new OffGasTankBlockEntity(Registration.OFF_GAS_TANK_BE.get(), pos, state), OFF_GAS_TANK.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FrozenSaltBlockEntity>> FROZEN_SALT_BE =
+            BLOCK_ENTITIES.register("frozen_fuel_salt", () -> BlockEntityType.Builder
+                    .of(FrozenSaltBlockEntity::new, FROZEN_FUEL_SALT.get()).build(null));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SaltFeedPortBlockEntity>> SALT_FEED_PORT_BE =
             BLOCK_ENTITIES.register("feed_port", () -> BlockEntityType.Builder
                     .of((pos, state) -> new SaltFeedPortBlockEntity(Registration.SALT_FEED_PORT_BE.get(), pos, state), FEED_PORT.get()).build(null));
@@ -601,6 +612,7 @@ public final class Registration {
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, STEAM_GENERATOR_BE.get(), (be, side) -> be.fluidHandler(side));
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, ELECTROLYSIS_CELL_BE.get(), (be, side) -> be.energy());
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, SPENT_FUEL_RACK_BE.get(), (be, side) -> be.itemHandler());
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, PRESSURISER_BE.get(), (be, side) -> be.acid());
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, WASTE_CASK_BE.get(), (be, side) -> be.itemHandler());
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, PEBBLE_HOPPER_BE.get(), (be, side) -> be.itemHandler());
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, PEBBLE_OUTLET_BE.get(), (be, side) -> be.itemHandler(side));

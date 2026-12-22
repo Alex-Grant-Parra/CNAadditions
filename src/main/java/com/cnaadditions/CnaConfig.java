@@ -17,7 +17,8 @@ public final class CnaConfig {
     private static final DoubleValue LEGACY_K_FRESH, LEGACY_K_END, FUEL_RHO_RATE, FUEL_LIMITED_DELAY, PORT_SWAP_INTERVAL, REFUEL_EXCESS, DISCHARGE_BURNUP;
     private static final IntValue LEGACY_LIFE, NATURAL_LIFE, LEU2_LIFE, THORIUM_LIFE, BLANKET_LIFE, SPENT_COOLING, INTERMEDIATE_DECAY, LOW_DECAY;
     private static final DoubleValue THORIUM_K_FRESH, THORIUM_K_END, BLANKET_K_FRESH, BLANKET_K_END, BLANKET_HEAT, RACK_MELT;
-    private static final BooleanValue RACK_MELTDOWN;
+    private static final BooleanValue RACK_MELTDOWN, GRAPHITE_FIRES;
+    private static final DoubleValue BORON_PER_ITEM, BORON_MAX;
     private static final DoubleValue NATURAL_K_FRESH, NATURAL_K_END, LEU2_K_FRESH, LEU2_K_END;
     private static final DoubleValue GRAPHITE_WORTH, BORON_WORTH, SHUTDOWN_MARGIN, TIP_FRACTION, ORM_INSERTION;
     private static final DoubleValue RBMK_FLOW, MAGNOX_FLOW, TRIP_LOW_FLOW, TRIP_MAGNOX_OUTLET, TRIP_QUALITY, OVERPOWER_LIMIT, FAST_START_PERIOD, FUEL_DAMAGE;
@@ -220,6 +221,11 @@ public final class CnaConfig {
                 .defineInRange("pressurisedWaterHeatPerMb", d.pwrHeatPerMb, 0.1, 100000.0);
         PRESSURISER_RATE = b.comment("Pressure one heated Pressuriser adds to a loop of up to 16 channels, bar per second. Superheated: twice this.")
                 .defineInRange("pressuriserRate", d.pressuriserRate, 0.01, 100.0);
+        BORON_PER_ITEM = b.comment("Dollars of reactivity one Boric Acid holds down in a 16-channel core's water (less in a bigger core).")
+                .defineInRange("boronPerBoricAcid", d.boronPerItem, 0.1, 100.0);
+        BORON_MAX = b.comment("Most reactivity soluble boron holds down, dollars. 0 turns boron dosing off.")
+                .defineInRange("boronMaxDollars", d.boronMaxDollars, 0.0, 200.0);
+        GRAPHITE_FIRES = b.comment("Air burns the graphite of a hot pebble bed whose gas circuit is broken open.").define("graphiteFires", d.graphiteFires);
         PRESSURE_LOSS = b.comment("Pressure a loop at nominal loses by itself, bar per second.")
                 .defineInRange("pressureLoss", d.pressureLoss, 0.0, 100.0);
         TRIP_PRESSURE = b.comment("Trip a PWR-style core at power when its loop falls below this pressure, bar (nominal is 155).")
@@ -510,6 +516,9 @@ public final class CnaConfig {
         p.pwrVoidDollars = PWR_VOID.get();
         p.pwrCirculation = PWR_FLOW.get();
         p.pwrHeatPerMb = PWR_WATER_HEAT.get();
+        p.boronPerItem = BORON_PER_ITEM.get();
+        p.boronMaxDollars = BORON_MAX.get();
+        p.graphiteFires = GRAPHITE_FIRES.get();
         p.pressuriserRate = PRESSURISER_RATE.get();
         p.pressureLoss = PRESSURE_LOSS.get();
         p.tripLowPressure = TRIP_PRESSURE.get();

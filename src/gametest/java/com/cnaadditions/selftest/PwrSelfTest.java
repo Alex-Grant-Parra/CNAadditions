@@ -1,5 +1,7 @@
 package com.cnaadditions.selftest;
 
+import net.neoforged.neoforge.items.IItemHandler;
+import com.cnaadditions.reactor.physics.RodType;
 import com.cnaadditions.CnaConfig;
 import com.cnaadditions.Registration;
 import com.cnaadditions.coolant.CoolantFluids;
@@ -89,7 +91,10 @@ final class PwrSelfTest {
         }
         if (tick > 20 && doomedGenerator != null) for (BlockPos pos : List.of(safeGenerator, doomedGenerator)) feed(level, pos);
         switch (tick) {
-            case 20 -> setUp(level, origin, check);
+            case 20 -> {
+                setUp(level, origin, check);
+                boron(check);
+            }
             case 65 -> recognised(level, check);
             case 75 -> {
                 ReactorControllerBlockEntity c = controller(level, main);
@@ -103,7 +108,22 @@ final class PwrSelfTest {
                 controller(level, doomed).loop().set(CnaConfig.params().burstPressure + 1);
             }
             case 87 -> insideAndRelief(level, check);
-            case 100 -> atPower(level, check);
+            case 100 -> {
+                atPower(level, check);
+                IItemHandler acid = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK, main.pressuriser, Direction.NORTH);
+                check.accept("a Pressuriser takes Boric Acid from funnels, and nothing else", acid != null
+                        && acid.insertItem(0, new ItemStack(Registration.BORIC_ACID.get(), 64), false).isEmpty()
+                        && !acid.insertItem(0, new ItemStack(Registration.BORON_OXIDE.get()), true).isEmpty());
+            }
+            // Boron only goes in at steady power; the core is still settling, so lower its target below where it is.
+            case 101 -> target(controller(level, main), 50);
+            case 103 -> {
+                ReactorControllerBlockEntity c = controller(level, main);
+                int left = ((PressuriserBlockEntity) level.getBlockEntity(main.pressuriser)).acid().getStackInSlot(0).getCount();
+                target(c, 100);
+                check.accept(String.format("... and the core doses it into its water: %.4f $ held, %d left (power %.2f, rods hold %.2f $, outage %s, trip %s, pressurisers %s)", c.loop().boron(), left, c.core().power(), ReactorCore.heldByRods(c.rods(), CnaConfig.params()), c.outage().phase(), c.core().tripReason(), c.lastInputs().targetPower),
+                        c.loop().boron() > 0 && left < 64);
+            }
             case 105 -> burst(level, check);
             case 110 -> beginOutage(level);
             case 125 -> {
@@ -157,6 +177,58 @@ final class PwrSelfTest {
         valvePigHealth = atValve.getHealth();
         check.accept(String.format("a Relief Valve opens by itself over %.0f bar (%.1f bar now) and scalds whoever is at its outlet (%.1f health)",
                 CnaConfig.params().reliefOpen, r.pressure(), valvePigHealth), isOpen && valvePigHealth < atValve.getMaxHealth());
+    }
+
+    /** A 12-channel core of fresh fuel run for hours, with all the Boric Acid it asks for. */
+    private static void boron(BiConsumer<String, Boolean> check) {
+        Params p = CnaConfig.params();
+        ReactorCore core = new ReactorCore();
+        PrimaryLoop loop = new PrimaryLoop();
+        ReactorCore.Inputs in = new ReactorCore.Inputs();
+        in.type = ReactorType.PWR;
+        in.fuelledRods = in.cooledChannels = 12;
+        in.fuelKSum = 12 * p.leu45KFresh;
+        in.pressure = p.nominalPressure;
+        in.portFlow = (int) (12 * p.pwrCirculation * 2);
+        in.outletRoom = 1;
+        in.targetPower = 1;
+        in.autoRestart = true;
+        List<ControlRod> rods = new java.util.ArrayList<>();
+        for (int i = 0; i < 3; i++) rods.add(new ControlRod(RodType.BORON_CARBIDE, p.boronWorth, 1));
+        in.rods = rods;
+        int[] items = {0};
+        java.util.function.IntConsumer run = ticks -> {
+            for (int i = 0; i < ticks; i++) {
+                in.boron = loop.boron();
+                core.step(in, p);
+                if (core.tripped() || in.targetPower <= 0) continue;
+                if (loop.dose(ReactorCore.heldByRods(rods, p), core.power() >= 0.95 * in.targetPower, true, p)) {
+                    loop.addAcid(12, p);
+                    items[0]++;
+                }
+            }
+        };
+        run.accept(3 * 72_000);
+        double boron = loop.boron(), held = ReactorCore.heldByRods(rods, p);
+        check.accept(String.format("soluble boron takes over a fresh core's excess: %.1f $ in the water from %d Boric Acid, %.2f $ on the rods, power %.0f%%, trip %s",
+                boron, items[0], held, core.power() * 100, core.tripReason()), boron > 10 && held < 1 && held > 0.3 && !core.tripped() && core.power() > 0.98);
+        in.scramSignal = true;
+        run.accept(20);
+        in.scramSignal = false;
+        run.accept(3 * 72_000);
+        check.accept(String.format("... and after a SCRAM it restarts and returns to full power by itself: %.0f%%, trip %s, %.1f $ boron",
+                core.power() * 100, core.tripReason(), loop.boron()), !core.tripped() && core.power() > 0.98);
+        for (ControlRod r : rods) r.manualTarget = 0.0;
+        double most = 0;
+        for (int i = 0; i < 1200; i++) {
+            run.accept(1);
+            most = Math.max(most, core.reactivity() / p.beta);
+        }
+        check.accept(String.format("... and pulling every rod out by hand cannot make it prompt critical: at most %.2f $", most), most < 1 && !core.exploded());
+    }
+
+    private static void target(ReactorControllerBlockEntity c, int percent) {
+        c.getBehaviour(com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollValueBehaviour.TYPE).setValue(percent);
     }
 
     private static void atPower(ServerLevel level, BiConsumer<String, Boolean> check) {

@@ -209,10 +209,12 @@ public class SaltProcessorBlockEntity extends KineticBlockEntity {
             return false;
         if (++salvageTicks >= p.msrSalvageTicks / speedShare(p)) {
             salvageTicks = 0;
+            SaltContent held = salvage.getStackInSlot(0).get(Registration.SALT_CONTENT.get());
             salvage.extractItem(0, 1, false);
             fluorine.drain(p.msrSalvageFluorine, IFluidHandler.FluidAction.EXECUTE);
             wasteCarry += p.msrSalvageWaste;
-            oxideCarry += 1;
+            // A block with no record gives one oxide, as before.
+            oxideCarry += held == null ? 1 : Math.min(1, held.u233() / p.msrCapsuleFissile);
             flush();
         }
         return true;

@@ -64,6 +64,8 @@ public final class ReactorCore {
         public double outletRoom = 1;
         /** Operator overrides switched on. */
         public Set<OverrideMode> overrides = EnumSet.noneOf(OverrideMode.class);
+        /** Soluble boron in the water, dollars held down. */
+        public double boron;
         /**
          * Reactivity lost to a moderator below its full level (CANDU Calandria Tanks part drained), zero or negative. It
          * follows the moderator at once, without the fuel loading rate, and is not a fuel shortage: it never asks for fuel.
@@ -187,6 +189,8 @@ public final class ReactorCore {
         voidFraction += (voidTarget - voidFraction) * Math.min(1, DT / p.voidTau);
         double rhoVoid = voidDollars * p.beta * voidFraction;
         double rhoXenon = xenonReactivity(p);
+        // Soluble boron: left out of rhoFree, as dilution can always take it back out.
+        double rhoBoron = -in.boron * p.beta;
         // The core with the automatic rods fully out and the hand-set rods where their signals put them, without xenon.
         double rhoFree = rhoFuel + rhoDoppler + rhoVoid + manualRodsReactivity(in.rods, p);
 
@@ -198,10 +202,10 @@ public final class ReactorCore {
         }
         if (!tripped) xenonWait = 0;
 
-        moveRods(in, p, rhoFuel + rhoDoppler + rhoVoid + rhoXenon, target);
+        moveRods(in, p, rhoFuel + rhoDoppler + rhoVoid + rhoXenon + rhoBoron, target);
         updateFuelLimited(in, p, rhoFree - rhoModerator, target);
 
-        reactivity = rhoFuel + rhoDoppler + rhoVoid + rhoXenon + rodReactivity(in.rods, p, tipGain);
+        reactivity = rhoFuel + rhoDoppler + rhoVoid + rhoXenon + rhoBoron + rodReactivity(in.rods, p, tipGain);
         solveKinetics(reactivity, p, fuelled);
         updateXenon(p);
         watchExcursion(in, p);
@@ -311,6 +315,15 @@ public final class ReactorCore {
      * Reactivity of the cold core with every rod fully in. The controller refuses to run a core where this is above
      * {@code -minShutdownMargin}, because then it could never shut it down.
      */
+    /** The reactivity the automatic rods are holding back from where they are now to fully out, in dollars. */
+    public static double heldByRods(List<ControlRod> rods, Params p) {
+        double held = 0;
+        for (ControlRod r : rods)
+            if (r.automatic())
+                held += ControlRod.reactivity(r.type, r.worth, 0, p) - ControlRod.reactivity(r.type, r.worth, r.insertion, p);
+        return held / p.beta;
+    }
+
     public static double shutdownReactivity(int fuelledRods, List<ControlRod> rods, Params p) {
         return shutdownReactivity(fuelledRods, p.legacyKFresh, rods, p);
     }

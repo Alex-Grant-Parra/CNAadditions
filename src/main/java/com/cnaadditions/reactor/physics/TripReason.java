@@ -18,7 +18,9 @@ public enum TripReason {
     /** A molten salt core's inlet salt came in too cold: overcooling sends a cold slug into the core. */
     LOW_INLET_TEMP,
     /** A molten salt core's fuel salt is not in the core: drained, filling, frozen in its pipes, or leaked. */
-    SALT_DRAINED;
+    SALT_DRAINED,
+    /** Air got into a hot pebble bed's gas circuit and its graphite is burning. */
+    AIR_INGRESS;
 
     public String key() {
         return "cnaadditions.trip." + name().toLowerCase(Locale.ROOT);

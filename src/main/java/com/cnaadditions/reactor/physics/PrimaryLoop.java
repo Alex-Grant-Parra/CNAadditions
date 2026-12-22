@@ -39,6 +39,8 @@ public final class PrimaryLoop {
 
     private double pressure = ATMOSPHERIC;
     private double stuck;
+    /** Soluble boron held in the water, and what the last dose still has to dissolve, both in dollars. */
+    private double boron, reserve;
     private boolean relieving;
     private boolean burst;
 
@@ -80,6 +82,37 @@ public final class PrimaryLoop {
         burst = pressure >= p.burstPressure;
     }
 
+    /**
+     * One tick of boron dosing. {@code held} is the reactivity the automatic rods are holding back, in dollars. Returns
+     * true when it wants another dose of boric acid: the controller then takes one and calls {@link #addAcid}.
+     */
+    public boolean dose(double held, boolean mayAdd, boolean mayDilute, Params p) {
+        double step = p.boronRate * ReactorCore.DT;
+        if (mayAdd && held > p.boronHoldHigh && boron < p.boronMaxDollars) {
+            if (reserve <= 1e-9) return true;
+            double add = Math.min(Math.min(step, reserve), p.boronMaxDollars - boron);
+            boron += add;
+            reserve -= add;
+        } else if (mayDilute && held < p.boronHoldLow) {
+            boron = Math.max(0, boron - step);
+        }
+        return false;
+    }
+
+    /** One Boric Acid dissolved into a loop of this many channels. */
+    public void addAcid(int channels, Params p) {
+        reserve += p.boronPerItem * 16 / Math.max(16, channels);
+    }
+
+    /** The water is gone, and the boron with it. */
+    public void flush() {
+        boron = reserve = 0;
+    }
+
+    public double boron() {
+        return boron;
+    }
+
     /** Boiling point of water at a pressure, degrees C (a fit to the steam tables, good to about 2 degrees). */
     public static double saturation(double bar) {
         return 179.88 * Math.pow(Math.max(0.1, bar) / 10, 0.2391);
@@ -108,11 +141,15 @@ public final class PrimaryLoop {
         tag.putDouble("Pressure", pressure);
         tag.putDouble("Stuck", stuck);
         tag.putBoolean("Relieving", relieving);
+        tag.putDouble("Boron", boron);
+        tag.putDouble("BoronReserve", reserve);
     }
 
     public void load(CompoundTag tag) {
         pressure = tag.contains("Pressure") ? tag.getDouble("Pressure") : ATMOSPHERIC;
         stuck = tag.getDouble("Stuck");
         relieving = tag.getBoolean("Relieving");
+        boron = tag.getDouble("Boron");
+        reserve = tag.getDouble("BoronReserve");
     }
 }

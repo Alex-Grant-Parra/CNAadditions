@@ -16,7 +16,7 @@ import net.neoforged.neoforge.items.IItemHandler;
 
 /**
  * Takes salt into a running or drained molten salt plant, so feeding is automatable: funnels, chutes and Mechanical
- * Arms put frozen salt (Carrier Salt, Thorium Salt, Fuel Salt) and enriching capsules into it. Salt goes into the plant's
+ * Arms put frozen salt (Carrier Salt, Thorium Salt, Fuel Salt, Frozen Fuel Salt blocks from a leak) and enriching capsules into it. Salt goes into the plant's
  * pool while its Drain Tanks have room for all of it; a capsule only while the core asks for fissile make-up (or while
  * it is not running), at most one every few seconds, and never past the highest concentration.
  * <p>
@@ -105,7 +105,7 @@ public class SaltFeedPortBlockEntity extends SmartBlockEntity implements IHaveGo
 
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
-            return SaltFeed.of(stack) != null;
+            return SaltFeed.of(stack) != null || stack.has(com.cnaadditions.Registration.SALT_CONTENT.get());
         }
     }
 }
