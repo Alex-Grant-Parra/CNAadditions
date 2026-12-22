@@ -199,7 +199,7 @@ public final class Params {
     /** Heat to boil off 1 mB of moderator. */
     public double moderatorLatent = 150;
     /** Tritium made in the moderator, curies per unit of heat it takes in (neutron capture in deuterium follows the flux). */
-    public double tritiumPerHeat = 3.7e-5;
+    public double tritiumPerHeat = 9.25e-4;
     /** Game hours for tritium to halve (60 times faster than its real 12.3 years would be far too slow; this is a game scale). */
     public double tritiumHalfLifeHours = 20;
     /** Heavy water a Tritium Removal Unit processes at full speed, mB/t, taking out {@link #tritiumRemovalEfficiency} of its tritium. */
@@ -375,7 +375,7 @@ public final class Params {
     /** Frozen Fuel Salt from a leak: ticks to recover one block, fluorine it takes, waste it leaves, U-233 units it gives back. */
     public int msrSalvageTicks = 200, msrSalvageFluorine = 250, msrSalvageWaste = 250;
     /** Tritium a sparged channel sends to the Off-gas Tank per hour at 100% power, curies; and what a removal unit takes per tick. */
-    public double msrTritiumCiPerChannelHour = 2, msrTritiumStripPerTick = 0.05;
+    public double msrTritiumCiPerChannelHour = 50, msrTritiumStripPerTick = 0.05;
     /** Fallout per curie of tritium let out of a broken Off-gas Tank. */
     public double msrTritiumFallout = 0.00001;
 

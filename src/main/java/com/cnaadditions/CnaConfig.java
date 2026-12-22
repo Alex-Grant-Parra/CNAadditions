@@ -194,7 +194,7 @@ public final class CnaConfig {
         MOD_LATENT = b.comment("Heat to boil off 1 mB of moderator.").defineInRange("latentHeat", d.moderatorLatent, 0.01, 100000.0);
         b.pop();
         b.comment("Tritium in the CANDU moderator and the Tritium Removal Unit.").push("tritium");
-        TRITIUM_PER_HEAT = b.comment("Tritium made in the moderator, curies per unit of heat it takes in.").defineInRange("perHeat", d.tritiumPerHeat, 0.0, 1.0);
+        TRITIUM_PER_HEAT = b.comment("Tritium made in the moderator, curies per unit of heat it takes in.").defineInRange("curiesPerHeat", d.tritiumPerHeat, 0.0, 1.0);
         TRITIUM_HALF_LIFE = b.comment("Game hours for tritium to halve.").defineInRange("halfLifeHours", d.tritiumHalfLifeHours, 0.01, 1.0e6);
         TRU_THROUGHPUT = b.comment("Heavy water a Tritium Removal Unit processes at full speed, mB per tick.").defineInRange("removalThroughput", d.tritiumRemovalThroughput, 0.0, 1000.0);
         TRU_EFFICIENCY = b.comment("Share of the tritium in processed heavy water that a Tritium Removal Unit takes out.").defineInRange("removalEfficiency", d.tritiumRemovalEfficiency, 0.0, 1.0);
