@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "cnaadditions:block/waste_cask_end",
+    "side": "cnaadditions:block/waste_cask_side"
+  }
+}

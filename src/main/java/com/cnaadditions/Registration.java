@@ -64,6 +64,8 @@ import com.cnaadditions.siren.SirenBlock;
 import com.cnaadditions.siren.SirenBlockEntity;
 import com.cnaadditions.tritium.TritiumRemovalUnitBlock;
 import com.cnaadditions.tritium.TritiumRemovalUnitBlockEntity;
+import com.cnaadditions.waste.WasteCaskBlock;
+import com.cnaadditions.waste.WasteCaskBlockEntity;
 import com.mojang.serialization.Codec;
 import java.util.function.Function;
 import net.minecraft.core.component.DataComponentType;
@@ -194,6 +196,18 @@ public final class Registration {
     public static final DeferredBlock<Block> VITRIFIED_WASTE_BLOCK = block("vitrified_waste_block", Block::new,
             BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(5f, 1200f).requiresCorrectToolForDrops().sound(SoundType.GLASS));
     public static final DeferredBlock<Block> CLADDING_SCRAP_BLOCK = block("cladding_scrap_block", Block::new);
+
+    /** Waste grades: the Vitrified Waste Block is High, Cladding Scrap is Intermediate, this is Low, Dark Glass is inert. */
+    public static final DeferredBlock<Block> LOW_LEVEL_WASTE_BLOCK = block("low_level_waste_block", Block::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GREEN).strength(3f, 6f).requiresCorrectToolForDrops().sound(SoundType.STONE));
+    public static final DeferredBlock<Block> DARK_GLASS = block("dark_glass", Block::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(0.3f).sound(SoundType.GLASS));
+    public static final DeferredBlock<WasteCaskBlock> WASTE_CASK = block("waste_cask", WasteCaskBlock::new);
+
+    // Boron, from volcanic rock, for the Boron Carbide Control Rod.
+    public static final DeferredHolder<Item, Item> BORIC_ACID = item("boric_acid");
+    public static final DeferredHolder<Item, Item> BORON_OXIDE = item("boron_oxide");
+    public static final DeferredHolder<Item, Item> BORON_CARBIDE = item("boron_carbide");
 
     public static final DeferredHolder<Item, Item> GRAPHITE = ITEMS.register("graphite", () -> new Item(new Item.Properties()));
 
@@ -392,6 +406,10 @@ public final class Registration {
             BLOCK_ENTITIES.register("gas_centrifuge", () -> BlockEntityType.Builder
                     .of((pos, state) -> new GasCentrifugeBlockEntity(Registration.GAS_CENTRIFUGE_BE.get(), pos, state), GAS_CENTRIFUGE.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<WasteCaskBlockEntity>> WASTE_CASK_BE =
+            BLOCK_ENTITIES.register("waste_cask", () -> BlockEntityType.Builder
+                    .of((pos, state) -> new WasteCaskBlockEntity(Registration.WASTE_CASK_BE.get(), pos, state), WASTE_CASK.get()).build(null));
+
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB = TABS.register("main", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.cnaadditions"))
             .icon(() -> REACTOR_CONTROLLER.get().asItem().getDefaultInstance())
@@ -516,6 +534,12 @@ public final class Registration {
                 output.accept(CLADDING_SCRAP_BLOCK.get());
                 output.accept(VITRIFIED_WASTE.get());
                 output.accept(VITRIFIED_WASTE_BLOCK.get());
+                output.accept(LOW_LEVEL_WASTE_BLOCK.get());
+                output.accept(DARK_GLASS.get());
+                output.accept(WASTE_CASK.get());
+                output.accept(BORIC_ACID.get());
+                output.accept(BORON_OXIDE.get());
+                output.accept(BORON_CARBIDE.get());
                 output.accept(RADIOACTIVE_GRAPHITE_DEBRIS.get());
                 output.accept(FUEL_DEBRIS.get());
                 output.accept(com.cnaadditions.radiation.RadiationContent.GEIGER_COUNTER.get());
@@ -577,6 +601,7 @@ public final class Registration {
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, STEAM_GENERATOR_BE.get(), (be, side) -> be.fluidHandler(side));
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, ELECTROLYSIS_CELL_BE.get(), (be, side) -> be.energy());
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, SPENT_FUEL_RACK_BE.get(), (be, side) -> be.itemHandler());
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, WASTE_CASK_BE.get(), (be, side) -> be.itemHandler());
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, PEBBLE_HOPPER_BE.get(), (be, side) -> be.itemHandler());
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, PEBBLE_OUTLET_BE.get(), (be, side) -> be.itemHandler(side));
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, GAS_CENTRIFUGE_BE.get(), (be, side) -> be.fluidHandler());

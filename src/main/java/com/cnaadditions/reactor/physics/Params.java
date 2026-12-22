@@ -82,6 +82,8 @@ public final class Params {
     // --- Spent fuel.
     /** Ticks a fully burnt assembly must spend under water in a Spent Fuel Rack before it can be reprocessed. */
     public int spentCoolingTicks = 72_000;
+    /** Ticks a Waste Cask takes over Intermediate waste (4 h) and over Low waste (2 h). */
+    public int intermediateDecayTicks = 288_000, lowDecayTicks = 144_000;
     /** Whether a hot rack out of water melts down. When false it only stops cooling. */
     public boolean rackMeltdown = true;
     /**

@@ -308,8 +308,20 @@ final class FuelCycleScenes {
         say(scene, "A press also makes nine Cladding Hulls into a Cladding Scrap Block", util.vector().topOf(SCRAP), null, false);
         compact(scene, util, new ItemStack(Registration.DEPLETED_URANIUM_OXIDE.get(), 9), DEPLETED);
         say(scene, "Nine Depleted Uranium Oxide, from recycling or enrichment, make a Depleted Uranium Block", util.vector().topOf(DEPLETED), null, false);
-        say(scene, "The blocks are safe to handle, so stack them up or build with them", util.vector().topOf(SCRAP), PonderPalette.GREEN, true);
-        say(scene, "Leave plenty of storage: when it fills up, recycling stops", util.vector().topOf(VITRIFIED), PonderPalette.RED, false);
+        say(scene, "Vitrified Waste Blocks are High Level Waste. They never decay, and are safe to pile up: nothing heats up or melts",
+                util.vector().topOf(VITRIFIED), PonderPalette.GREEN, true);
+        scene.world().showSection(util.select().position(WASTE_ENGINE), Direction.DOWN);
+        scene.world().setKineticSpeed(util.select().position(WASTE_ENGINE), 2);
+        scene.idle(10);
+        say(scene, "A Stirling Engine on top turns 2 RPM for each block in the column under it, up to eight: 64 SU a block, forever",
+                util.vector().topOf(WASTE_ENGINE), null, true);
+        scene.world().showSection(util.select().position(CASK), Direction.DOWN);
+        scene.idle(15);
+        say(scene, "Cladding Scrap is Intermediate Level Waste. A Waste Cask holds sixteen blocks while they decay into Low Level Waste",
+                util.vector().topOf(CASK), null, true);
+        item(scene, util, CASK, new ItemStack(Registration.LOW_LEVEL_WASTE_BLOCK.get()));
+        say(scene, "Put Low Level Waste back into a cask and it decays into harmless Dark Glass, to build with or throw away",
+                util.vector().topOf(CASK), PonderPalette.GREEN, false);
         scene.markAsFinished();
     }
 

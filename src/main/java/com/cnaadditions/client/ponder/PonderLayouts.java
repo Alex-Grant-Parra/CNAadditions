@@ -135,6 +135,7 @@ public final class PonderLayouts {
     // waste: the glass mixer (x 4) pours into the basin of a press (x 3); the three storage blocks (x 0).
     public static final BlockPos GLASS = new BlockPos(4, 2, 3), COMPACTOR = new BlockPos(3, 1, 3);
     public static final BlockPos VITRIFIED = new BlockPos(0, 1, 1), SCRAP = new BlockPos(0, 1, 3), DEPLETED = new BlockPos(0, 1, 5);
+    public static final BlockPos WASTE_ENGINE = VITRIFIED.above(), CASK = new BlockPos(2, 1, 5);
 
     /*
      * calandria: a CANDU-style core. Calandria Tanks at y 1 and y 3 over x 2..5, z 3..5; between them at y 2, horizontal
@@ -377,6 +378,8 @@ public final class PonderLayouts {
                 set.accept(VITRIFIED, Registration.VITRIFIED_WASTE_BLOCK.get().defaultBlockState());
                 set.accept(SCRAP, Registration.CLADDING_SCRAP_BLOCK.get().defaultBlockState());
                 set.accept(DEPLETED, Registration.DEPLETED_URANIUM_BLOCK.get().defaultBlockState());
+                set.accept(WASTE_ENGINE, cna("stirling_engine").setValue(BlockStateProperties.AXIS, Direction.Axis.X));
+                set.accept(CASK, Registration.WASTE_CASK.get().defaultBlockState());
             }
             case "calandria" -> {
                 for (int x = CANDU_X0; x <= CANDU_X1; x++)

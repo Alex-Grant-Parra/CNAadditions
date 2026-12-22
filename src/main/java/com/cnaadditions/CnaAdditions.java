@@ -34,6 +34,7 @@ public final class CnaAdditions {
             modBus.addListener(com.cnaadditions.client.ponder.PonderSetup::onClientSetup);
             modBus.addListener(com.cnaadditions.client.GeigerKeys::register);
             com.cnaadditions.client.SaltPumpClient.register(modBus);
+            com.cnaadditions.client.ControlRodRenderer.register(modBus);
             NeoForge.EVENT_BUS.addListener(com.cnaadditions.client.GeigerKeys::onClientTick);
             if (net.neoforged.fml.ModList.get().isLoaded("curios"))
                 modBus.addListener(com.cnaadditions.compat.curios.CuriosClientCompat::onClientSetup);

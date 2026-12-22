@@ -119,6 +119,7 @@ public final class CnaPonderPlugin implements PonderPlugin {
                         Registration.SPENT_FUEL_RACK.get())
                 .addStoryBoard("reprocessing", FuelCycleScenes::reprocessing, FUEL_CYCLE);
         h.forComponents(Registration.CLADDING_HULL.get(), Registration.VITRIFIED_WASTE.get(), Registration.VITRIFIED_WASTE_BLOCK.get(),
+                Registration.WASTE_CASK.get(), Registration.LOW_LEVEL_WASTE_BLOCK.get(),
                         Registration.CLADDING_SCRAP_BLOCK.get(), Registration.DEPLETED_URANIUM_OXIDE.get(), Registration.DEPLETED_URANIUM_BLOCK.get())
                 .addStoryBoard("waste", FuelCycleScenes::waste, FUEL_CYCLE);
         h.forComponents(Registration.GREEN_FUEL_PELLET.get(), Registration.URANIUM_FUEL_PELLET.get(), Registration.CLADDING_TUBE.get(), Registration.URANIUM_FUEL_ROD.get(),
@@ -195,6 +196,7 @@ public final class CnaPonderPlugin implements PonderPlugin {
                 .add(Registration.COOLED_LEU2_FUEL_ASSEMBLY.get())
                 .add(Registration.URANIUM_233_OXIDE.get())
                 .add(Registration.VITRIFIED_WASTE_BLOCK.get())
+                .add(Registration.WASTE_CASK.get())
                 .add(Registration.CALUTRON.get())
                 .add(Registration.U233_FUEL_SALT.get());
     }

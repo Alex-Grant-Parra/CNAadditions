@@ -22,6 +22,8 @@ public class ControlRodBlockEntity extends SmartBlockEntity implements IHaveGogg
     private double insertion = 1;
     private Drive drive = Drive.IDLE;
     private double syncedInsertion = -1;
+    /** Client only: the insertion drawn, easing toward the synced one. */
+    private float shown = -1, shownBefore = -1;
 
     public ControlRodBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
@@ -40,6 +42,20 @@ public class ControlRodBlockEntity extends SmartBlockEntity implements IHaveGogg
 
     public Drive drive() {
         return drive;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (level == null || !level.isClientSide) return;
+        if (shown < 0) shown = (float) insertion;
+        shownBefore = shown;
+        shown += (float) (insertion - shown) * 0.5f;
+        if (Math.abs(insertion - shown) < 0.002) shown = (float) insertion;
+    }
+
+    public float shownInsertion(float partialTick) {
+        return shown < 0 ? (float) insertion : shownBefore < 0 ? shown : shownBefore + (shown - shownBefore) * partialTick;
     }
 
     /** Called by the controller each tick; syncs to clients only when the change is visible. */

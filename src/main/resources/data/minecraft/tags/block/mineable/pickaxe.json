@@ -44,6 +44,8 @@
     "cnaadditions:feed_port",
     "cnaadditions:frozen_fuel_salt",
     "cnaadditions:calutron",
-    "cnaadditions:freeze_plug"
+    "cnaadditions:freeze_plug",
+    "cnaadditions:low_level_waste_block",
+    "cnaadditions:waste_cask"
   ]
 }

@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "cnaadditions:block/low_level_waste_block"
+    }
+  }
+}

@@ -79,6 +79,7 @@ public final class SelfTest {
         if (origin != null) PwrSelfTest.tick(level, tick, origin.offset(0, 0, 620), SelfTest::check);
         if (origin != null) PebbleSelfTest.tick(level, tick, origin.offset(0, 0, 700), SelfTest::check);
         if (origin != null) MsrSelfTest.tick(level, tick, origin.offset(0, 0, 780), SelfTest::check);
+        if (origin != null) WasteSelfTest.tick(level, tick, origin.offset(80, 0, 260), SelfTest::check);
         if (tick == 600) finish(server);
     }
 

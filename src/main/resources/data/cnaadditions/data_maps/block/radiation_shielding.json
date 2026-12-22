@@ -17,6 +17,8 @@
     "#minecraft:wool": 0.5,
     "cnaadditions:depleted_uranium_block": 10,
     "cnaadditions:vitrified_waste_block": 4,
+    "cnaadditions:low_level_waste_block": 4,
+    "cnaadditions:waste_cask": 6,
     "cnaadditions:cladding_scrap_block": 4,
     "cnaadditions:graphite_block": 2,
     "cnaadditions:reactor_controller": 8,

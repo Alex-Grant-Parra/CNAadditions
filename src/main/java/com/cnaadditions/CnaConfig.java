@@ -15,7 +15,7 @@ public final class CnaConfig {
 
     private static final DoubleValue LEAKAGE, DOPPLER, FUEL_LOAD_RATE;
     private static final DoubleValue LEGACY_K_FRESH, LEGACY_K_END, FUEL_RHO_RATE, FUEL_LIMITED_DELAY, PORT_SWAP_INTERVAL, REFUEL_EXCESS, DISCHARGE_BURNUP;
-    private static final IntValue LEGACY_LIFE, NATURAL_LIFE, LEU2_LIFE, THORIUM_LIFE, BLANKET_LIFE, SPENT_COOLING;
+    private static final IntValue LEGACY_LIFE, NATURAL_LIFE, LEU2_LIFE, THORIUM_LIFE, BLANKET_LIFE, SPENT_COOLING, INTERMEDIATE_DECAY, LOW_DECAY;
     private static final DoubleValue THORIUM_K_FRESH, THORIUM_K_END, BLANKET_K_FRESH, BLANKET_K_END, BLANKET_HEAT, RACK_MELT;
     private static final BooleanValue RACK_MELTDOWN;
     private static final DoubleValue NATURAL_K_FRESH, NATURAL_K_END, LEU2_K_FRESH, LEU2_K_END;
@@ -117,6 +117,10 @@ public final class CnaConfig {
         b.comment("Spent fuel.").push("spentFuel");
         SPENT_COOLING = b.comment("Ticks a fully burnt assembly must cool in a Spent Fuel Rack under water before it can be reprocessed. Less burnt ones take less, in proportion.")
                 .defineInRange("coolingTicks", d.spentCoolingTicks, 20, Integer.MAX_VALUE);
+        INTERMEDIATE_DECAY = b.comment("Ticks a Cladding Scrap Block takes to decay into a Low Level Waste Block in a Waste Cask.")
+                .defineInRange("intermediateDecayTicks", d.intermediateDecayTicks, 20, Integer.MAX_VALUE);
+        LOW_DECAY = b.comment("Ticks a Low Level Waste Block takes to decay into Dark Glass in a Waste Cask.")
+                .defineInRange("lowDecayTicks", d.lowDecayTicks, 20, Integer.MAX_VALUE);
         RACK_MELTDOWN = b.comment("Whether a Spent Fuel Rack of hot fuel left out of water melts into corium. When false it just stops cooling.")
                 .define("rackMeltdown", d.rackMeltdown);
         RACK_MELT = b.comment("Ticks one freshly discharged assembly's heat would take to melt a rack out of water if air carried none away. Lower melts sooner.")
@@ -452,6 +456,8 @@ public final class CnaConfig {
         p.blanketHeatShare = BLANKET_HEAT.get();
         p.spentCoolingTicks = SPENT_COOLING.get();
         p.rackMeltdown = RACK_MELTDOWN.get();
+        p.intermediateDecayTicks = INTERMEDIATE_DECAY.get();
+        p.lowDecayTicks = LOW_DECAY.get();
         p.rackMeltTicks = RACK_MELT.get();
         p.fuelReactivityRate = FUEL_RHO_RATE.get();
         p.fuelLimitedDelay = FUEL_LIMITED_DELAY.get();
