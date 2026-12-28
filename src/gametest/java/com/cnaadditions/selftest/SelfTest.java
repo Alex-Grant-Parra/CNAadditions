@@ -80,7 +80,8 @@ public final class SelfTest {
         if (origin != null) PebbleSelfTest.tick(level, tick, origin.offset(0, 0, 700), SelfTest::check);
         if (origin != null) MsrSelfTest.tick(level, tick, origin.offset(0, 0, 780), SelfTest::check);
         if (origin != null) WasteSelfTest.tick(level, tick, origin.offset(80, 0, 260), SelfTest::check);
-        if (tick == 600) finish(server);
+        if (origin != null) BuildSelfTest.tick(level, tick, origin.offset(0, 0, 900), SelfTest::check);
+        if (tick == BuildSelfTest.END) finish(server);
     }
 
     // Channel rows, one per scenario, spaced along z.

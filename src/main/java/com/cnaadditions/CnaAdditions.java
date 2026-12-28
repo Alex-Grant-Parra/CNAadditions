@@ -24,6 +24,9 @@ public final class CnaAdditions {
         NeoForge.EVENT_BUS.addListener(com.cnaadditions.reactor.control.Blast::onLevelTick);
         NeoForge.EVENT_BUS.addListener(com.cnaadditions.reactor.control.Blast::onServerStopped);
         NeoForge.EVENT_BUS.addListener(com.cnaadditions.reactor.control.AccidentCommands::register);
+        NeoForge.EVENT_BUS.addListener(com.cnaadditions.plant.BuildCommands::register);
+        NeoForge.EVENT_BUS.addListener(com.cnaadditions.plant.ReactorBuilder::onServerTick);
+        NeoForge.EVENT_BUS.addListener(com.cnaadditions.plant.ReactorBuilder::onServerStopped);
         NeoForge.EVENT_BUS.addListener(com.cnaadditions.pressure.SteamJet::onLevelTick);
         NeoForge.EVENT_BUS.addListener(com.cnaadditions.pressure.SteamJet::onServerStopped);
         NeoForge.EVENT_BUS.addListener(com.cnaadditions.pressure.PressureEvents::onBreak);
