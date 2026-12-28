@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -27,6 +28,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.capabilities.BlockCapability;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
@@ -138,11 +140,23 @@ public final class RadiationField {
         BlockPos pos = be.getBlockPos();
         if (be.isRemoved()) return;
         double s = 0;
-        IItemHandler items = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, be.getBlockState(), be, null);
+        IItemHandler items = storage(level, Capabilities.ItemHandler.BLOCK, be);
         if (items != null && seen.add(items)) for (int i = 0; i < items.getSlots(); i++) s += Radiation.stackStrength(items.getStackInSlot(i));
-        IFluidHandler fluids = level.getCapability(Capabilities.FluidHandler.BLOCK, pos, be.getBlockState(), be, null);
+        IFluidHandler fluids = storage(level, Capabilities.FluidHandler.BLOCK, be);
         if (fluids != null && seen.add(fluids)) for (int i = 0; i < fluids.getTanks(); i++) s += Radiation.fluidStrength(fluids.getFluidInTank(i));
         if (s > 0) addToCell(cells, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, s);
+    }
+
+    /**
+     * A block's storage seen from no particular side, or null if it has none. Some mods' blocks assume a side is always
+     * given and throw without one (TFMG's Blast Stove does); those are skipped rather than taking the server down.
+     */
+    private static <T> T storage(ServerLevel level, BlockCapability<T, Direction> capability, BlockEntity be) {
+        try {
+            return level.getCapability(capability, be.getBlockPos(), be.getBlockState(), be, null);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private static void addToCell(Map<Long, double[]> cells, double x, double y, double z, double s) {

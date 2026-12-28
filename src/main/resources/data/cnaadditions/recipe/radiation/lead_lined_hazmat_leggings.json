@@ -1,23 +1,18 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "minecraft:crafting_shaped",
   "category": "equipment",
-  "ingredients": [
-    {
-      "item": "minecraft:leather_leggings"
-    },
-    {
-      "tag": "c:plates/lead"
-    },
-    {
-      "tag": "c:plates/lead"
-    },
-    {
-      "tag": "c:plates/lead"
-    },
-    {
-      "tag": "c:plates/lead"
-    }
+  "pattern": [
+    "PHP",
+    "P P"
   ],
+  "key": {
+    "P": {
+      "tag": "c:plates/lead"
+    },
+    "H": {
+      "item": "minecraft:leather_leggings"
+    }
+  },
   "result": {
     "count": 1,
     "id": "cnaadditions:lead_lined_hazmat_leggings"

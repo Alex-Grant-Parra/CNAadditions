@@ -1,26 +1,19 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "minecraft:crafting_shaped",
   "category": "equipment",
-  "ingredients": [
-    {
-      "item": "minecraft:leather_chestplate"
-    },
-    {
-      "tag": "c:plates/lead"
-    },
-    {
-      "tag": "c:plates/lead"
-    },
-    {
-      "tag": "c:plates/lead"
-    },
-    {
-      "tag": "c:plates/lead"
-    },
-    {
-      "tag": "c:plates/lead"
-    }
+  "pattern": [
+    "P P",
+    "PHP",
+    " P "
   ],
+  "key": {
+    "P": {
+      "tag": "c:plates/lead"
+    },
+    "H": {
+      "item": "minecraft:leather_chestplate"
+    }
+  },
   "result": {
     "count": 1,
     "id": "cnaadditions:lead_lined_hazmat_chestplate"

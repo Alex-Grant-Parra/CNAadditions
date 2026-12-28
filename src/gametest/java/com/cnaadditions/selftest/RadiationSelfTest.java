@@ -136,10 +136,12 @@ final class RadiationSelfTest {
                         && sh(Blocks.STONE.defaultBlockState()) == Radiation.DEFAULT_SOLID && sh(Blocks.AIR.defaultBlockState()) == 0);
         for (String id : new String[]{"geiger_counter", "lead_lined_hazmat_helmet", "lead_lined_hazmat_chestplate", "lead_lined_hazmat_leggings", "lead_lined_hazmat_boots"}) {
             var recipe = level.getRecipeManager().byKey(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("cnaadditions", "radiation/" + id));
-            boolean craftable = recipe.isPresent() && recipe.get().value().getIngredients().stream().noneMatch(i -> i.getItems().length == 0);
+            boolean craftable = recipe.isPresent() && recipe.get().value().getIngredients().stream()
+                    .noneMatch(i -> i != net.minecraft.world.item.crafting.Ingredient.EMPTY && i.getItems().length == 0); // EMPTY: a blank grid slot
             check.accept("recipe radiation/" + id + " is loaded and every ingredient has items in this pack", craftable);
         }
         enchantment(level, check);
+        blastStove(level, check);
         check.accept("a waterlogged block shields at least as well as water",
                 Radiation.shielding(Blocks.OAK_SLAB.defaultBlockState(), Fluids.WATER.getSource(false)) >= 2.5);
         BlockPos b = at(7);
@@ -149,6 +151,20 @@ final class RadiationSelfTest {
                 Math.abs(t - Math.pow(0.5, 4.5)) < 1e-9);
         double diag = RadiationField.transmission(level, Vec3.atCenterOf(b.offset(2, 3, 0)), Vec3.atCenterOf(b.offset(6, 3, 0)));
         check.accept("clear air passes everything: " + diag, diag == 1);
+    }
+
+    /** TFMG's Blast Stove throws when its storage is asked for with no side: the scan has to survive one. */
+    private static void blastStove(ServerLevel level, BiConsumer<String, Boolean> check) {
+        BlockPos pos = at(7).offset(0, 0, 3);
+        level.setBlock(pos, net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                .get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("tfmg", "blast_stove")).defaultBlockState(), 3);
+        boolean survived = level.getBlockEntity(pos) != null;
+        try {
+            RadiationField.pulse(level);
+        } catch (RuntimeException e) {
+            survived = false;
+        }
+        check.accept("the radiation scan runs past a TFMG Blast Stove", survived);
     }
 
     /** Radiation Protection, worked out on pigs that are never added to the world, and the sickness damage on two that are. */
